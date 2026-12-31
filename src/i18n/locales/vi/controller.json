@@ -151,6 +151,8 @@
     "finishedFailed": "lỗi {ago}",
     "interrupted": "bị ngắt khi app tắt {ago}",
     "stoppedQuota": "bị dừng vì quota {ago}",
+    "stoppedTimeLimit": "bị dừng vì hết giờ cho phép {ago}",
+    "stoppedTurnLimit": "bị dừng vì hết số lần gọi model {ago}",
     "lastActive": "hoạt động lần cuối {ago}",
     "mayBeStuck": "Có thể bị treo",
     "unread": "Mới",

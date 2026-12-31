@@ -140,6 +140,27 @@ export function finishedKind(status: string, endReason?: string | null): Finishe
 }
 
 /**
+ * `controller.inbox.*` key of a finished row's status line. A turn an unattended
+ * limit stopped (`runs::unattended`, the desktop's "Stopped: …" label) is a
+ * `failure` that names the limit; checked here, as `interruptedRuns.ts` is not
+ * in the phone's graph.
+ */
+export function inboxStatusKey(status: string, endReason?: string | null): string {
+  switch (finishedKind(status, endReason)) {
+    case 'success':
+      return 'finishedOk'
+    case 'failure':
+      if (endReason === 'unattended_time') return 'stoppedTimeLimit'
+      if (endReason === 'unattended_turns') return 'stoppedTurnLimit'
+      return 'finishedFailed'
+    case 'stopped':
+      return endReason === 'quota' ? 'stoppedQuota' : 'interrupted'
+    default:
+      return 'lastActive'
+  }
+}
+
+/**
  * Runs that finished (done / failed / stopped) after `sinceMs`, newest first.
  * Conductor workers and archived sessions are left out, like on the desktop. Includes
  * a multi-turn session that finished a turn and now waits for the next message

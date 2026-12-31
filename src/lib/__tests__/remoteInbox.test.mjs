@@ -3,6 +3,7 @@
 // Run: node --test src/lib/__tests__/remoteInbox.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import {
   aggregatePending,
   applyAttention,
@@ -12,6 +13,7 @@ import {
   FIRST_VISIT_LOOKBACK_MS,
   agoParts,
   finishedKind,
+  inboxStatusKey,
   createSyncGate,
   finishedSince,
   headOf,
@@ -95,6 +97,35 @@ test('finishedKind splits success / failure and ignores the rest', () => {
   assert.equal(finishedKind('error'), 'failure')
   assert.equal(finishedKind('running'), null)
   assert.equal(finishedKind('cancelled'), null)
+})
+
+// The phone names an unattended limit stop as the desktop does, not "failed".
+test('inboxStatusKey names the unattended limit that stopped a Remote turn', () => {
+  assert.equal(inboxStatusKey('failed', 'unattended_time'), 'stoppedTimeLimit')
+  assert.equal(inboxStatusKey('failed', 'unattended_turns'), 'stoppedTurnLimit')
+  assert.equal(inboxStatusKey('failed', null), 'finishedFailed')
+  assert.equal(inboxStatusKey('error', 'mid_turn_exit'), 'finishedFailed')
+  assert.equal(inboxStatusKey('done', 'unattended_time'), 'finishedOk')
+  assert.equal(inboxStatusKey('cancelled', 'quota'), 'stoppedQuota')
+  assert.equal(inboxStatusKey('cancelled', 'app_closed'), 'interrupted')
+  assert.equal(inboxStatusKey('running', null), 'lastActive')
+  assert.equal(inboxStatusKey('cancelled', 'unattended_time'), 'lastActive')
+})
+
+test('every phone Inbox status line exists in en and vi with its {ago}', () => {
+  const inbox = (lang) => JSON.parse(readFileSync(new URL(`../../i18n/locales/${lang}/controller.json`, import.meta.url), 'utf8')).inbox
+  for (const lang of ['en', 'vi']) {
+    for (const k of ['finishedOk', 'finishedFailed', 'stoppedQuota', 'interrupted', 'lastActive', 'stoppedTimeLimit', 'stoppedTurnLimit']) {
+      assert.match(inbox(lang)[k] ?? '', /\{ago\}/, `${lang}.${k}`)
+    }
+  }
+  assert.equal(inbox('en').stoppedTimeLimit, 'stopped at the time limit {ago}')
+  assert.equal(inbox('vi').stoppedTimeLimit, 'bị dừng vì hết giờ cho phép {ago}')
+  assert.equal(inbox('en').stoppedTurnLimit, 'stopped at the model call limit {ago}')
+  assert.equal(inbox('vi').stoppedTurnLimit, 'bị dừng vì hết số lần gọi model {ago}')
+  // The view reads its status line from the helper.
+  const view = readFileSync(new URL('../../controller/components/InboxView.vue', import.meta.url), 'utf8')
+  assert.match(view, /inboxStatusKey\(run\.status, run\.end_reason\)/)
 })
 
 test('finishedSince lists runs finished after the anchor, newest first', () => {

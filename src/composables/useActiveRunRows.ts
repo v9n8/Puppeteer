@@ -11,6 +11,7 @@ import { useWorkspaceTabsStore } from '@/stores/workspaceTabs'
 import { useTabDiscard } from '@/composables/useTabDiscard'
 import { runsLeftByRoute } from '@/lib/tabDiscard'
 import { QUOTA_END_REASON } from '@/lib/runNotificationText'
+import { limitStopKey } from '@/lib/interruptedRuns'
 import { hasStuckAlert } from '@/lib/stuckNotify'
 import { foldSideChatPending, sideChatMainBySide } from '@/lib/sideChatNotify'
 import { useSideChatsStore } from '@/stores/sideChats'
@@ -196,7 +197,7 @@ export function useActiveRunRows() {
   }
 
   function failureLabel(row: DockRow): string {
-    if (row.status !== 'cancelled') return t('misc.activeRuns.failed')
+    if (row.status !== 'cancelled') return t(limitStopKey(row.endReason) ?? 'misc.activeRuns.failed')
     return row.endReason === QUOTA_END_REASON ? t('misc.activeRuns.stoppedQuota') : t('misc.activeRuns.stopped')
   }
 

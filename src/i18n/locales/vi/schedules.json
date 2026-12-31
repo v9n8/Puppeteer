@@ -85,6 +85,11 @@
     "hint": "Lịch chỉ chạy khi Puppeteer đang mở và máy không ngủ.",
     "setting": "Giữ máy thức để chạy lịch"
   },
+  "limits": {
+    "both": "Mỗi lượt chạy tối đa {minutes} phút và {count} lần gọi model (Cài đặt › Giới hạn).",
+    "minutes": "Mỗi lượt chạy tối đa {minutes} phút (Cài đặt › Giới hạn).",
+    "calls": "Mỗi lượt chạy tối đa {count} lần gọi model (Cài đặt › Giới hạn)."
+  },
   "lastRun": {
     "done": "Xong",
     "doneFor": "Xong ({duration})",

@@ -6,6 +6,7 @@
 import { computed, onUnmounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { backendErrorText } from '@/lib/backendError'
+import { limitStopKey } from '@/lib/interruptedRuns'
 import { useRouter } from 'vue-router'
 import {
   Activity, AlertTriangle, ArrowUpRight, CircleCheck, CircleSlash, CircleStop, CircleX, Ellipsis,
@@ -185,6 +186,11 @@ function statusLabel(r: RunningRow): string {
   return t(`processes.running.status.${r.status}`)
 }
 
+/** The tooltip, the only label under 60rem: it names an unattended limit stop, as History does. */
+function statusTitle(r: RunningRow): string {
+  return t(limitStopKey(r.endReason) ?? `processes.running.status.${r.status}`)
+}
+
 function openProjects() {
   router.push('/projects').catch(() => {})
 }
@@ -287,7 +293,7 @@ defineExpose({ canStopAll, stopAll })
                   @update:model-value="toggle(r.runId)"
                 />
               </label>
-              <span class="flex w-[108px] shrink-0 items-center gap-1.5 text-xs font-medium @max-[60rem]:w-5" :class="STATUS_TONE[r.status]" :title="statusLabel(r)">
+              <span class="flex w-[108px] shrink-0 items-center gap-1.5 text-xs font-medium @max-[60rem]:w-5" :class="STATUS_TONE[r.status]" :title="statusTitle(r)">
                 <Spinner v-if="r.status === 'run'" size="md" class="shrink-0" />
                 <component :is="STATUS_ICON[r.status]" v-else class="h-4 w-4 shrink-0" />
                 <span class="truncate @max-[60rem]:hidden">{{ statusLabel(r) }}</span>
@@ -357,7 +363,7 @@ defineExpose({ canStopAll, stopAll })
               :key="w.runId"
               class="flex min-h-[44px] min-w-0 items-center gap-2 border-t border-border py-1.5 pl-12 pr-3 hover:bg-accent/50"
             >
-              <span class="flex w-[108px] shrink-0 items-center gap-1.5 text-xs font-medium @max-[60rem]:w-5" :class="STATUS_TONE[w.status]" :title="statusLabel(w)">
+              <span class="flex w-[108px] shrink-0 items-center gap-1.5 text-xs font-medium @max-[60rem]:w-5" :class="STATUS_TONE[w.status]" :title="statusTitle(w)">
                 <Spinner v-if="w.status === 'run'" size="md" class="shrink-0" />
                 <component :is="STATUS_ICON[w.status]" v-else class="h-4 w-4 shrink-0" />
                 <span class="truncate @max-[60rem]:hidden">{{ statusLabel(w) }}</span>
@@ -406,7 +412,7 @@ defineExpose({ canStopAll, stopAll })
               class="flex min-h-[52px] min-w-0 items-center gap-2 border-t border-border px-3 py-1.5 text-muted-foreground hover:bg-accent/50"
             >
               <span class="h-4 w-4 shrink-0" />
-              <span class="flex w-[108px] shrink-0 items-center gap-1.5 text-xs font-medium @max-[60rem]:w-5" :class="STATUS_TONE[r.status]" :title="statusLabel(r)">
+              <span class="flex w-[108px] shrink-0 items-center gap-1.5 text-xs font-medium @max-[60rem]:w-5" :class="STATUS_TONE[r.status]" :title="statusTitle(r)">
                 <component :is="STATUS_ICON[r.status]" class="h-4 w-4 shrink-0" />
                 <span class="truncate @max-[60rem]:hidden">{{ statusLabel(r) }}</span>
               </span>

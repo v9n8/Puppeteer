@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { applyOutcomes, rowIds, runStatusKey, toggleSelected } from '../interruptedRuns.ts'
+import { applyOutcomes, limitStopKey, rowIds, runStatusKey, toggleSelected } from '../interruptedRuns.ts'
 
 const row = (run_id, worker_count = 0) => ({
   run_id,
@@ -80,6 +80,49 @@ test('History tells a cut-off or quota-stopped run from one the user stopped', (
   assert.equal(runStatusKey(run('done', 'app_closed')), 'common.status.done')
   assert.equal(runStatusKey(run('fetched', null)), 'common.status.draft')
   assert.equal(runStatusKey(run('fetched', null, 'analyze_issue')), 'common.status.fetched')
+})
+
+// The status stays `failed` (the icon too); only the words name the limit, as
+// the schedule's last-run chip does.
+test('History and the Board name the unattended limit that stopped a run', () => {
+  const run = (status, end_reason) => ({ status, end_reason, run_type: 'session' })
+  assert.equal(runStatusKey(run('failed', 'unattended_time')), 'common.status.timeLimitStopped')
+  assert.equal(runStatusKey(run('failed', 'unattended_turns')), 'common.status.turnLimitStopped')
+  assert.equal(runStatusKey(run('failed', null)), 'common.status.failed')
+  assert.equal(runStatusKey(run('failed', 'mid_turn_exit')), 'common.status.failed')
+  // Only a failed run carries these reasons; any other status keeps its own label.
+  assert.equal(runStatusKey(run('cancelled', 'unattended_time')), 'common.status.cancelled')
+  assert.equal(runStatusKey(run('done', 'unattended_turns')), 'common.status.done')
+  assert.equal(limitStopKey('unattended_time'), 'common.status.timeLimitStopped')
+  assert.equal(limitStopKey('unattended_turns'), 'common.status.turnLimitStopped')
+  assert.equal(limitStopKey('quota'), null)
+  assert.equal(limitStopKey(null), null)
+  assert.equal(limitStopKey(undefined), null)
+})
+
+// The Running tab keeps its short word (a 108 px column) but its tooltip, the
+// only label under 60rem, names the limit like History does.
+test('the Running tab tooltip names the unattended limit', () => {
+  const vue = readFileSync(new URL('../../components/running/RunningSessionsTab.vue', import.meta.url), 'utf8')
+  assert.match(vue, /function statusTitle\(r: RunningRow\): string \{\s*return t\(limitStopKey\(r\.endReason\) \?\? `processes\.running\.status\.\$\{r\.status\}`\)/)
+  assert.equal(vue.match(/:title="statusTitle\((r|w)\)"/g)?.length, 3)
+  assert.equal(vue.match(/:title="statusLabel\(/g), null)
+  assert.equal(vue.match(/\{\{ statusLabel\((r|w)\) \}\}/g)?.length, 3)
+})
+
+test('the limit labels read as the schedule chip does, in en and vi', () => {
+  const load = (lang, ns) =>
+    JSON.parse(readFileSync(new URL(`../../i18n/locales/${lang}/${ns}.json`, import.meta.url), 'utf8'))
+  assert.equal(load('en', 'common').status.timeLimitStopped, 'Stopped: time limit reached')
+  assert.equal(load('en', 'common').status.turnLimitStopped, 'Stopped: model call limit reached')
+  assert.equal(load('vi', 'common').status.timeLimitStopped, 'Dừng: hết giờ cho phép')
+  assert.equal(load('vi', 'common').status.turnLimitStopped, 'Dừng: hết số lần gọi model')
+  for (const lang of ['en', 'vi']) {
+    const chip = load(lang, 'schedules').lastRun
+    const status = load(lang, 'common').status
+    assert.equal(status.timeLimitStopped, chip.stoppedTimeLimit, lang)
+    assert.equal(status.turnLimitStopped, chip.stoppedTurnLimit, lang)
+  }
 })
 
 test('every History label and banner string exists in en and vi', () => {

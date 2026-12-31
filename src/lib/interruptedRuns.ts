@@ -66,12 +66,24 @@ export function applyOutcomes(state: BannerState, outcomes: readonly ResumeOutco
 }
 
 /**
+ * i18n key naming the unattended limit (`runs::unattended`) that ended a
+ * `failed` run, in the words of the schedule's last-run chip; else `null`.
+ */
+export function limitStopKey(endReason?: string | null): string | null {
+  if (endReason === 'unattended_time') return 'common.status.timeLimitStopped'
+  if (endReason === 'unattended_turns') return 'common.status.turnLimitStopped'
+  return null
+}
+
+/**
  * i18n key of a History row's status. A run cut off by the app or stopped at
- * the quota limit is `cancelled` like one the user stopped; its `end_reason`
- * tells them apart.
+ * the quota limit is `cancelled` like one the user stopped, and one an
+ * unattended limit stopped is `failed` like a crash; its `end_reason` tells
+ * them apart.
  */
 export function runStatusKey(run: { status: string; run_type: string; end_reason?: string | null }): string {
   if (run.status === 'fetched' && run.run_type === 'session') return 'common.status.draft'
+  if (run.status === 'failed') return limitStopKey(run.end_reason) ?? 'common.status.failed'
   if (run.status === 'cancelled' && run.end_reason === 'app_closed') return 'common.status.appClosed'
   if (run.status === 'cancelled' && run.end_reason === 'quota') return 'common.status.quotaStopped'
   return `common.status.${run.status}`

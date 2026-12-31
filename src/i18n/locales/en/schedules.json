@@ -85,6 +85,11 @@
     "hint": "Schedules only run while Puppeteer is open and the computer is awake.",
     "setting": "Keep the computer awake for schedules"
   },
+  "limits": {
+    "both": "Each run: at most {minutes} min and {count} model call (Settings › Limits). | Each run: at most {minutes} min and {count} model calls (Settings › Limits).",
+    "minutes": "Each run: at most {minutes} min (Settings › Limits).",
+    "calls": "Each run: at most {count} model call (Settings › Limits). | Each run: at most {count} model calls (Settings › Limits)."
+  },
   "lastRun": {
     "done": "Done",
     "doneFor": "Done ({duration})",

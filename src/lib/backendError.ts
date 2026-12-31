@@ -98,6 +98,11 @@ export const BACKEND_ERRORS: Readonly<Record<string, CodedError>> = {
   remote_revoke_incomplete: { key: 'errors.remote.revokeIncomplete' },
 }
 
+// Engine ids an `engine` param quotes, as the UI names them (configHealth.ts does the
+// same). Kept here, not imported: this file is in the phone Controller's graph.
+// A Map, so an id such as `constructor` is not read off Object.prototype.
+const ENGINE_NAMES: ReadonlyMap<string, string> = new Map([['claude', 'Claude'], ['codex', 'Codex']])
+
 /** The UI-language message of a coded backend error, or `null` for any other error. */
 export function backendErrorMessage(err: unknown, t: Translate): string | null {
   const match = String(err).match(/^(\w+): (.*)$/s)
@@ -106,7 +111,8 @@ export function backendErrorMessage(err: unknown, t: Translate): string | null {
   if (!param) return t(key)
   // First to last quote, so a name like `Bob's style` is kept whole.
   const value = match[2].match(/'(.*)'/s)?.[1] ?? ''
-  return t(key, { [param]: nested ? backendErrorText(value, t) : value })
+  if (nested) return t(key, { [param]: backendErrorText(value, t) })
+  return t(key, { [param]: param === 'engine' ? (ENGINE_NAMES.get(value) ?? value) : value })
 }
 
 /** A start refused because its model is off (`model_disabled:<id>: …`, `run.errors.*`) in the UI language, else `null`. */

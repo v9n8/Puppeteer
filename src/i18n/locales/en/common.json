@@ -50,7 +50,9 @@
     "fetched": "Fetched",
     "draft": "Draft",
     "appClosed": "Interrupted when the app closed",
-    "quotaStopped": "Stopped: quota limit"
+    "quotaStopped": "Stopped: quota limit",
+    "timeLimitStopped": "Stopped: time limit reached",
+    "turnLimitStopped": "Stopped: model call limit reached"
   },
   "errorBoundary": {
     "title": "This part ran into an error",

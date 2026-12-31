@@ -505,10 +505,11 @@ test('the schedule messages read in the UI language, with no id', () => {
 test('a run whose saved account is gone names the engine, in both languages', () => {
   for (const engine of ['claude', 'codex']) {
     const error = `session_account_missing: The '${engine}' account saved on this run no longer exists.`
-    assert.equal(backendErrorText(error, t), `errors.sessionAccountMissing {"engine":"${engine}"}`)
+    const name = { claude: 'Claude', codex: 'Codex' }[engine]
+    assert.equal(backendErrorText(error, t), `errors.sessionAccountMissing {"engine":"${name}"}`)
     for (const lang of ['en', 'vi']) {
       const text = backendErrorText(error, lookup(lang, 'errors'))
-      assert.ok(text.includes(engine) && !text.includes('{engine}'), `${lang}: ${text}`)
+      assert.ok(text.includes(name) && !text.includes('{engine}'), `${lang}: ${text}`)
     }
   }
   // Both runtime resolvers send the same code as the pre-start check.
@@ -547,4 +548,25 @@ test('a schedule save refused for its engine or pins reads in the UI language, i
     assert.ok(messages(lang).scheduleAccountInvalid, lang)
     assert.match(messages(lang).scheduleEffortInvalid ?? '', /\{effort\}/, lang)
   }
+})
+
+// Every code that quotes an engine id names it as the UI does: "Claude", not "claude".
+test('a coded error that quotes an engine shows its display name', () => {
+  const coded = Object.entries(BACKEND_ERRORS).filter(([, e]) => e.param === 'engine')
+  assert.deepEqual(coded.map(([code]) => code).sort(), [
+    'schedule_engine_invalid', 'session_account_missing', 'session_engine_locked', 'session_engine_unknown', 'session_no_model',
+  ])
+  for (const [code, { key }] of coded) {
+    assert.equal(backendErrorMessage(`${code}: The 'claude' engine.`, t), `${key} {"engine":"Claude"}`, code)
+    assert.equal(backendErrorMessage(`${code}: The 'codex' engine.`, t), `${key} {"engine":"Codex"}`, code)
+    // Any other id is kept as it came: the message is about that unknown engine.
+    assert.equal(backendErrorMessage(`${code}: The 'gemini' engine.`, t), `${key} {"engine":"gemini"}`, code)
+    assert.equal(backendErrorMessage(`${code}: The 'constructor' engine.`, t), `${key} {"engine":"constructor"}`, code)
+  }
+  assert.equal(
+    backendErrorText("session_no_model: No model is available for 'claude' on this account. Sign in or scan models in Settings › Model.", lookup('en', 'errors')),
+    'No model is available for Claude on this account. Sign in or scan models in Settings › Model.',
+  )
+  // Other params keep their value as it came.
+  assert.equal(backendErrorMessage("session_model_unavailable: Model 'claude' is gone.", t), 'errors.sessionModelUnavailable {"model":"claude"}')
 })

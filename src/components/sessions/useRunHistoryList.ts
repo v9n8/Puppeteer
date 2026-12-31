@@ -116,7 +116,8 @@ export function useRunHistoryList(core: RunSessionCore, conductor: RunConductor,
   }
 
   // Tooltip for the History-row status icon. A run cut off by the app or
-  // stopped at the quota limit reads differently from one the user stopped.
+  // stopped at the quota limit reads differently from one the user stopped,
+  // and one an unattended limit stopped from a crash.
   function runStatusTitle(run: RunRecord): string {
     if (runIsRunning(run)) return t('common.status.running')
     if (runWaitsOnBackground(run)) return t('run.waitingBackground')

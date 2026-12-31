@@ -1,13 +1,16 @@
 <script setup lang="ts">
 // Drawer section "What may the agent do when nobody is watching": the five permission
 // modes as radios, each with its risk in words, and the picked mode's hint kept visible.
-// "Do everything without asking" asks once before it is picked.
-import { useId } from 'vue'
+// "Do everything without asking" asks once before it is picked. Below them, the limits
+// of a run nobody watches, read from Settings › Limits.
+import { computed, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import DetailSection from '@/components/listDetail/DetailSection.vue'
 import { useConfirm } from '@/composables/useConfirm'
 import { PERMISSION_MODES, type ScheduleForm } from '@/lib/schedules'
+import { limitsNote } from '@/lib/scheduleLimits'
 import { pickMode } from '@/lib/scheduleView'
+import { useAppSettingsStore } from '@/stores/appSettings'
 
 const props = defineProps<{
   form: ScheduleForm
@@ -19,6 +22,13 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const { confirm } = useConfirm()
 const idBase = useId()
+const appSettings = useAppSettingsStore()
+appSettings.ensureLoaded().catch((e) => console.warn('[schedules] settings load failed', e))
+
+const limits = computed(() => {
+  const s = appSettings.settings
+  return s ? limitsNote(s.unattended_max_minutes, s.unattended_max_turns) : null
+})
 
 const RISK_TONE: Record<string, string> = {
   plan: 'text-success',
@@ -76,5 +86,6 @@ async function pick(next: string) {
     </fieldset>
     <!-- Visible, not a tip: for Accept edits / Bypass it warns that nobody watches a scheduled run. -->
     <p class="text-2xs text-muted-foreground">{{ t(`schedules.modeHint.${form.permission_mode}`) }}</p>
+    <p v-if="limits" class="text-2xs text-muted-foreground">{{ t(limits.key, limits.params) }}</p>
   </DetailSection>
 </template>

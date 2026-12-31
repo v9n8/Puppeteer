@@ -151,6 +151,8 @@
     "finishedFailed": "failed {ago}",
     "interrupted": "interrupted when the app closed {ago}",
     "stoppedQuota": "stopped at the quota limit {ago}",
+    "stoppedTimeLimit": "stopped at the time limit {ago}",
+    "stoppedTurnLimit": "stopped at the model call limit {ago}",
     "lastActive": "last active {ago}",
     "mayBeStuck": "May be stuck",
     "unread": "New",

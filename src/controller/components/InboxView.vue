@@ -21,6 +21,7 @@ import {
   agoParts,
   finishedKind,
   inboxRuns,
+  inboxStatusKey,
   parseHostTime,
   type StuckNotices,
 } from '@/lib/remoteInbox'
@@ -104,16 +105,7 @@ function kindOf(run: RunInfo) {
 
 /** i18n key of a row's status line; a row listed only as stuck is still running. */
 function statusKey(run: RunInfo): string {
-  switch (kindOf(run)) {
-    case 'success':
-      return 'finishedOk'
-    case 'failure':
-      return 'finishedFailed'
-    case 'stopped':
-      return run.end_reason === 'quota' ? 'stoppedQuota' : 'interrupted'
-    default:
-      return 'lastActive'
-  }
+  return inboxStatusKey(run.status, run.end_reason)
 }
 
 function finishedLabel(run: RunInfo): string {
