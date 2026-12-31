@@ -28,7 +28,7 @@ test('files outside the linted dirs are left out', () => {
 test('non-eslint files are left out', () => {
   assert.equal(isLintTarget('src/i18n/locales/en/common.json'), false)
   assert.equal(isLintTarget('src/assets/main.css'), false)
-  assert.equal(isLintTarget('scripts/send-slack-thread.sh'), false)
+  assert.equal(isLintTarget('scripts/macos-signing-cert.sh'), false)
   assert.equal(isLintTarget('src/types.d.ts.map'), false)
   assert.equal(isLintTarget('sidecar/package.json'), false)
 })
