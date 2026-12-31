@@ -61,6 +61,9 @@ test('the input carries the timing of the chosen kind only, in the Rust shape', 
     name: 'Morning PRs',
     prompt: 'Review PRs',
     engine: null,
+    account_id: null,
+    model: null,
+    effort: null,
     permission_mode: 'plan',
     timing: { kind: 'interval', every_minutes: 30 },
   })
@@ -89,12 +92,31 @@ test('a stored schedule round-trips through the form', () => {
       name: 'n',
       prompt: 'p',
       engine: 'codex',
+      account_id: null,
+      model: null,
+      effort: null,
       permission_mode: 'acceptEdits',
       timing,
     })
   }
   // An unreadable timing opens on the default one.
   assert.deepEqual(timingFromForm(formFromSchedule(schedule(null))), { kind: 'daily', times: ['09:00'] })
+})
+
+test('the account, model and effort pins go through the form; blank follows the Project', () => {
+  const f = emptyForm('p1')
+  assert.deepEqual([f.account_id, f.model, f.effort], ['', '', ''])
+  const pinned = schedule({ kind: 'daily', times: ['08:30'] }, { account_id: 'acc-1', model: 'gpt-5', effort: 'high' })
+  const form = formFromSchedule(pinned)
+  assert.deepEqual([form.account_id, form.model, form.effort], ['acc-1', 'gpt-5', 'high'])
+  // Saving a pinned schedule keeps its pins (an edit of another field must not clear them).
+  const input = inputFromForm({ ...form, name: 'renamed' })
+  assert.deepEqual([input.account_id, input.model, input.effort], ['acc-1', 'gpt-5', 'high'])
+  const following = formFromSchedule(schedule({ kind: 'daily', times: ['08:30'] }, { account_id: null, model: null, effort: null }))
+  assert.deepEqual([following.account_id, following.model, following.effort], ['', '', ''])
+  const blank = inputFromForm({ ...form, account_id: '', model: '  ', effort: '' })
+  assert.deepEqual([blank.account_id, blank.model, blank.effort], [null, null, null])
+  assert.equal(inputFromForm({ ...form, model: ' gpt-5 ' }).model, 'gpt-5')
 })
 
 test('the current editor keeps the times and the start time it cannot show yet', () => {

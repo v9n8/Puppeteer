@@ -7,6 +7,7 @@ import { projectDefaultSelect, projectValueForPick } from '../defaultMark.ts'
 import { composerDefaults } from '../composerChips.ts'
 import { NO_STYLE } from '../responseStyles.ts'
 import { emptyForm, inputFromForm } from '../schedules.ts'
+import { patchForEngine } from '../scheduleRunWith.ts'
 
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
 
@@ -92,7 +93,9 @@ test('a schedule pins the engine it is given: its radios save the picked engine,
   assert.equal(inputFromForm({ ...form, engine: projectValueForPick('claude', 'claude') ?? '' }).engine, null)
   assert.equal(inputFromForm({ ...form, engine: projectValueForPick('codex', 'claude') ?? '' }).engine, 'codex')
   const src = read('../../components/schedules/ScheduleRunWithSection.vue')
-  assert.match(src, /emit\('patch', \{ engine: e \}\)/)
+  // The picked engine (patchForEngine also sends the other pins back to following).
+  assert.match(src, /emit\('patch', patchForEngine\(props\.form, e\)\)/)
+  assert.equal(patchForEngine({ engine: 'claude', effort: '' }, 'codex').engine, 'codex')
   assert.match(src, /type="radio"/)
   assert.doesNotMatch(src, /projectValueForPick/)
 })

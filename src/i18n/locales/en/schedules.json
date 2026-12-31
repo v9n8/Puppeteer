@@ -225,5 +225,58 @@
     "buttonTitle": "Open the Run history tab, filtered to this schedule",
     "viewErrors": "View errors",
     "viewErrorsTitle": "Open the Run history of this schedule, filtered to failed and stopped runs"
+  },
+  "runWith": {
+    "account": "Account",
+    "model": "Model",
+    "effort": "Effort",
+    "follow": "Follow Project ({value})",
+    "globalLogin": "this machine's sign-in",
+    "engineDecides": "engine decides",
+    "accountMissing": "Pinned account no longer exists",
+    "accountNeedsLogin": "{account} — needs a new sign-in",
+    "modelGone": "{model} (no longer usable)",
+    "stillUsable": "✓ Still usable.",
+    "relogin": "Sign in again"
+  },
+  "issues": {
+    "banner": "{n} choice of this schedule needs a look. | {n} choices of this schedule need a look.",
+    "detail": {
+      "warning": "The next run ({at}) still starts, but maybe not as you chose. Update, then save.",
+      "warningNoTime": "The next run still starts, but maybe not as you chose. Update, then save.",
+      "error": "The next run ({at}) will fail. Update, then save.",
+      "errorNoTime": "The next run will fail. Update, then save."
+    },
+    "update": "Update",
+    "updateLabel": "Update how “{name}” runs",
+    "more": "+{n}",
+    "blocked": "Blocked by the previous Session",
+    "openBlocking": "Open the Session that blocks this schedule",
+    "schedule_engine_unavailable": {
+      "chip": "Engine {engine} cannot run",
+      "field": {
+        "cli_missing": "{engine} is not installed on this machine, or its path in Settings is wrong. The next run will fail.",
+        "unknown_engine": "Engine “{engine}” is not valid. Pick Claude or Codex.",
+        "no_model": "{engine} has no Model it may use. The next run will fail."
+      }
+    },
+    "schedule_account_pin_missing": {
+      "chip": "Pinned account no longer exists",
+      "field": "This account was removed. The next run uses the Project's account. Pick another one or follow the Project."
+    },
+    "schedule_account_needs_login": {
+      "chip": "Account {account} needs a new sign-in",
+      "field": "The account {account} seems signed out. If so, the next run will fail."
+    },
+    "schedule_model_unlisted": {
+      "chip": "Model “{model}” is no longer usable — the next run uses {replacement} instead",
+      "chipNoReplacement": "Model “{model}” is no longer usable",
+      "field": "{model} is no longer usable. The next run still starts, on {replacement} (the closest one still usable), and the Session says so. Pick another Model to clear this warning.",
+      "fieldNoReplacement": "{model} is no longer usable and no other Model can take its place. Pick another Model."
+    },
+    "unknown": {
+      "chip": "Needs a look",
+      "field": "This choice needs a look."
+    }
   }
 }

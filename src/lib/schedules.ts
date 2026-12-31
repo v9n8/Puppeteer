@@ -71,6 +71,20 @@ export interface Schedule {
   catch_up: CatchUp
   /** The still-running session that blocked the last slot; null otherwise (filled by `list_schedules`). */
   blocked_by_run_id: string | null
+  /** Pins of the run; null = follow the Project. */
+  account_id: string | null
+  model: string | null
+  effort: string | null
+  /** What the config health pin checks find on it (filled by `list_schedules`; `[]` from get / save). */
+  issues: ScheduleIssue[]
+}
+
+/** One finding of a config health pin check on a schedule (backend `schedules::issues`). */
+export interface ScheduleIssue {
+  code: string
+  severity: 'warning' | 'error'
+  field: 'engine' | 'account' | 'model' | 'effort'
+  params: Record<string, string>
 }
 
 export interface ScheduleInput {
@@ -79,6 +93,10 @@ export interface ScheduleInput {
   name: string
   prompt: string
   engine: string | null
+  /** null = follow the Project. */
+  account_id: string | null
+  model: string | null
+  effort: string | null
   permission_mode: string
   timing: Timing
   /** Absent: the default on a new schedule, the stored policy on an update. */
@@ -91,8 +109,12 @@ export interface ScheduleForm {
   project_id: string
   name: string
   prompt: string
-  /** '' = the default engine when it fires. */
+  /** '' = none picked: the save pins the Project's effective engine (backend `ScheduleInput.engine`). */
   engine: '' | 'claude' | 'codex'
+  /** '' = follow the Project. */
+  account_id: string
+  model: string
+  effort: string
   permission_mode: string
   kind: TimingKind
   every_minutes: number
@@ -119,6 +141,9 @@ export function emptyForm(projectId: string): ScheduleForm {
     name: '',
     prompt: '',
     engine: '',
+    account_id: '',
+    model: '',
+    effort: '',
     permission_mode: 'plan',
     kind: 'daily',
     every_minutes: 60,
@@ -143,6 +168,9 @@ export function formFromSchedule(s: Schedule): ScheduleForm {
     name: s.name,
     prompt: s.prompt,
     engine: s.engine === 'claude' || s.engine === 'codex' ? s.engine : '',
+    account_id: s.account_id ?? '',
+    model: s.model ?? '',
+    effort: s.effort ?? '',
     permission_mode: s.permission_mode,
   }
   const t = s.timing
@@ -244,6 +272,9 @@ export function inputFromForm(f: ScheduleForm): ScheduleInput {
     name: f.name.trim(),
     prompt: f.prompt.trim(),
     engine: f.engine || null,
+    account_id: f.account_id.trim() || null,
+    model: f.model.trim() || null,
+    effort: f.effort.trim() || null,
     permission_mode: f.permission_mode,
     timing: timingFromForm(f),
   }

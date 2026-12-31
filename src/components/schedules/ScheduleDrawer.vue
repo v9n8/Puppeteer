@@ -39,12 +39,14 @@ import {
   engineToSave,
   inputToSave,
   isDirty,
+  nextRunIn,
   saveAndEnable,
   saveSchedule,
   switchedOffBySave,
   type Engine,
   type ScheduleSection,
 } from '@/lib/scheduleView'
+import { bannerDetail, issueFieldCount, pinsForEngine, visibleIssues } from '@/lib/scheduleRunWith'
 import ScheduleWhatSection from './ScheduleWhatSection.vue'
 import ScheduleWhenSection from './ScheduleWhenSection.vue'
 import ScheduleRunWithSection from './ScheduleRunWithSection.vue'
@@ -106,6 +108,26 @@ const defaultEngine = computed<Engine | null>(() => {
   const project = projects.projects.find((p) => p.id === form.value.project_id)
   return composerDefaults({ settings: appSettings.settings, project: project?.session_defaults }).engine === 'codex' ? 'codex' : 'claude'
 })
+// The engine "Runs with" shows (its lists fall back to Claude while the settings load).
+const shownEngine = computed<Engine>(() => form.value.engine || defaultEngine.value || 'claude')
+/** The engine the form's pins were made for. */
+let pinsEngine: Engine = shownEngine.value
+// With no engine picked, the shown one follows the Project and the settings. When it changes, the
+// pins made for the other engine go back to following, as a radio pick does: the backend refuses them.
+watch(shownEngine, (next) => {
+  if (next === pinsEngine) return
+  pinsEngine = next
+  if (form.value.engine) return
+  const p = pinsForEngine(form.value, next)
+  if (Object.keys(p).length) patch(p)
+})
+// The pin check findings come with the list's copy (a save returns none; the reload after it brings them).
+const issues = computed(() => (props.schedule ? visibleIssues(props.schedule.issues, form.value, baseline.value) : []))
+const issueCount = computed(() => issueFieldCount(issues.value))
+const issueDetail = computed(() => {
+  const s = props.schedule
+  return bannerDetail(issues.value, s ? nextRunIn(s.next_run_at, s.enabled, Date.now())?.at ?? null : null)
+})
 const title = computed(() => {
   if (mode.value === 'create') return t('schedules.newTitle')
   if (mode.value === 'review') return t('schedules.drawer.reviewTitle')
@@ -116,6 +138,7 @@ function reset(s: Schedule | null) {
   const f = openForm(s)
   form.value = f
   baseline.value = cloneForm(f)
+  pinsEngine = shownEngine.value
   // A stored value that already fails (a passed one-time slot) shows its error at once.
   touched.value = s ? touchedAtOpen(f) : new Set()
   formErr.value = null
@@ -125,6 +148,7 @@ function reset(s: Schedule | null) {
 
 function markClean() {
   baseline.value = cloneForm(form.value)
+  pinsEngine = shownEngine.value
 }
 
 function patch(p: Partial<ScheduleForm>) {
@@ -182,7 +206,7 @@ async function confirmDiscard(): Promise<boolean> {
   if (ok) discardConfirmed = true
   return ok
 }
-defineExpose({ confirmDiscard })
+defineExpose({ confirmDiscard, refocus: focusOnOpen })
 
 async function requestClose() {
   if (await confirmDiscard()) emit('close')
@@ -296,9 +320,16 @@ async function remove() {
     <div class="min-h-0 flex-1 overflow-auto px-4 text-xs">
       <Banner v-if="enableErr" tone="destructive" live class="mt-3">{{ enableErr }}</Banner>
       <Banner v-if="formErr" tone="destructive" live class="mt-3">{{ formErr }}</Banner>
+      <!-- Always rendered: a live region inserted with its text is often not announced. -->
+      <div role="status">
+        <Banner v-if="issueCount" :tone="issueDetail.tone" class="mt-3">
+          <strong class="font-semibold">{{ t('schedules.issues.banner', { n: issueCount }, issueCount) }}</strong>
+          {{ t(issueDetail.key, issueDetail.params) }}
+        </Banner>
+      </div>
       <ScheduleWhatSection :form="form" :shown-error="shownError" @patch="patch" @touch="touch" />
       <ScheduleWhenSection :form="form" :shown-error="shownError" @patch="patch" @touch="touch" />
-      <ScheduleRunWithSection :form="form" :default-engine="defaultEngine" @patch="patch" />
+      <ScheduleRunWithSection :form="form" :saved="baseline" :default-engine="defaultEngine" :issues="issues" @patch="patch" />
       <SchedulePermissionSection :form="form" @patch="patch" />
       <p class="pb-4 text-2xs text-muted-foreground">{{ t('schedules.keepAwake.hint') }}</p>
     </div>

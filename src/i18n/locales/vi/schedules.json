@@ -225,5 +225,58 @@
     "buttonTitle": "Mở tab Lịch sử chạy, lọc theo lịch này",
     "viewErrors": "Xem lỗi",
     "viewErrorsTitle": "Mở lịch sử chạy của lịch này, lọc các lần lỗi và dừng"
+  },
+  "runWith": {
+    "account": "Tài khoản",
+    "model": "Model",
+    "effort": "Effort",
+    "follow": "Theo Project ({value})",
+    "globalLogin": "đăng nhập chung của máy",
+    "engineDecides": "engine tự chọn",
+    "accountMissing": "Tài khoản đã ghim không còn",
+    "accountNeedsLogin": "{account} — cần đăng nhập lại",
+    "modelGone": "{model} (không còn dùng được)",
+    "stillUsable": "✓ Còn dùng được.",
+    "relogin": "Đăng nhập lại"
+  },
+  "issues": {
+    "banner": "{n} lựa chọn của lịch này cần xem lại.",
+    "detail": {
+      "warning": "Lần tới ({at}) vẫn chạy, nhưng có thể không đúng như bạn đã chọn. Cập nhật rồi lưu.",
+      "warningNoTime": "Lần tới vẫn chạy, nhưng có thể không đúng như bạn đã chọn. Cập nhật rồi lưu.",
+      "error": "Lần tới ({at}) sẽ lỗi. Cập nhật rồi lưu.",
+      "errorNoTime": "Lần tới sẽ lỗi. Cập nhật rồi lưu."
+    },
+    "update": "Cập nhật",
+    "updateLabel": "Cập nhật cách chạy của “{name}”",
+    "more": "+{n}",
+    "blocked": "Bị chặn bởi Session trước",
+    "openBlocking": "Mở Session đang chặn lịch này",
+    "schedule_engine_unavailable": {
+      "chip": "Engine {engine} không chạy được",
+      "field": {
+        "cli_missing": "{engine} chưa được cài trên máy này hoặc đường dẫn trong Cài đặt sai. Lần tới sẽ lỗi.",
+        "unknown_engine": "Engine “{engine}” không hợp lệ. Chọn Claude hoặc Codex.",
+        "no_model": "{engine} không còn Model nào được dùng. Lần tới sẽ lỗi."
+      }
+    },
+    "schedule_account_pin_missing": {
+      "chip": "Tài khoản đã ghim không còn",
+      "field": "Tài khoản này đã bị xoá. Lần tới chạy bằng tài khoản theo Project. Chọn lại hoặc để Theo Project."
+    },
+    "schedule_account_needs_login": {
+      "chip": "Tài khoản {account} cần đăng nhập lại",
+      "field": "Tài khoản {account} có vẻ đã đăng xuất. Nếu đúng vậy thì lần tới sẽ lỗi."
+    },
+    "schedule_model_unlisted": {
+      "chip": "Model “{model}” đã ngừng — lần tới chạy bằng {replacement} thay thế",
+      "chipNoReplacement": "Model “{model}” không còn dùng được",
+      "field": "{model} không còn dùng được. Lần tới vẫn chạy, bằng {replacement} (bản gần nhất còn dùng được), ghi rõ trên Session. Chọn Model khác để hết cảnh báo.",
+      "fieldNoReplacement": "{model} không còn dùng được và không có Model nào thay được. Chọn Model khác."
+    },
+    "unknown": {
+      "chip": "Cần xem lại",
+      "field": "Lựa chọn này cần xem lại."
+    }
   }
 }

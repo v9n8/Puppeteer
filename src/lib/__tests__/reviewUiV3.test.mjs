@@ -552,7 +552,8 @@ test('UR-40: picking the desktop\'s (starred) look on the phone follows the desk
 test('UR-40: the other selects star the default instead of a default row or a "(default)" label', () => {
   // A schedule's engine is two radios showing the effective engine checked: no default row, no "(default)" label.
   const schedules = read('../../components/schedules/ScheduleRunWithSection.vue')
-  assert.match(schedules, /\(form\.engine \|\| defaultEngine\) === e/)
+  // checkedEngine: the form's engine, else the effective one (scheduleRunWith.test.mjs).
+  assert.match(schedules, /checkedEngine\(props\.form, props\.defaultEngine, props\.issues\)/)
   assert.doesNotMatch(schedules, /projectDefaultSelect|schedules\.engineDefault/)
   assert.match(read('../../components/AzureAccountsSettings.vue'), /isDefault: s\.is_default/)
   assert.match(read('../../components/settings/GeneralSettings.vue'), /markDefault\(terminalApps\.map/)

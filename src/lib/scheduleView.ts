@@ -7,6 +7,7 @@ import { formatDateTime, formatTime } from './dateFormat.ts'
 import {
   CMD_SAVE_SCHEDULE,
   CMD_SET_SCHEDULE_ENABLED,
+  formFromSchedule,
   hasTimeLeft,
   inputFromForm,
   pausedByFailures,
@@ -16,6 +17,7 @@ import {
   type ScheduleInput,
 } from './schedules.ts'
 import type { Invoke } from './trashKinds.ts'
+import { visibleIssues } from './scheduleRunWith.ts'
 
 /** A section of the drawer's form; its root element is `schedule-section-<section>`. */
 export type ScheduleSection = 'what' | 'when' | 'runWith' | 'permission'
@@ -26,11 +28,17 @@ export type ScheduleGroup = 'attention' | 'on' | 'off'
 export type ModeRisk = 'neutral' | 'warning' | 'danger'
 export type Engine = 'claude' | 'codex'
 
-type GroupFields = Pick<Schedule, 'project_id' | 'enabled' | 'proposed' | 'paused_reason' | 'timing' | 'last_status'>
+type GroupFields = Pick<Schedule, 'project_id' | 'enabled' | 'proposed' | 'paused_reason' | 'timing' | 'last_status'> &
+  Partial<Pick<Schedule, 'issues' | 'blocked_by_run_id'>>
 
-/** Waits for the user: a proposal, a pause after failures, a timing that does not parse, or an enabled one whose last run failed. */
+/**
+ * Waits for the user: a proposal, a pause after failures, a timing that does not parse, or an
+ * enabled one whose last run failed, whose pins have issues, or whose slot a still-open session blocks.
+ * An off one stays in "Off": the pin checks look at enabled schedules only.
+ */
 export function needsAttention(s: Omit<GroupFields, 'project_id'>): boolean {
-  return s.proposed || pausedByFailures(s) || s.timing === null || (s.enabled && s.last_status === 'error')
+  if (s.proposed || pausedByFailures(s) || s.timing === null) return true
+  return s.enabled && (s.last_status === 'error' || (s.issues?.length ?? 0) > 0 || !!s.blocked_by_run_id)
 }
 
 const GROUP_ORDER: readonly ScheduleGroup[] = ['attention', 'on', 'off']
@@ -214,9 +222,36 @@ export function tabFromQuery(query: LocationQuery): SchedulesTab {
   return queryValue(query, 'tab') === 'history' ? 'history' : 'config'
 }
 
+/** A route change that leaves the open drawer: another `?id=`, or the other tab. */
+export function leavesDrawer(to: LocationQuery, from: LocationQuery): boolean {
+  return queryValue(to, 'id') !== queryValue(from, 'id') || tabFromQuery(to) !== tabFromQuery(from)
+}
+
+/** The Project filter's options: all Projects, then each one by name. */
+export function projectFilterOptions(projects: readonly { id: string; name: string }[], all: string): { value: string; label: string }[] {
+  return [{ value: '', label: all }, ...projects.map((p) => ({ value: p.id, label: p.name }))]
+}
+
 /** The list with `s` put in (replacing the one with its id, else at the end, like a new row in the backend order). */
 export function withSchedule<T extends { id: string }>(list: readonly T[], s: T): T[] {
   return list.some((x) => x.id === s.id) ? list.map((x) => (x.id === s.id ? s : x)) : [...list, s]
+}
+
+/**
+ * The list after a save or a switch: {@link withSchedule} with `s`, whose `issues` and
+ * `blocked_by_run_id` only `list_schedules` fills. Until the reload brings them, the listed
+ * copy keeps its blocked session and the findings of the fields the save left as they were.
+ */
+export function withSaved(list: readonly Schedule[], s: Schedule): Schedule[] {
+  const old = list.find((x) => x.id === s.id)
+  if (!old) return withSchedule(list, s)
+  const issues = visibleIssues(old.issues, formFromSchedule(s), formFromSchedule(old))
+  return withSchedule(list, { ...s, issues, blocked_by_run_id: old.blocked_by_run_id })
+}
+
+/** A tab pick as a query patch: the config tab has no key, and either tab closes the drawer. */
+export function tabQuery(tab: SchedulesTab): Record<string, string | undefined> {
+  return { tab: tab === 'config' ? undefined : tab, id: undefined }
 }
 
 /**

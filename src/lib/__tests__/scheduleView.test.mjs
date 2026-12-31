@@ -15,6 +15,8 @@ import {
   idFromQuery,
   inputToSave,
   isDirty,
+  leavesDrawer,
+  projectFilterOptions,
   modeRisk,
   needsAttention,
   nextRunIn,
@@ -23,6 +25,8 @@ import {
   showSkeleton,
   switchedOffBySave,
   tabFromQuery,
+  tabQuery,
+  withSaved,
   withSchedule,
   withSchedulesQuery,
 } from '../scheduleView.ts'
@@ -68,6 +72,23 @@ test('groupSchedules: proposal, pause, unreadable timing and an enabled failure 
     ['off', ['offErr', 'off1']],
   ])
   assert.equal(needsAttention(sched('x', { enabled: false, last_status: 'error' })), false, 'a failure of an off schedule waits for nobody')
+})
+
+test('groupSchedules: an enabled schedule with pin issues or blocked by its last session needs attention; an off one stays off', () => {
+  const issue = { code: 'schedule_account_pin_missing', severity: 'warning', field: 'account', params: {} }
+  const list = [
+    sched('issue', { issues: [issue] }),
+    sched('blocked', { last_status: 'skipped', blocked_by_run_id: 'r1' }),
+    sched('fine', { issues: [], blocked_by_run_id: null }),
+    sched('offIssue', { enabled: false, issues: [issue] }),
+    sched('offBlocked', { enabled: false, blocked_by_run_id: 'r2' }),
+  ]
+  assert.deepEqual(ids(groupSchedules(list, null)), [
+    ['attention', ['issue', 'blocked']],
+    ['on', ['fine']],
+    ['off', ['offIssue', 'offBlocked']],
+  ])
+  assert.equal(needsAttention(sched('x')), false, 'no issues field (a save result) is no issue')
 })
 
 test('groupSchedules: the Project filter keeps that project only and empty groups are left out', () => {
@@ -156,6 +177,15 @@ test('engineToSave: a new schedule pins the effective engine, an old one without
   const legacy = formFromSchedule(sched('a', { engine: null }))
   assert.equal(inputToSave({ ...legacy, name: 'Renamed' }, 'edit', 'codex').engine, null)
   assert.equal(inputToSave({ ...emptyForm('p1'), name: 'n', prompt: 'p' }, 'create', 'codex').engine, 'codex')
+})
+
+test('saving an edit keeps the account, model and effort pins, and isDirty sees a pin change', () => {
+  const s = sched('a', { account_id: 'acc-1', model: 'claude-opus-4-1', effort: 'high' })
+  const base = formFromSchedule(s)
+  const input = inputToSave({ ...base, name: 'Renamed' }, 'edit', 'claude')
+  assert.deepEqual([input.account_id, input.model, input.effort], ['acc-1', 'claude-opus-4-1', 'high'])
+  assert.equal(isDirty(formFromSchedule(s), base), false)
+  assert.equal(isDirty({ ...base, model: '' }, base), true, 'back to Follow Project is a change')
 })
 
 test('defaultProjectId: the query, else the filter, else the first project', () => {
@@ -281,4 +311,42 @@ test('endsListedRun: a turn end of a run some schedule shows as its last one rel
   assert.equal(endsListedRun({ run_id: 'r1', unread: false }, list), false, 'marked read: nothing ended')
   assert.equal(endsListedRun(null, list), false)
   assert.equal(endsListedRun({ unread: true }, list), false)
+})
+
+test('withSaved: a saved copy keeps the blocked session and the findings of the fields the save left alone', () => {
+  const issue = (field, code) => ({ code, severity: 'warning', field, params: {} })
+  const old = sched('a', { account_id: 'gone', model: 'claude-opus-4-1', issues: [issue('account', 'pin'), issue('model', 'gone')], blocked_by_run_id: 'r1' })
+  const list = [sched('x'), old]
+  // A save returns issues: [] and no blocked session (only list_schedules fills them).
+  const renamed = withSaved(list, { ...old, name: 'Renamed', issues: [], blocked_by_run_id: null })
+  assert.equal(renamed[1].name, 'Renamed')
+  assert.deepEqual(renamed[1].issues.map((i) => i.code), ['pin', 'gone'], 'kept: those fields did not change')
+  assert.equal(renamed[1].blocked_by_run_id, 'r1')
+  const fixed = withSaved(list, { ...old, model: null, issues: [], blocked_by_run_id: null })
+  assert.deepEqual(fixed[1].issues.map((i) => i.code), ['pin'], 'dropped: the model the finding was about changed')
+  const added = withSaved(list, sched('new', { issues: [] }))
+  assert.deepEqual(added.map((s) => s.id), ['x', 'a', 'new'])
+  assert.deepEqual(added[2].issues, [])
+})
+
+test('tabQuery: the config tab has no key, and a tab pick closes the drawer', () => {
+  assert.deepEqual(tabQuery('history'), { tab: 'history', id: undefined })
+  assert.deepEqual(tabQuery('config'), { tab: undefined, id: undefined })
+})
+
+test('leavesDrawer: another schedule id or the other tab leaves the open drawer; other keys do not', () => {
+  assert.equal(leavesDrawer({ id: 'b' }, { id: 'a' }), true)
+  assert.equal(leavesDrawer({}, { id: 'a' }), true, 'closed')
+  assert.equal(leavesDrawer({ id: 'a', tab: 'history' }, { id: 'a' }), true)
+  assert.equal(leavesDrawer({ id: 'a', project: 'p2' }, { id: 'a', project: 'p1' }), false, 'the filter keeps it open')
+  assert.equal(leavesDrawer({ id: 'a', tab: 'config' }, { id: 'a' }), false, 'config is the default tab')
+})
+
+test('projectFilterOptions: all Projects first, then each Project by name', () => {
+  assert.deepEqual(projectFilterOptions([{ id: 'p1', name: 'Shop' }, { id: 'p2', name: 'API' }], 'All'), [
+    { value: '', label: 'All' },
+    { value: 'p1', label: 'Shop' },
+    { value: 'p2', label: 'API' },
+  ])
+  assert.deepEqual(projectFilterOptions([], 'All'), [{ value: '', label: 'All' }])
 })

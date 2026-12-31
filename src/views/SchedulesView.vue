@@ -18,9 +18,10 @@ import { useScheduleActions } from '@/components/schedules/useScheduleActions'
 import { useProjectsStore } from '@/stores/projects'
 import { RUN_UNREAD_EVENT } from '@/stores/unreadRuns'
 import { EVT_TRASH_CHANGED } from '@/lib/trash'
+import { CONFIG_HEALTH_CHANGED_EVENT } from '@/lib/configHealth'
 import { CMD_LIST_SCHEDULES, EVT_SCHEDULES_CHANGED, type Schedule } from '@/lib/schedules'
 import { historyRoute } from '@/lib/scheduleHistory'
-import { defaultProjectId, endsListedRun, idFromQuery, knownProjectId, queryValue, tabFromQuery, withSchedule, withSchedulesQuery, type ScheduleSection, type SchedulesTab } from '@/lib/scheduleView'
+import { defaultProjectId, endsListedRun, idFromQuery, knownProjectId, leavesDrawer, projectFilterOptions, queryValue, tabFromQuery, tabQuery, withSaved, withSchedulesQuery, type ScheduleSection } from '@/lib/scheduleView'
 
 defineOptions({ name: 'SchedulesView' })
 
@@ -45,7 +46,7 @@ const drawer = ref<InstanceType<typeof ScheduleDrawer> | null>(null)
 const noProjects = computed(() => projects.projects.length === 0)
 const tab = computed(() => tabFromQuery(route.query))
 const projectFilter = computed(() => knownProjectId(queryValue(route.query, 'project'), projects.projects))
-const projectOptions = computed(() => [{ value: '', label: t('schedules.list.allProjects') }].concat(projects.projects.map((p) => ({ value: p.id, label: p.name }))))
+const projectOptions = computed(() => projectFilterOptions(projects.projects, t('schedules.list.allProjects')))
 const opened = computed(() => idFromQuery(route.query, schedules.value, loaded.value && !loading.value))
 const openSchedule = computed(() => schedules.value.find((s) => s.id === opened.value.open) ?? null)
 const drawerOpen = computed(() => tab.value === 'config' && (creating.value || openSchedule.value !== null))
@@ -86,6 +87,7 @@ onMounted(async () => {
     listen(EVT_SCHEDULES_CHANGED, () => void load()),
     // A restore from the Trash brings one back.
     listen(EVT_TRASH_CHANGED, () => void load()),
+    listen(CONFIG_HEALTH_CHANGED_EVENT, () => void load()),
     listen<{ run_id?: string; unread?: boolean }>(RUN_UNREAD_EVENT, (e) => {
       if (endsListedRun(e.payload, schedules.value)) reloadSoon()
     }),
@@ -101,10 +103,7 @@ onBeforeUnmount(() => {
 })
 
 // Each way out of the drawer (a row, Back, a tab, another screen) asks about unsaved changes.
-onBeforeRouteUpdate((to, from) => {
-  const leaves = queryValue(to.query, 'id') !== queryValue(from.query, 'id') || tabFromQuery(to.query) !== tabFromQuery(from.query)
-  return leaves && drawer.value ? drawer.value.confirmDiscard() : true
-})
+onBeforeRouteUpdate((to, from) => (leavesDrawer(to.query, from.query) && drawer.value ? drawer.value.confirmDiscard() : true))
 onBeforeRouteLeave(() => (drawer.value ? drawer.value.confirmDiscard() : true))
 
 // A row or the other tab ends a New drawer.
@@ -135,7 +134,8 @@ watch(drawerOpen, (open) => {
 
 async function openRow(id: string, section?: ScheduleSection) {
   focusSection.value = section
-  if (id === opened.value.open && !creating.value) return
+  // The open one: its section again (the drawer's watch misses an unchanged section).
+  if (id === opened.value.open && !creating.value) return drawer.value?.refocus()
   await setQuery({ id }, !drawerOpen.value)
 }
 
@@ -155,7 +155,7 @@ function closeDrawer() {
 }
 
 function onSaved(s: Schedule, handoff?: boolean) {
-  schedules.value = withSchedule(schedules.value, s)
+  schedules.value = withSaved(schedules.value, s)
   // Saved but not switched on: it stays open, now as itself.
   if (handoff) void setQuery({ id: s.id })
 }
@@ -164,10 +164,6 @@ function onDeleted(id: string) {
   schedules.value = schedules.value.filter((s) => s.id !== id)
   shownId = null
   closeDrawer()
-}
-
-function selectTab(next: SchedulesTab) {
-  void setQuery({ tab: next === 'config' ? undefined : next, id: undefined })
 }
 </script>
 
@@ -189,7 +185,7 @@ function selectTab(next: SchedulesTab) {
         </Button>
       </template>
     </PageHeader>
-    <SchedulesTabs :model-value="tab" @update:model-value="selectTab" />
+    <SchedulesTabs :model-value="tab" @update:model-value="setQuery(tabQuery($event))" />
 
     <div class="relative min-h-0 flex-1">
       <div :id="`schedules-panel-${tab}`" role="tabpanel" :aria-labelledby="`schedules-tab-${tab}`" class="h-full overflow-auto p-6" :class="drawerOpen && 'xl:pr-[544px]'">

@@ -59,8 +59,12 @@ test('a11y: switches are named, engine and mode are real radios in a fieldset, i
     assert.match(text, /<fieldset\b/, name)
     assert.match(text, /<legend\b/, name)
     assert.match(text, /type="radio"/, name)
-    assert.doesNotMatch(text, /<AppSelect\b/, name)
   }
+  assert.doesNotMatch(read(`${DIR}SchedulePermissionSection.vue`), /<AppSelect\b/)
+  // Account, model and effort are selects, each labelled by its FormField.
+  const runWith = read(`${DIR}ScheduleRunWithSection.vue`)
+  assert.equal(tags(runWith, 'AppSelect').length, 1, 'one select, repeated per pin')
+  assert.ok(runWith.indexOf('<FormField') >= 0 && runWith.indexOf('<FormField') < runWith.indexOf('<AppSelect'), 'inside a FormField')
   assert.ok(tags(read(`${DIR}ScheduleRow.vue`), 'ToggleSwitch').length === 1, 'the row has its switch')
 })
 
@@ -83,7 +87,7 @@ test('Esc closes the drawer, but not while an IME composes or a dialog is on top
   const fn = drawer.match(/function onKeydown\([^)]*\)[^{]*\{[\s\S]*?\n\}/)?.[0] ?? ''
   for (const guard of ['isImeKey(e)', 'e.defaultPrevented', 'hasOpenModal()']) assert.ok(fn.includes(guard), guard)
   assert.match(fn, /requestClose\(\)/)
-  assert.match(drawer, /defineExpose\(\{ confirmDiscard \}\)/)
+  assert.match(drawer, /defineExpose\(\{ confirmDiscard, refocus: focusOnOpen \}\)/)
 })
 
 test('unsaved changes are asked about on every way out of the drawer', () => {
@@ -162,8 +166,9 @@ test('sections change the form only through patch, and each has its anchor', () 
 
 test('the run-with section shows the effective engine and pins a pick', () => {
   const text = read(`${DIR}ScheduleRunWithSection.vue`)
-  assert.match(text, /\(form\.engine \|\| defaultEngine\) === e/)
-  assert.match(text, /emit\('patch', \{ engine: e \}\)/)
+  assert.match(text, /checkedEngine\(props\.form, props\.defaultEngine, props\.issues\)/)
+  assert.match(text, /:checked="checked === e"/)
+  assert.match(text, /emit\('patch', patchForEngine\(props\.form, e\)\)/, 'a pick also sends account and model back to following')
   assert.doesNotMatch(text, /projectDefaultSelect|engineDefault/)
 })
 
@@ -181,4 +186,64 @@ test('the drawer shows the keep-awake hint, and the new files stay small', () =>
   assert.ok(statSync(new URL(VIEW, SRC)).size < 10_240, 'the view is a shell')
   for (const file of componentFiles()) assert.ok(statSync(new URL(file, SRC)).size < 32_768, file)
   assert.ok(statSync(new URL('lib/scheduleView.ts', SRC)).size < 32_768)
+})
+
+test('the list reloads after a config health scan, so the issue chips follow a sign-in or a model change', () => {
+  const view = read(VIEW)
+  assert.match(view, /import \{ CONFIG_HEALTH_CHANGED_EVENT \} from '@\/lib\/configHealth'/)
+  assert.match(view, /listen\(CONFIG_HEALTH_CHANGED_EVENT, \(\) => void load\(\)\)/)
+  assert.match(view, /unlisten\.forEach\(\(un\) => un\(\)\)/, 'unlistened on unmount with the others')
+})
+
+test('the row shows the first pin finding with "Update" to "Runs with", and the blocked line with a link to that Session', () => {
+  const row = read(`${DIR}ScheduleRow.vue`)
+  assert.match(row, /issueView\(list\[0\]\)/)
+  assert.match(row, /t\('schedules\.issues\.more', \{ n: issue\.more \}\)/)
+  assert.match(row, /@click="emit\('open', 'runWith'\)"/)
+  const blocked = row.slice(row.indexOf('v-if="schedule.blocked_by_run_id"'))
+  assert.ok(blocked.length > 0 && blocked.indexOf("t('schedules.issues.blocked')") >= 0)
+  const button = tags(blocked, 'button')[0] ?? ''
+  assert.match(button, /:title="t\('schedules\.issues\.openBlocking'\)"/, button)
+  assert.match(button, /:aria-label="t\('schedules\.issues\.openBlocking'\)"/, button)
+  assert.match(blocked, /openRun\(schedule\.blocked_by_run_id\)/)
+})
+
+test('the drawer takes the findings from the list copy, drops those of a changed field, and counts them in a status banner', () => {
+  const drawer = read(`${DIR}ScheduleDrawer.vue`)
+  assert.match(drawer, /visibleIssues\(props\.schedule\.issues, form\.value, baseline\.value\)/)
+  assert.match(drawer, /<div role="status">\s*<Banner v-if="issueCount"/)
+  assert.match(drawer, /t\('schedules\.issues\.banner', \{ n: issueCount \}, issueCount\)/)
+  assert.match(drawer, /:issues="issues"/)
+  const section = read(`${DIR}ScheduleRunWithSection.vue`)
+  assert.match(section, /:aria-describedby="pin\.found \? noteId\(pin\.field\) : undefined"/, 'the sentence describes its select')
+  assert.match(section, /<RouterLink v-if="item\.relogin" to="\/settings\/engines"/, 'sign-in again: the existing Settings page')
+  assert.match(section, /v-else-if="pin\.stillUsable"/)
+})
+
+test('"Update" on the row of the open schedule scrolls to its section again', () => {
+  const view = read(VIEW)
+  const openRow = view.match(/async function openRow\([^)]*\) \{[\s\S]*?\n\}/)?.[0] ?? ''
+  assert.match(openRow, /if \(id === opened\.value\.open && !creating\.value\) return drawer\.value\?\.refocus\(\)/, openRow)
+  assert.match(view, /withSaved\(schedules\.value, s\)/, 'a save keeps the list-only fields until the reload')
+  assert.match(view, /@update:model-value="setQuery\(tabQuery\(\$event\)\)"/)
+})
+
+test('a change of the shown engine with none picked resets the pins, as a radio pick does', () => {
+  const drawer = read(`${DIR}ScheduleDrawer.vue`)
+  assert.match(drawer, /watch\(shownEngine, \(next\) => \{/)
+  assert.match(drawer, /const p = pinsForEngine\(form\.value, next\)/)
+  assert.match(drawer, /if \(form\.value\.engine\) return/)
+  // Reset and save set the engine the pins are for, so an opened schedule keeps its pins.
+  assert.equal((drawer.match(/\n  pinsEngine = shownEngine\.value/g) ?? []).length, 2)
+})
+
+test('runs-with: a gone model is cleared after an account or Project change, the engine gets "Still usable", sentences name models', () => {
+  const section = read(`${DIR}ScheduleRunWithSection.vue`)
+  assert.match(section, /dropGoneModel\(props\.form, props\.saved,/)
+  assert.match(read(`${DIR}ScheduleDrawer.vue`), /:saved="baseline"/)
+  assert.match(section, /fieldStillUsable\(props\.issues, 'engine', props\.form\.engine\)/)
+  assert.match(section, /<p v-else-if="engineStillUsable"/)
+  assert.match(section, /withModelLabels\(text\.params, modelLabel\)/)
+  assert.doesNotMatch(section, /t\(item\.field\.key, item\.field\.params\)/)
+  assert.match(section, /accountPinMissing\(props\.form\.account_id, accounts, accountStore\.value\.loaded\)/)
 })

@@ -227,7 +227,8 @@ test('no AppSelect caller relies on id, aria-* or a native listener landing on t
     const src = readFileSync(new URL(f, root), 'utf8')
     for (const [tag] of src.matchAll(/<AppSelect\b[^>]*?\/?>/g)) {
       for (const [, attr] of tag.matchAll(/\s([:@]?[\w.:-]+)(?==)/g)) {
-        if (/^:?(id|aria-(?!label$)[\w-]+)$/.test(attr) || /^@(?!update:)/.test(attr)) found.push(`${f}: ${attr}`)
+        // aria-describedby is the trigger's: AppSelect merges it with the field's message (fieldControlAttrs).
+        if (/^:?(id|aria-(?!label$|describedby$)[\w-]+)$/.test(attr) || /^@(?!update:)/.test(attr)) found.push(`${f}: ${attr}`)
       }
     }
   }

@@ -1,7 +1,9 @@
 <script setup lang="ts">
 // One schedule in the list: its switch, a button that opens it in the drawer (name,
-// badges, Project, timing, "next: in …", prompt), how its last run ended with a link to
-// its session, and "Test run now". Editing and deleting live in the drawer.
+// badges, Project, timing, "next: in …", prompt), the first pin check finding with "Update"
+// (opens the drawer at "Runs with"), "Blocked by the previous Session" with a link to it,
+// how its last run ended with a link to its session, and "Test run now". Editing and
+// deleting live in the drawer.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
@@ -12,6 +14,7 @@ import { backendErrorText } from '@/lib/backendError'
 import { lastRunChip } from '@/lib/scheduleLastRun'
 import { canRunNow, hasTimeLeft, pausedByFailures, timingText, type Schedule } from '@/lib/schedules'
 import { canToggle, modeRisk, nextRunIn, type ScheduleSection } from '@/lib/scheduleView'
+import { issueView } from '@/lib/scheduleRunWith'
 import { useLiveRunsStore } from '@/stores/liveRuns'
 
 const props = defineProps<{
@@ -75,11 +78,18 @@ const lastResult = computed(() => {
   }
 })
 
+/** The first finding (the backend puts errors first) and how many more. */
+const issue = computed(() => {
+  const list = props.schedule.issues ?? []
+  if (!list.length) return null
+  const v = issueView(list[0])
+  return { text: t(v.chip.key, v.chip.params), tone: v.tone === 'destructive' ? ('error' as const) : ('warning' as const), more: list.length - 1 }
+})
+
 const runNowTitle = computed(() => (props.schedule.proposed ? t('schedules.runNow.lockedProposed') : t('schedules.runNow.title')))
 
-function openRun() {
-  const s = props.schedule
-  if (s.last_run_id) void router.push(`/projects/${s.project_id}/run/${s.last_run_id}`)
+function openRun(runId: string | null) {
+  if (runId) void router.push(`/projects/${props.schedule.project_id}/run/${runId}`)
 }
 </script>
 
@@ -114,11 +124,30 @@ function openRun() {
         <span class="line-clamp-2 block text-2xs text-muted-foreground">{{ schedule.prompt }}</span>
         <span v-if="schedule.proposed" class="block text-2xs text-warning">{{ t('schedules.proposedHint') }}</span>
       </button>
+      <p v-if="issue" class="flex min-w-0 flex-wrap items-center gap-1 text-2xs">
+        <Badge size="xs" :tone="issue.tone" class="min-w-0 max-w-full" :title="issue.text"><span class="min-w-0 truncate">⚠ {{ issue.text }}</span></Badge>
+        <Badge v-if="issue.more" size="xs">{{ t('schedules.issues.more', { n: issue.more }) }}</Badge>
+        <Button variant="outline" size="xs" :aria-label="t('schedules.issues.updateLabel', { name: schedule.name })" @click="emit('open', 'runWith')">
+          {{ t('schedules.issues.update') }}
+        </Button>
+      </p>
+      <p v-if="schedule.blocked_by_run_id" class="text-2xs">
+        <Badge size="xs" tone="warning">{{ t('schedules.issues.blocked') }}</Badge>
+        <button
+          type="button"
+          class="ml-1 inline-flex min-h-7 items-center px-1 underline hover:text-foreground"
+          :title="t('schedules.issues.openBlocking')"
+          :aria-label="t('schedules.issues.openBlocking')"
+          @click="openRun(schedule.blocked_by_run_id)"
+        >
+          {{ t('schedules.openSession') }}
+        </button>
+      </p>
       <p v-if="chip || lastResult" class="text-2xs" :class="lastResult?.tone ?? 'text-muted-foreground'">
         <Badge v-if="chip" size="xs" :tone="chip.tone">{{ t(`schedules.lastRun.${chip.key}`, chip.params) }}</Badge>
         <span v-if="chip && !lastResult && schedule.last_run_at" class="ml-1">· {{ formatDateTime(schedule.last_run_at) }}</span>
         <span v-if="lastResult" :class="chip && 'ml-1'">{{ lastResult.text }}</span>
-        <button v-if="schedule.last_run_id" type="button" class="ml-1 inline-flex min-h-7 items-center px-1 underline hover:text-foreground" @click="openRun">
+        <button v-if="schedule.last_run_id" type="button" class="ml-1 inline-flex min-h-7 items-center px-1 underline hover:text-foreground" @click="openRun(schedule.last_run_id)">
           {{ t('schedules.openSession') }}
         </button>
       </p>
