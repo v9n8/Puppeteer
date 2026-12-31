@@ -93,12 +93,12 @@ pub(crate) fn agent_failure_code(e: &ProbeAgentError) -> &'static str {
     }
 }
 
-/// What the UI may show of ssh's stderr: control characters dropped except `\n` (a tab reads as
-/// a space), redacted, at most the last [`DETAIL_MAX_BYTES`]. `None` when nothing is left.
-/// Controls go first: dropped after redaction, a `\0` inside a token would hide it from the
-/// redactor and then glue it back together.
+/// What the UI may show of ssh's stderr: terminal escapes and control characters dropped except
+/// `\n` (a tab reads as a space), redacted, at most the last [`DETAIL_MAX_BYTES`]. `None` when
+/// nothing is left. Escapes and controls go first: a colour code or a `\0` inside a token would
+/// hide it from the redactor, and dropping only the `ESC` would leave `[1m` splitting the token.
 pub(crate) fn failure_detail(stderr: &str) -> Option<String> {
-    let clean: String = tail(stderr, DETAIL_WINDOW_BYTES)
+    let clean: String = strip_escapes(tail(stderr, DETAIL_WINDOW_BYTES))
         .chars()
         .filter_map(|c| match c {
             '\t' => Some(' '),
@@ -110,6 +110,43 @@ pub(crate) fn failure_detail(stderr: &str) -> Option<String> {
     let red = redact(&clean);
     let red = red.trim();
     (!red.is_empty()).then(|| tail(red, DETAIL_MAX_BYTES).to_string())
+}
+
+/// `s` without ECMA-48 escape sequences, in one pass: CSI (`ESC [`, parameters, intermediates,
+/// one final byte), OSC (`ESC ]` up to BEL or `ESC \\`, or the end) and the short `ESC`
+/// sequences with an intermediate (`ESC ( B`). Any other `ESC` is left for the control filter,
+/// which drops only the `ESC`: eating the char after it could cut a secret's name.
+fn strip_escapes(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut it = s.chars().peekable();
+    while let Some(c) = it.next() {
+        if c != '\x1b' {
+            out.push(c);
+            continue;
+        }
+        match it.peek().copied() {
+            Some('[') => {
+                it.next();
+                while it.next_if(|c| ('0'..='?').contains(c)).is_some() {}
+                while it.next_if(|c| (' '..='/').contains(c)).is_some() {}
+                it.next_if(|c| ('@'..='~').contains(c));
+            }
+            Some(']') => {
+                it.next();
+                while let Some(c) = it.next() {
+                    if c == '\x07' || (c == '\x1b' && it.next_if_eq(&'\\').is_some()) {
+                        break;
+                    }
+                }
+            }
+            Some('!'..='/') => {
+                while it.next_if(|c| ('!'..='/').contains(c)).is_some() {}
+                it.next_if(|c| ('0'..='~').contains(c));
+            }
+            _ => out.push(c),
+        }
+    }
+    out
 }
 
 /// The last `max` bytes of `s` at most, starting on a char boundary.
@@ -270,7 +307,7 @@ mod tests {
         assert!(!d.chars().any(|c| c.is_control() && c != '\n'), "{d:?}");
         assert!(d.contains("[redacted]"), "{d}");
         assert!(!d.contains("hunter2") && !d.contains(&token[4..]), "{d}");
-        assert!(d.contains("red[0m tab"), "tab is a space, ESC dropped: {d}");
+        assert!(d.contains(" red tab"), "tab is a space, colour codes dropped: {d}");
         assert!(d.ends_with("root@1.2.3.4: Permission denied (publickey)."), "keeps the last line: {d}");
 
         // A control char inside a secret must not hide it from the redactor.
@@ -281,7 +318,24 @@ mod tests {
         let d = failure_detail(split_pem).expect("detail");
         assert!(d.contains("[redacted private key]") && !d.contains("b3BlbnNzaC1rZXktdjEAAAAA"), "{d}");
 
-        for empty in ["", "\r\n", "  \n\t", "\x1b", "\x07\0"] {
+        // A terminal escape inside a secret must not hide it either: `ESC [1m` would leave `[1m`.
+        let d = failure_detail("use pass\x1b[1mword=hunter2\x1b(B\x1b[38;5;1m\x1b[0m").expect("detail");
+        assert_eq!(d, "use password=[redacted]");
+        let split_ghp = format!("use \x1b[31mghp_a1B2\x1b]8;;\x1b\\{}\x1b[0m\n", "a1B2".repeat(8));
+        let d = failure_detail(&split_ghp).expect("detail");
+        assert!(d.contains("[redacted]") && !d.contains("a1B2a1B2"), "{d}");
+        // A lone `ESC` drops alone, so the text around it is glued back for the redactor.
+        for split in ["pass\x1bword=hunter2", "password\x1b=hunter2"] {
+            assert_eq!(failure_detail(split).as_deref(), Some("password=[redacted]"), "{split:?}");
+        }
+        for pem in [" OPENSSH \x1bPRIVATE KEY", "\x1b OPENSSH PRIVATE KEY"] {
+            let d = failure_detail(&format!("-----BEGIN{pem}-----\nb3BlbnNzaC1rZXktdjEAAAAA\n-----END OPENSSH PRIVATE KEY-----\n")).expect("detail");
+            assert!(d.contains("[redacted private key]") && !d.contains("b3BlbnNzaC1rZXktdjEAAAAA"), "{d}");
+        }
+        assert_eq!(failure_detail("\x1bé").as_deref(), Some("é"));
+        assert_eq!(failure_detail("ok \x1b]52;c;c2VjcmV0").as_deref(), Some("ok"), "an unterminated OSC drops the rest");
+
+        for empty in ["", "\r\n", "  \n\t", "\x1b", "\x07\0", "\x1b[31m\x1b[0m", "\x1b]0;title\x07"] {
             assert_eq!(failure_detail(empty), None, "{empty:?}");
         }
         assert_eq!(

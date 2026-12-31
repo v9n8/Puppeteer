@@ -197,6 +197,8 @@ fn strips_ansi_and_redraws() {
     assert_eq!(strip_ansi("10%\r50%\r100%"), "100%");
     assert_eq!(strip_ansi("\x1b]0;title\x07ok\x1bM"), "ok");
     assert_eq!(strip_ansi("\x1b]8;;https://x\x1b\\link\x1b]8;;\x1b\\"), "link");
+    // Private parameters (`>`, `<`, `=`) and `:` sub-parameters belong to the sequence too.
+    assert_eq!(strip_ansi("\x1b[>4;2mkeys\x1b[<1m \x1b[38:5:1mon\x1b[=0u"), "keys on");
 }
 
 #[test]

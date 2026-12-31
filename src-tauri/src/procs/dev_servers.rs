@@ -549,7 +549,7 @@ pub(crate) fn strip_ansi(raw: &str) -> String {
             // CSI: parameters, intermediates, one final byte.
             Some('[') => {
                 it.next();
-                while it.next_if(|c| c.is_ascii_digit() || matches!(c, ';' | '?')).is_some() {}
+                while it.next_if(|c| ('0'..='?').contains(c)).is_some() {}
                 while it.next_if(|c| (' '..='/').contains(c)).is_some() {}
                 it.next_if(|c| ('@'..='~').contains(c));
             }
