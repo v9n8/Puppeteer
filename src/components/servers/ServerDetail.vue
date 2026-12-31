@@ -37,6 +37,8 @@ const props = withDefaults(
     tab?: ServerTabId
     /** Just created with "Save & test": Overview offers the Projects tab once the test passes. */
     suggestProjects?: boolean
+    /** The Servers screen's display clock (epoch ms; ServersView ticks it while shown): check ages and the stale dot follow it. */
+    now: number
   }>(),
   { prefill: null, testResult: null, testing: false, deleting: false, tab: DEFAULT_SERVER_TAB, suggestProjects: false },
 )
@@ -88,7 +90,7 @@ function onKeydown(e: KeyboardEvent) {
 const meta = computed(() => {
   const s = props.server
   if (!s) return t('servers.detail.unsavedMeta')
-  const now = Date.now()
+  const now = props.now
   const status = serverStatus(s)
   // Like the dot: a check over a day old no longer says how the server is.
   const statusText = serverStaleAge(s, now, t) !== null
@@ -112,10 +114,11 @@ async function copySsh() {
 </script>
 
 <template>
+  <!-- eslint-disable-next-line vuejs-accessibility/no-static-element-interactions -- not a control: it only catches Ctrl/Cmd+S bubbling up from the focused control inside, which already handles its own keys -->
   <section class="flex min-h-0 min-w-0 flex-1 flex-col" @keydown="onKeydown">
     <DetailHeader :title="liveLabel" :placeholder="t('servers.detail.newTitle')">
       <template v-if="server" #leading>
-        <ServerStatusDot :dot="serverDot(serverStatus(server), testing, serverStaleAge(server, Date.now(), t))" />
+        <ServerStatusDot :dot="serverDot(serverStatus(server), testing, serverStaleAge(server, now, t))" />
       </template>
       <template #meta>{{ meta }}</template>
       <template v-if="server" #actions>
@@ -192,6 +195,7 @@ async function copySsh() {
           :server="server"
           :test-result="testResult"
           :testing="testing"
+          :now="now"
           :suggest-projects="suggestProjects"
           @test="emit('test')"
           @copy-ssh="copySsh"

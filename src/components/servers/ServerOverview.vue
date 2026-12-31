@@ -22,6 +22,8 @@ const props = withDefaults(
     testResult?: TestConnectionResult | null
     testing?: boolean
     suggestProjects?: boolean
+    /** The Servers screen's display clock (epoch ms; ServersView ticks it while shown): the age and the stale dot follow it. */
+    now: number
   }>(),
   { testResult: null, testing: false, suggestProjects: false },
 )
@@ -36,13 +38,13 @@ const emit = defineEmits<{
 const { t } = useI18n()
 
 const dot = computed(() =>
-  serverDot(serverStatus(props.server), props.testing, serverStaleAge(props.server, Date.now(), t)),
+  serverDot(serverStatus(props.server), props.testing, serverStaleAge(props.server, props.now, t)),
 )
 // The age already follows on this line: a stale dot is named just "Stale" here.
 const statusLabel = computed(() => (dot.value.tone === 'stale' ? t('servers.freshness.stale') : t(dot.value.labelKey)))
 // The stored check time, not this session's: a server checked yesterday says so.
 const lastChecked = computed(() => {
-  const age = serverCheckAge(props.server, Date.now(), t)
+  const age = serverCheckAge(props.server, props.now, t)
   return age !== null ? t('servers.overview.lastChecked', { age }) : t('servers.overview.neverChecked')
 })
 </script>

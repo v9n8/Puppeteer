@@ -26,6 +26,8 @@ import { invoke } from '@/lib/tauri'
 import { TRASH_COMMANDS } from '@/lib/trashKinds'
 import { DEFAULT_SERVER_TAB, serverTabFromQuery, serverTabQuery, type ServerTabId } from '@/lib/serverTabs'
 import { diagnose } from '@/lib/serverDiagnosis'
+import { createServerTestLock } from '@/lib/serverTestLock'
+import { visibleInterval } from '@/lib/visibleInterval'
 import {
   allServerTags,
   filterServers,
@@ -236,20 +238,40 @@ async function load() {
   if (!store.error) await autoTest()
 }
 
+// The age labels and stale dots read this clock, so they move while the screen
+// stays open. It ticks only while the screen shows and never starts a test.
+const CLOCK_TICK_MS = 60_000
+const now = ref(Date.now())
+let stopTick: (() => void) | null = null
+
+function startClock() {
+  now.value = Date.now()
+  stopTick ??= visibleInterval(() => (now.value = Date.now()), CLOCK_TICK_MS)
+}
+
+function stopClock() {
+  stopTick?.()
+  stopTick = null
+}
+
 // The automatic test stops starting new tests once the cached screen is hidden.
 let shown = false
 onMounted(() => {
   shown = true
+  startClock()
   void load()
 })
 onActivated(() => {
   shown = true
+  startClock()
 })
 onDeactivated(() => {
   shown = false
+  stopClock()
 })
 onUnmounted(() => {
   shown = false
+  stopClock()
 })
 
 // Cached by <KeepAlive> (App.vue): onMounted fires once for the app's whole
@@ -270,12 +292,11 @@ const testResults = reactive(new Map<string, TestConnectionResult>())
 const testingIds = reactive(new Set<string>())
 /** Bumped per save: a test started before it must not report on the new settings. */
 const testSeq = new Map<string, number>()
-/** One test per server at a time, so its spinner follows the test that is really running. */
-const inFlight = new Map<string, Promise<TestConnectionResult>>()
+const testLock = createServerTestLock<TestConnectionResult>((id) => testSeq.get(id))
 const testingAll = ref(false)
 
 function dotOf(server: VpsServer) {
-  return serverDot(serverStatus(server), testingIds.has(server.id), serverStaleAge(server, Date.now(), t))
+  return serverDot(serverStatus(server), testingIds.has(server.id), serverStaleAge(server, now.value, t))
 }
 
 /**
@@ -286,20 +307,17 @@ function rowNote(server: VpsServer): string | null {
   if (serverStatus(server) === 'offline' && server.last_error_code) {
     return t(diagnose(server.last_error_code, null, server).titleKey)
   }
-  const age = serverCheckAge(server, Date.now(), t)
+  const age = serverCheckAge(server, now.value, t)
   return age === null ? null : t('servers.freshness.checked', { age })
 }
 
 // Never rejects: a test that could not run becomes a failed result, so the
 // detail pane's banner (and Test all's summary) reports it like any other failure.
-// A server already being tested (Test all during its own test) shares that test.
+// A server already being tested (Test all during its own test) shares that test,
+// unless it started before a save: then this one waits for it and tests the new target.
 // `reload: false` (a batch) updates only the tested row; the batch reloads the list once.
 function runTest(id: string, reload = true): Promise<TestConnectionResult> {
-  const running = inFlight.get(id)
-  if (running) return running
-  const test = probe(id, reload).finally(() => inFlight.delete(id))
-  inFlight.set(id, test)
-  return test
+  return testLock.run(id, () => probe(id, reload), true)
 }
 
 async function probe(id: string, reload: boolean): Promise<TestConnectionResult> {
@@ -319,12 +337,11 @@ async function probe(id: string, reload: boolean): Promise<TestConnectionResult>
 }
 
 // Trusting a new host key ends in a test, so it is the server's one test in flight: a Test
-// or Test all meanwhile shares it, and it never rejects either. A refusal (the key changed
-// again, an entry shared with other hosts) says why and keeps the last result.
+// or Test all meanwhile shares it, and it never rejects either. Confirmed while a test
+// runs, it waits for that test, then trusts. A refusal (the key changed again, an entry
+// shared with other hosts) says why and keeps the last result.
 function trustHostKey(id: string, expected: string) {
-  if (inFlight.has(id)) return
-  const trust = trustAndProbe(id, expected).finally(() => inFlight.delete(id))
-  inFlight.set(id, trust)
+  void testLock.run(id, () => trustAndProbe(id, expected), false)
 }
 
 async function trustAndProbe(id: string, expected: string): Promise<TestConnectionResult> {
@@ -368,8 +385,8 @@ async function testBatch<R>(servers: VpsServer[], test: (server: VpsServer) => P
 async function autoTest() {
   // Checked after the wait: a batch may have started meanwhile.
   if (!(await features.isOnAfterLoad('infra_access.vps')) || testingAll.value) return
-  const now = Date.now()
-  const due = store.items.filter((s) => !testingIds.has(s.id) && needsAutoTest(s, now))
+  const at = Date.now()
+  const due = store.items.filter((s) => !testingIds.has(s.id) && needsAutoTest(s, at))
   // Hidden mid-batch: the rest of the queue drains without ssh; the next show tests them.
   if (due.length > 0) await testBatch(due, async (s) => {
     if (shown) await runTest(s.id, false)
@@ -482,6 +499,7 @@ async function handleDelete(server: VpsServer) {
       :testing="!!selectedId && testingIds.has(selectedId)"
       :deleting="!!selectedId && deletingId === selectedId"
       :tab="tab"
+      :now="now"
       :suggest-projects="!!selectedId && selectedId === justCreatedId"
       @update:tab="selectTab"
       @saved="onSaved"

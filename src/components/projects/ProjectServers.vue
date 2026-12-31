@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Servers & permissions tab of the project detail column: the VPS deploy
 // targets switched on for the project, and its always-allow / always-deny tools.
-import { computed, ref, watch } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { CheckCircle2, Rocket, RotateCw, ShieldCheck, Trash2, XCircle } from 'lucide-vue-next'
 import { Badge, Banner, Button, Card, CountPill, InfoTip, Skeleton, ToggleSwitch } from '@/components/ui'
@@ -17,6 +17,7 @@ import { useFeaturesStore } from '@/stores/features'
 import { parentLock, switchView } from '@/lib/configLock'
 import { serverCheckAge, serverDot, serverStaleAge, serverStatus } from '@/lib/serverRows'
 import { backendErrorText } from '@/lib/backendError'
+import { visibleInterval } from '@/lib/visibleInterval'
 
 const props = defineProps<{ project: Project; section: 'deploy' | 'tools' }>()
 
@@ -76,8 +77,13 @@ const loadError = computed(() => serversStore.error ?? deployError.value)
 // The store's first read counts too, so a slow list does not flash the empty text.
 const loading = computed(() => loadingDeploy.value || (serversStore.loading && serversStore.items.length === 0))
 
+// Check ages and stale dots move while the tab stays open; the clock starts no test.
+const now = ref(Date.now())
+const stopTick = visibleInterval(() => (now.value = Date.now()), 60_000)
+onUnmounted(stopTick)
+
 function checkedText(server: VpsServer): string {
-  const age = serverCheckAge(server, Date.now(), t)
+  const age = serverCheckAge(server, now.value, t)
   return age !== null ? t('projectDetail.serverRow.checked', { age }) : t('projectDetail.serverRow.neverChecked')
 }
 
@@ -190,7 +196,7 @@ watch(projectId, loadProjectServers, { immediate: true })
         >
           <div class="flex-1 min-w-0">
             <div class="flex items-center gap-1.5 flex-wrap">
-              <ServerStatusDot :dot="serverDot(serverStatus(server), false, serverStaleAge(server, Date.now(), t))" />
+              <ServerStatusDot :dot="serverDot(serverStatus(server), false, serverStaleAge(server, now, t))" />
               <RouterLink
                 :to="{ path: '/servers', query: { id: server.id } }"
                 class="min-w-0 truncate text-xs font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
