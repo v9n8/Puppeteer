@@ -1,0 +1,8 @@
+{
+  "button": "Lịch",
+  "buttonCount": "Lịch ({n})",
+  "title": "Chọn lịch muốn hiện",
+  "readOnly": "chỉ xem",
+  "hiddenCalendars": "{n} lịch đang ẩn | {n} lịch đang ẩn",
+  "showHidden": "xem"
+}

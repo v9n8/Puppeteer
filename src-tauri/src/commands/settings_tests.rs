@@ -70,6 +70,17 @@ async fn pr_inbox_auto_done_is_off_until_set_and_portable() {
     assert!(is_portable_setting(AUTO_DONE_KEY));
 }
 
+/// The shown calendars name account ids, which a backup import may change: machine state.
+#[tokio::test]
+async fn calendar_shown_calendars_is_empty_until_set_and_not_portable() {
+    use crate::commands::gcalendar::SHOWN_CALENDARS_KEY;
+    let db = db().await;
+    assert_eq!(read_settings(&db).await.unwrap().calendar_shown_calendars, "");
+    set_setting(&db, SHOWN_CALENDARS_KEY, r#"["a|work"]"#).await.unwrap();
+    assert_eq!(read_settings(&db).await.unwrap().calendar_shown_calendars, r#"["a|work"]"#);
+    assert!(!is_portable_setting(SHOWN_CALENDARS_KEY));
+}
+
 #[tokio::test]
 async fn get_setting_reads_a_key_and_is_none_when_it_is_missing() {
     let db = db().await;

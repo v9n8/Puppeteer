@@ -1,0 +1,8 @@
+{
+  "button": "Calendars",
+  "buttonCount": "Calendars ({n})",
+  "title": "Choose calendars to show",
+  "readOnly": "view only",
+  "hiddenCalendars": "{n} calendar hidden | {n} calendars hidden",
+  "showHidden": "show"
+}

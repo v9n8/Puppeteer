@@ -22,7 +22,7 @@ test('the window button shows the "opens in window" text only when it does', () 
 })
 
 test('Calendar prev/next buttons are the 28px icon-sm size', () => {
-  const s = src('components/calendar/CalendarHeaderControls.vue')
+  const s = src('components/calendar/CalendarNavControls.vue')
   assert.doesNotMatch(s, /size="icon"/)
   assert.equal(s.match(/size="icon-sm"/g).length, 2)
 })

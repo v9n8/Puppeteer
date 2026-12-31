@@ -11,7 +11,8 @@ const count = (src, re) => (src.match(re) ?? []).length
 
 // Full-row switches in popovers / the event editor, per file.
 const ROWS = {
-  'components/calendar/CalendarOptionsPopover.vue': 3,
+  'components/calendar/CalendarOptionsPopover.vue': 1,
+  'components/calendar/CalendarPicker.vue': 2,
   'components/prInbox/PrInboxDisplayPopover.vue': 2,
   'components/calendar/EventEditorModal.vue': 2,
 }

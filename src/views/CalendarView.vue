@@ -20,6 +20,8 @@ import CalendarWeekGrid from '@/components/calendar/CalendarWeekGrid.vue'
 import CalendarMonthGrid from '@/components/calendar/CalendarMonthGrid.vue'
 import EventEditorModal from '@/components/calendar/EventEditorModal.vue'
 import CalendarHeaderControls from '@/components/calendar/CalendarHeaderControls.vue'
+import CalendarNavControls from '@/components/calendar/CalendarNavControls.vue'
+import CalendarPicker from '@/components/calendar/CalendarPicker.vue'
 import CalendarErrorBanner from '@/components/calendar/CalendarErrorBanner.vue'
 import CalendarLoadBanner from '@/components/calendar/CalendarLoadBanner.vue'
 import CalendarOptionsPopover from '@/components/calendar/CalendarOptionsPopover.vue'
@@ -189,8 +191,6 @@ const rangeLabel = computed(() => {
   return `${fmt(start)} – ${fmt(end)}, ${end.getFullYear()}`
 })
 
-const visibleCount = computed(() => store.visibleEvents.length)
-
 const displayState = computed(() =>
   calendarDisplayState({
     hasData: store.answeredAt !== null,
@@ -202,9 +202,8 @@ const displayState = computed(() =>
   }),
 )
 
-const hiddenAccountCount = computed(
-  () => store.accounts.filter(a => !store.visibleAccountIds.has(a.id)).length,
-)
+// The empty state's "N hidden · show" opens the header's calendar picker.
+const picker = ref<InstanceType<typeof CalendarPicker> | null>(null)
 
 // Placeholder blocks per day column (top offset / height in %), varied so the
 // wait reads as "events are coming" rather than a blank grid.
@@ -262,16 +261,20 @@ function goSettings() {
 
 <template>
   <div class="flex flex-col h-full">
-    <!-- Header: title + current range (left), settings popover (right) -->
-    <PageHeader :title="t('calendar.title')" :count="store.accounts.length ? visibleCount : null">
+    <!-- Header: title · ‹ Today › · period (left); calendars · Week/Month · refresh · Create (right) -->
+    <PageHeader :title="t('calendar.title')">
       <template #meta>
         <BetaBadge />
-        <span v-if="store.accounts.length" class="text-md font-medium text-muted-foreground truncate">
-          {{ rangeLabel }}
-        </span>
+        <template v-if="store.accounts.length">
+          <CalendarNavControls />
+          <span class="text-md font-medium text-muted-foreground truncate">
+            {{ rangeLabel }}
+          </span>
+        </template>
       </template>
       <template #actions>
         <template v-if="store.accounts.length">
+          <CalendarPicker ref="picker" :target-lang="targetLang" />
           <CalendarHeaderControls :can-create="hasWritableCalendar" @create="openCreate()" />
         </template>
 
@@ -292,7 +295,7 @@ function goSettings() {
         <DetachButton v-else :target="calendarTarget" />
 
         <!-- Settings popover -->
-        <CalendarOptionsPopover v-if="store.accounts.length" :target-lang="targetLang" />
+        <CalendarOptionsPopover v-if="store.accounts.length" />
       </template>
     </PageHeader>
 
@@ -309,62 +312,72 @@ function goSettings() {
       <Button size="sm" @click="goSettings">{{ t('calendar.connectInSettings') }}</Button>
     </div>
 
-    <!-- First load of a range: placeholder columns instead of an empty grid -->
-    <div
-      v-else-if="displayState === 'loading-first'"
-      class="flex-1 min-h-0 grid grid-cols-7 gap-px p-4"
-      role="status"
-      :aria-label="t('calendarSync.loading')"
-    >
-      <div v-for="(blocks, day) in SKELETON_BLOCKS" :key="day" class="relative">
-        <Skeleton
-          v-for="([top, height], i) in blocks"
-          :key="i"
-          class="absolute inset-x-1"
-          :style="{ top: `${top}%`, height: `${height}%` }"
-        />
-      </div>
-    </div>
-
-    <!-- Grid -->
-    <div v-else class="relative flex-1 min-h-0">
-      <!-- Nothing in this range: a card over the grid, which stays clickable around it -->
+    <!-- Two columns: the grid, then the right panel (not rendered yet; the drawer below opens events) -->
+    <div v-else class="flex flex-1 min-h-0">
+      <!-- First load of a range: placeholder columns instead of an empty grid -->
       <div
-        v-if="displayState === 'empty'"
-        class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center"
+        v-if="displayState === 'loading-first'"
+        class="flex-1 min-w-0 grid grid-cols-7 gap-px p-4"
+        role="status"
+        :aria-label="t('calendarSync.loading')"
       >
-        <div class="pointer-events-auto flex flex-col items-center gap-2 rounded-lg border border-border bg-card px-6 py-4 shadow-sm">
-          <p class="text-sm font-medium">
-            {{ store.viewMode === 'month' ? t('calendarSync.emptyMonth') : t('calendarSync.emptyWeek') }}
-          </p>
-          <p v-if="hiddenAccountCount" class="text-xs text-muted-foreground">
-            {{ t('calendarSync.hiddenAccounts', { n: hiddenAccountCount }, hiddenAccountCount) }}
-          </p>
-          <Button v-if="hasWritableCalendar" variant="primary" size="sm" @click="openCreate()">
-            <Plus class="h-3.5 w-3.5" />
-            {{ t('calendar.editor.create') }}
-          </Button>
+        <div v-for="(blocks, day) in SKELETON_BLOCKS" :key="day" class="relative">
+          <Skeleton
+            v-for="([top, height], i) in blocks"
+            :key="i"
+            class="absolute inset-x-1"
+            :style="{ top: `${top}%`, height: `${height}%` }"
+          />
         </div>
       </div>
-      <CalendarWeekGrid
-        v-if="store.viewMode === 'week'"
-        :anchor-date="store.anchorDate"
-        :events="store.displayEvents"
-        :color-for="store.colorFor"
-        :show-lunar="store.lunarEnabled"
-        @select="openEvent"
-        @create-at="onGridCreate"
-      />
-      <CalendarMonthGrid
-        v-else
-        :anchor-date="store.anchorDate"
-        :events="store.displayEvents"
-        :color-for="store.colorFor"
-        :show-lunar="store.lunarEnabled"
-        @select="openEvent"
-        @more-click="onMoreClick"
-        @create-at="onGridCreate"
-      />
+
+      <!-- Grid -->
+      <div v-else class="relative flex-1 min-w-0">
+        <!-- Nothing in this range: a card over the grid, which stays clickable around it -->
+        <div
+          v-if="displayState === 'empty'"
+          class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center"
+        >
+          <div class="pointer-events-auto flex flex-col items-center gap-2 rounded-lg border border-border bg-card px-6 py-4 shadow-sm">
+            <p class="text-sm font-medium">
+              {{ store.viewMode === 'month' ? t('calendarSync.emptyMonth') : t('calendarSync.emptyWeek') }}
+            </p>
+            <p v-if="store.hiddenCalendarCount" class="text-xs text-muted-foreground">
+              {{ t('calendarPicker.hiddenCalendars', { n: store.hiddenCalendarCount }, store.hiddenCalendarCount) }} ·
+              <button
+                type="button"
+                class="cursor-pointer text-primary underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+                @click="picker?.openPicker()"
+              >
+                {{ t('calendarPicker.showHidden') }}
+              </button>
+            </p>
+            <Button v-if="hasWritableCalendar" variant="primary" size="sm" @click="openCreate()">
+              <Plus class="h-3.5 w-3.5" />
+              {{ t('calendar.editor.create') }}
+            </Button>
+          </div>
+        </div>
+        <CalendarWeekGrid
+          v-if="store.viewMode === 'week'"
+          :anchor-date="store.anchorDate"
+          :events="store.displayEvents"
+          :color-for="store.colorFor"
+          :show-lunar="store.lunarEnabled"
+          @select="openEvent"
+          @create-at="onGridCreate"
+        />
+        <CalendarMonthGrid
+          v-else
+          :anchor-date="store.anchorDate"
+          :events="store.displayEvents"
+          :color-for="store.colorFor"
+          :show-lunar="store.lunarEnabled"
+          @select="openEvent"
+          @more-click="onMoreClick"
+          @create-at="onGridCreate"
+        />
+      </div>
     </div>
 
     <!-- Detail drawer -->

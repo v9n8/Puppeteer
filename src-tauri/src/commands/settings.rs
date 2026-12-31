@@ -184,6 +184,11 @@ pub struct AppSettings {
     /// "true": set Done on runs whose GitHub PR ended (`pr_inbox::auto_done`); default "false".
     #[serde(rename = "pr_inbox.auto_done")]
     pub pr_inbox_auto_done: String,
+    /// Calendars the Calendar screen shows, as a JSON array of `"<accountId>|<calendarId>"`
+    /// ("" = Google's own choice for every account); see `gcalendar::wanted_calendars`.
+    /// Machine state, not in a backup: an import can give an account a new id.
+    #[serde(rename = "calendar.shown_calendars")]
+    pub calendar_shown_calendars: String,
 }
 
 /// [`AppSettings::claude_fallback_model`] while the key is unset.
@@ -352,6 +357,7 @@ pub(crate) async fn read_settings(db: &Db) -> Result<AppSettings, String> {
         pr_inbox_rereview_prompt_mode: "default".to_string(),
         pr_inbox_rereview_prompt: String::new(),
         pr_inbox_auto_done: "false".to_string(),
+        calendar_shown_calendars: String::new(),
     };
 
     for row in rows {
@@ -426,6 +432,7 @@ pub(crate) async fn read_settings(db: &Db) -> Result<AppSettings, String> {
             crate::pr_inbox::rereview::REREVIEW_PROMPT_MODE_KEY => settings.pr_inbox_rereview_prompt_mode = value,
             crate::pr_inbox::rereview::REREVIEW_PROMPT_KEY => settings.pr_inbox_rereview_prompt = value,
             crate::pr_inbox::auto_done::AUTO_DONE_KEY => settings.pr_inbox_auto_done = value,
+            crate::commands::gcalendar::SHOWN_CALENDARS_KEY => settings.calendar_shown_calendars = value,
             _ => {}
         }
     }

@@ -10,12 +10,17 @@ import { useWeekStart } from '@/composables/useWeekStart'
 import { mergeAccountEvents } from '@/lib/calendarNow'
 import { featureDisabledIds } from '@/lib/featureErrors'
 import { keepStaleOnNetworkError } from '@/lib/calendarSync'
+import { useAppSettingsStore } from '@/stores/appSettings'
+import {
+  SHOWN_CALENDARS_SETTING, calendarsForBackend, eventsOfShownCalendars, parseShownCalendars, shownCount,
+} from '@/lib/calendarPicker'
 
 /**
  * State for the unified Google Calendar screen. Events for ALL connected
  * accounts are fetched once per visible range (via the `list_google_calendar_events`
- * Tauri command) and filtered by `visibleAccountIds` client-side, so toggling an
- * account's visibility is instant and needs no refetch.
+ * Tauri command), only from the calendars the user shows: the app setting
+ * `calendar.shown_calendars` (lib/calendarPicker.ts), shared by every window, so
+ * a change reloads the range here and in the other window.
  *
  * Data is read-only (calendar.readonly scope); accounts connected before that
  * scope existed surface in `errors` so the view can prompt a reconnect.
@@ -55,6 +60,8 @@ export interface CalendarMeta {
   summary: string
   bg_color: string | null
   primary: boolean
+  /** Google's own "shown in Google Calendar" flag: shown while the user has not chosen for this account. */
+  selected: boolean
   /** Google accessRole: "owner" | "writer" | "reader" | "freeBusyReader" | null. */
   access_role: string | null
 }
@@ -191,7 +198,6 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
   const calendars = ref<CalendarMeta[]>([])
   const events = ref<CalEvent[]>([])
   const errors = ref<AccountError[]>([])
-  const visibleAccountIds = ref<Set<string>>(new Set())
   const viewMode = ref<ViewMode>('week')
   const anchorDate = ref<Date>(new Date())
   const loading = ref(false)
@@ -224,9 +230,44 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
     )
   })
 
-  const visibleEvents = computed(() =>
-    events.value.filter(e => visibleAccountIds.value.has(e.account_id)),
+  // ── Shown calendars (the "Calendars ▾" picker) ────────────────────────────
+  const appSettings = useAppSettingsStore()
+  /** The saved choice; null = Google's choice for every account. */
+  const shownCalendars = computed(() =>
+    parseShownCalendars(appSettings.settings?.[SHOWN_CALENDARS_SETTING]),
   )
+  /** Calendars listed but not shown, for the empty state's "N hidden · show". */
+  const hiddenCalendarCount = computed(() =>
+    calendars.value.length - shownCount(calendars.value, shownCalendars.value),
+  )
+  // Bumped when the choice changes: a load started before answers for the old set.
+  let choiceGen = 0
+
+  /** The saved choice must be read before a load, or it would show Google's set first. */
+  async function ensureShownCalendars() {
+    try {
+      await appSettings.ensureLoaded()
+    } catch (e) {
+      console.warn('[calendar] app settings not loaded; using Google\'s calendar choice', e)
+    }
+  }
+
+  /** Save the choice (shown at once); on failure re-read the settings and rethrow for the caller's toast. */
+  async function setShownCalendars(next: string[]) {
+    await appSettings.ensureLoaded()
+    const value = JSON.stringify(next)
+    if (appSettings.settings) appSettings.settings[SHOWN_CALENDARS_SETTING] = value
+    try {
+      await invoke('update_setting', { key: SHOWN_CALENDARS_SETTING, value })
+      void appSettings.notifyChanged([SHOWN_CALENDARS_SETTING])
+    } catch (e) {
+      await appSettings.refresh().catch(err => console.warn('[calendar] settings reload failed', err))
+      throw e
+    }
+  }
+
+  // The backend already reads only the shown calendars.
+  const visibleEvents = computed(() => events.value)
 
   // ── Auto-translate ────────────────────────────────────────────────────────
   const autoTranslate = ref(false)
@@ -333,6 +374,8 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
    *  OR reused from a Calendar-screen fetch). The scheduler watches this to
    *  reschedule and reset its fetch countdown. */
   const reminderUpdatedAt = ref(0)
+  /** Window size of the last reminder fetch; null until this window has scheduled reminders. */
+  let lastReminderAheadMs: number | null = null
   /** Set by a reminder click → CalendarView opens this event's detail drawer. */
   const requestedEvent = ref<CalEvent | null>(null)
 
@@ -364,13 +407,19 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
    *  ago (clock-skew buffer) to `now + aheadMs`. The caller sizes `aheadMs` to
    *  cover just up to the next refetch plus the lead time, so no data is wasted. */
   async function loadReminderEvents(aheadMs: number) {
+    lastReminderAheadMs = aheadMs
+    await ensureShownCalendars()
+    const gen = choiceGen
     const now = Date.now()
     try {
       const res = await invoke<EventsResult>('list_google_calendar_events', {
         accountIds: null,
         timeMin: new Date(now - 60 * 1000).toISOString(),
         timeMax: new Date(now + aheadMs).toISOString(),
+        calendars: calendarsForBackend(shownCalendars.value),
       })
+      // The choice changed meanwhile: the reload it started brings the new set.
+      if (gen !== choiceGen) return
       reminderEvents.value = res.events
       reminderUpdatedAt.value = Date.now()
     } catch {
@@ -416,8 +465,6 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
   async function fetchAccounts() {
     try {
       accounts.value = await invoke<GoogleAccount[]>('list_google_accounts')
-      // Default: every account visible.
-      visibleAccountIds.value = new Set(accounts.value.map(a => a.id))
       // With no account no event fetch follows to clear a "Google off" row.
       error.value = null
       errorFeatureIds.value = null
@@ -454,15 +501,17 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
   async function loadRange(date: Date, mode: ViewMode): Promise<EventsResult> {
     const { start, end } = boundsFor(date, mode)
     return invoke<EventsResult>('list_google_calendar_events', {
-      accountIds: null, // fetch all; filter by visibility client-side
+      accountIds: null,
       timeMin: start.toISOString(),
       timeMax: end.toISOString(),
+      calendars: calendarsForBackend(shownCalendars.value),
     })
   }
 
   /** Prefetch the previous/next range so navigation is instant (fire-and-forget). */
   function prefetchNeighbors() {
     const mode = viewMode.value
+    const gen = choiceGen
     const anchors =
       mode === 'week'
         ? [addDays(anchorDate.value, -7), addDays(anchorDate.value, 7)]
@@ -475,7 +524,9 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
       const c = cache.get(key)
       if (c && Date.now() - c.ts < CACHE_TTL) continue
       loadRange(d, mode)
-        .then(res => cache.set(key, { events: res.events, errors: res.errors, ts: Date.now() }))
+        .then(res => {
+          if (gen === choiceGen) cache.set(key, { events: res.events, errors: res.errors, ts: Date.now() })
+        })
         .catch(() => { /* ignore prefetch failures */ })
     }
   }
@@ -527,8 +578,13 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
     loading.value = true
     error.value = null
     errorFeatureIds.value = null
+    let gen = choiceGen
     try {
+      await ensureShownCalendars()
+      gen = choiceGen
       const res = await loadRange(anchorDate.value, viewMode.value)
+      // The calendar choice changed meanwhile: its own reload follows; this answer is for the old set.
+      if (gen !== choiceGen) return
       // Only a load with no network error is a successful fetch: cached and dated.
       const clean = !res.errors.some(e => e.code === 'network')
       // A slow response for a range the user already left must not land on this one.
@@ -559,13 +615,28 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
       shownKey = key
       ingestForReminders(kept.events, start, end)
     } catch (e) {
-      if (keyFor(anchorDate.value, viewMode.value) !== key) return
+      if (gen !== choiceGen || keyFor(anchorDate.value, viewMode.value) !== key) return
       setError(e)
     } finally {
       loading.value = false
     }
     prefetchNeighbors()
   }
+
+  // A new choice, from the picker here or saved in the other window (`settings:changed`):
+  // the cache holds the old set. `before === undefined` is the first settings read, which
+  // the first load already waited for. Unticked calendars leave the screen at once (and so
+  // cannot come back through an offline reload's kept events); only a window that has shown
+  // a range reloads one, and only one that schedules reminders reloads them.
+  watch(() => appSettings.settings?.[SHOWN_CALENDARS_SETTING], (_now, before) => {
+    if (before === undefined) return
+    choiceGen++
+    cache.clear()
+    events.value = eventsOfShownCalendars(events.value, calendars.value, shownCalendars.value)
+    reminderEvents.value = eventsOfShownCalendars(reminderEvents.value, calendars.value, shownCalendars.value)
+    if (accounts.value.length && shownKey !== null) void fetchEvents(true)
+    if (reminderEnabled.value && lastReminderAheadMs !== null) void loadReminderEvents(lastReminderAheadMs)
+  })
 
   // Saved in the Settings window while this one shows the grid: no focus or activation
   // follows, so load the days the moved grid now shows.
@@ -588,12 +659,16 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
     const key = keyFor(date, mode)
     const { start, end } = boundsFor(date, mode)
     retrying.value = new Set(retrying.value).add(accountId)
+    const gen = choiceGen
     try {
       const res = await invoke<EventsResult>('list_google_calendar_events', {
         accountIds: [accountId],
         timeMin: start.toISOString(),
         timeMax: end.toISOString(),
+        calendars: calendarsForBackend(shownCalendars.value),
       })
+      // The choice changed meanwhile: the reload it started covers this account too.
+      if (gen !== choiceGen) return
       const onScreen = keyFor(anchorDate.value, viewMode.value) === key
       const base = cache.get(key) ?? (onScreen ? { events: events.value, errors: errors.value } : null)
       if (!base) return
@@ -683,13 +758,6 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
     await invalidateAndRefetch()
   }
 
-  function toggleAccount(id: string) {
-    const next = new Set(visibleAccountIds.value)
-    if (next.has(id)) next.delete(id)
-    else next.add(id)
-    visibleAccountIds.value = next
-  }
-
   function setViewMode(m: ViewMode) {
     if (m === viewMode.value) return
     viewMode.value = m
@@ -719,7 +787,9 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
     calendars,
     events,
     errors,
-    visibleAccountIds,
+    shownCalendars,
+    hiddenCalendarCount,
+    setShownCalendars,
     viewMode,
     anchorDate,
     loading,
@@ -757,7 +827,6 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
     createEvent,
     updateEvent,
     deleteEvent,
-    toggleAccount,
     setViewMode,
     today,
     step,

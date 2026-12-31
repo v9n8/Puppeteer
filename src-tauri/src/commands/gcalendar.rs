@@ -57,6 +57,9 @@ pub struct CalendarMeta {
     pub summary: String,
     pub bg_color: Option<String>,
     pub primary: bool,
+    /// Google's own "shown in Google Calendar" flag: the calendars the app shows
+    /// while the user has not chosen any for this account (with `primary`).
+    pub selected: bool,
     /// Google `accessRole` for this calendar: "owner" | "writer" | "reader" |
     /// "freeBusyReader". FE uses it to filter writable calendars.
     pub access_role: Option<String>,
@@ -533,6 +536,7 @@ pub async fn list_google_calendars(
                         summary: c.summary,
                         bg_color: c.background_color,
                         primary: c.primary,
+                        selected: c.selected,
                         access_role: c.access_role,
                     });
                 }
@@ -672,38 +676,68 @@ async fn account_label_for(db: &Db, account_id: &str) -> String {
         .unwrap_or_default()
 }
 
+/// App setting holding the calendars the user chose to show, as a JSON array of
+/// `"<accountId>|<calendarId>"`; read by the frontend and passed as `calendars`.
+pub const SHOWN_CALENDARS_KEY: &str = "calendar.shown_calendars";
+
+/// The calendars of `account_id` to read. `shown` (the app's saved choice) decides for
+/// an account it names at least once: only those calendars, whatever Google's
+/// `selected` says; a calendar that no longer exists simply matches nothing, and
+/// `"<accountId>|"` names the account with no calendar (the user unticked them all).
+/// An account it does not name (no choice yet, or added later in Settings) and a
+/// missing `shown` keep Google's own choice: selected or primary — so a new account
+/// never comes up blank. Entries without `|` or of other sources are ignored.
+fn wanted_calendars(
+    account_id: &str,
+    calendars: Vec<CalendarListEntry>,
+    shown: Option<&[String]>,
+) -> Vec<CalendarListEntry> {
+    let named: Vec<&str> = shown
+        .unwrap_or_default()
+        .iter()
+        .filter_map(|e| e.split_once('|'))
+        .filter(|(account, _)| *account == account_id)
+        .map(|(_, calendar)| calendar)
+        .collect();
+    if named.is_empty() {
+        // Only the calendars the user shows in Google (plus the primary one):
+        // skips holiday / birthday / subscribed calendars.
+        return calendars.into_iter().filter(|c| c.selected || c.primary).collect();
+    }
+    calendars.into_iter().filter(|c| named.contains(&c.id.as_str())).collect()
+}
+
 /// Fetch events in `[time_min, time_max)` (RFC3339) across the shown calendars of
-/// the selected accounts. Accounts and calendars are fetched CONCURRENTLY (capped
-/// at `MAX_CONCURRENCY`); per-account failures are collected in `errors`.
+/// the selected accounts (`calendars`: see [`wanted_calendars`]). Accounts and
+/// calendars are fetched CONCURRENTLY (capped at `MAX_CONCURRENCY`); per-account
+/// failures are collected in `errors`.
 #[tauri::command]
 pub async fn list_google_calendar_events(
     db: State<'_, Db>,
     account_ids: Option<Vec<String>>,
     time_min: String,
     time_max: String,
+    calendars: Option<Vec<String>>,
 ) -> Result<EventsResult, String> {
     require(db.inner()).await?;
     let accounts = selected_accounts(db.inner(), account_ids).await?;
     let client = reqwest::Client::new();
     let sem = std::sync::Arc::new(Semaphore::new(MAX_CONCURRENCY));
+    let shown = std::sync::Arc::new(calendars);
 
     let account_futs = accounts.into_iter().map(|(id, label)| {
         let client = client.clone();
         let sem = sem.clone();
         let time_min = time_min.clone();
         let time_max = time_max.clone();
+        let shown = shown.clone();
         async move {
             let res = async {
                 let calendars = {
                     let _permit = sem.acquire().await.unwrap();
                     fetch_calendars(&client, &id).await?
                 };
-                // Only the calendars the user actually shows in Google (plus the
-                // primary one) — skips holiday/birthday/subscribed calendars.
-                let wanted: Vec<CalendarListEntry> = calendars
-                    .into_iter()
-                    .filter(|c| c.selected || c.primary)
-                    .collect();
+                let wanted = wanted_calendars(&id, calendars, shown.as_deref());
 
                 let cal_futs = wanted.iter().map(|cal| {
                     let client = client.clone();

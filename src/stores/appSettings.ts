@@ -101,6 +101,8 @@ export interface AppSettings {
   'pr_inbox.rereview_prompt': string
   /** 'true': set Done on runs whose GitHub PR ended (default 'false'); read with `parseAutoDone` (lib/autoDone.ts). */
   'pr_inbox.auto_done': string
+  /** Calendars the Calendar screen shows, JSON array of `"<accountId>|<calendarId>"` ('' = Google's choice); read with `parseShownCalendars` (lib/calendarPicker.ts). */
+  'calendar.shown_calendars': string
 }
 
 export const useAppSettingsStore = defineStore('appSettings', () => {

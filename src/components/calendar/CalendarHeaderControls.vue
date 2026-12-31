@@ -1,10 +1,12 @@
 <script setup lang="ts">
-// Calendar header controls: ‹ Today › · Week / Month · refresh · Create event.
-// Every button drives the store directly; the keys named in the tooltips are
-// wired by useCalendarKeys in CalendarView.
+// Calendar header controls on the right: Week / Month · refresh · [slot] · Create
+// event (‹ Today › is CalendarNavControls, after the title). The default slot puts
+// more icon buttons between refresh and Create, in the header's order. Every button
+// drives the store directly; the keys named in the tooltips are wired by
+// useCalendarKeys in CalendarView.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ChevronLeft, ChevronRight, Plus } from 'lucide-vue-next'
+import { Plus } from 'lucide-vue-next'
 import { Button, SegmentedControl } from '@/components/ui'
 import { useGoogleCalendarStore, type ViewMode } from '@/stores/googleCalendar'
 import CalendarSyncStatus from '@/components/calendar/CalendarSyncStatus.vue'
@@ -22,30 +24,6 @@ const viewModeOptions = computed<{ value: ViewMode, label: string, title: string
 </script>
 
 <template>
-  <div class="flex items-center gap-1">
-    <Button
-      variant="outline"
-      size="icon-sm"
-      :aria-label="t('calendar.view.previousKey')"
-      :title="t('calendar.view.previousKey')"
-      @click="store.step(-1)"
-    >
-      <ChevronLeft class="h-3.5 w-3.5" />
-    </Button>
-    <Button variant="outline" size="xs" :title="t('calendar.view.todayKey')" @click="store.today()">
-      {{ t('calendar.view.today') }}
-    </Button>
-    <Button
-      variant="outline"
-      size="icon-sm"
-      :aria-label="t('calendar.view.nextKey')"
-      :title="t('calendar.view.nextKey')"
-      @click="store.step(1)"
-    >
-      <ChevronRight class="h-3.5 w-3.5" />
-    </Button>
-  </div>
-
   <SegmentedControl
     :model-value="store.viewMode"
     :options="viewModeOptions"
@@ -55,6 +33,7 @@ const viewModeOptions = computed<{ value: ViewMode, label: string, title: string
   />
 
   <CalendarSyncStatus />
+  <slot />
 
   <Button
     v-if="canCreate"

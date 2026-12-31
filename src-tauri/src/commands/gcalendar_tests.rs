@@ -484,3 +484,75 @@ fn forgetting_an_access_token_drops_only_that_account() {
     assert!(!cache.contains_key(drop_id));
     assert!(cache.remove(keep).is_some());
 }
+
+/// A calendarList entry with Google's own `selected` / `primary` flags.
+fn cal(id: &str, selected: bool, primary: bool) -> CalendarListEntry {
+    serde_json::from_value(json!({ "id": id, "selected": selected, "primary": primary })).unwrap()
+}
+
+/// Work (primary), Team (selected), Birthdays (hidden in Google).
+fn account_calendars() -> Vec<CalendarListEntry> {
+    vec![cal("work", true, true), cal("team", true, false), cal("birthdays", false, false)]
+}
+
+fn wanted_ids(shown: Option<&[String]>) -> Vec<String> {
+    wanted_calendars("a", account_calendars(), shown).into_iter().map(|c| c.id).collect()
+}
+
+fn list(entries: &[&str]) -> Vec<String> {
+    entries.iter().map(|e| e.to_string()).collect()
+}
+
+#[test]
+fn wanted_calendars_without_a_choice_keeps_selected_or_primary() {
+    assert_eq!(wanted_ids(None), ["work", "team"]);
+}
+
+#[test]
+fn wanted_calendars_takes_only_the_named_ones_even_unselected() {
+    assert_eq!(wanted_ids(Some(&list(&["a|birthdays", "a|team"]))), ["team", "birthdays"]);
+}
+
+#[test]
+fn an_account_the_choice_does_not_name_keeps_google_default() {
+    // An empty list names no account at all, like no choice.
+    assert_eq!(wanted_ids(Some(&list(&["b|work"]))), ["work", "team"]);
+    assert_eq!(wanted_ids(Some(&[])), ["work", "team"]);
+}
+
+#[test]
+fn an_empty_calendar_marker_hides_every_calendar_of_the_account() {
+    assert!(wanted_ids(Some(&list(&["a|", "b|work"]))).is_empty());
+}
+
+#[test]
+fn unknown_or_malformed_entries_are_ignored() {
+    // Another source's ids, an entry without `|` and a removed calendar match nothing.
+    let shown = list(&["puppeteer|schedules", "work", "a|gone", "a|team"]);
+    assert_eq!(wanted_ids(Some(&shown)), ["team"]);
+    // Only unmatched entries for the account: it shows nothing rather than erroring.
+    assert!(wanted_ids(Some(&list(&["a|gone"]))).is_empty());
+}
+
+#[test]
+fn a_calendar_id_holding_a_bar_matches_whole() {
+    let cals = vec![cal("x|y@group.calendar.google.com", false, false), cal("x", true, false)];
+    let shown = list(&["a|x|y@group.calendar.google.com"]);
+    let ids: Vec<String> = wanted_calendars("a", cals, Some(&shown)).into_iter().map(|c| c.id).collect();
+    assert_eq!(ids, ["x|y@group.calendar.google.com"]);
+}
+
+#[test]
+fn calendar_meta_serialises_google_selected_flag() {
+    let meta = CalendarMeta {
+        account_id: "a".into(),
+        account_label: "A".into(),
+        calendar_id: "team".into(),
+        summary: "Team".into(),
+        bg_color: None,
+        primary: false,
+        selected: true,
+        access_role: Some("reader".into()),
+    };
+    assert_eq!(serde_json::to_value(&meta).unwrap()["selected"], json!(true));
+}
