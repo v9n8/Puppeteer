@@ -1,0 +1,14 @@
+{
+  "saveDialogLabel": "Lưu sự kiện lặp",
+  "scopeTitle": "Áp dụng thay đổi cho…",
+  "thisOne": "Chỉ buổi này ({date})",
+  "all": "Mọi buổi",
+  "followingHint": "Muốn đổi từ buổi này trở đi?",
+  "openGoogle": "Làm trên Google Calendar",
+  "deleteDialogLabel": "Xoá sự kiện",
+  "deleteTitle": "Xoá “{name}”?",
+  "notifyGuests": "Báo cho {n} khách qua email",
+  "cancel": "Huỷ",
+  "save": "Lưu",
+  "delete": "Xoá"
+}

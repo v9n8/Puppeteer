@@ -13,7 +13,6 @@ import { CALENDAR_PATH, CALENDAR_WINDOW_OPEN_ROUTE, calendarTarget, type Calenda
 import { Button, BetaBadge, PageHeader, Skeleton } from '@/components/ui'
 import { useGoogleCalendarStore, type CalEvent } from '@/stores/googleCalendar'
 import { useAppSettingsStore } from '@/stores/appSettings'
-import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { backendErrorText } from '@/lib/backendError'
 import CalendarWeekGrid from '@/components/calendar/CalendarWeekGrid.vue'
@@ -26,11 +25,13 @@ import CalendarErrorBanner from '@/components/calendar/CalendarErrorBanner.vue'
 import CalendarLoadBanner from '@/components/calendar/CalendarLoadBanner.vue'
 import CalendarReminderPopover from '@/components/calendar/CalendarReminderPopover.vue'
 import EventDetailDrawer from '@/components/calendar/EventDetailDrawer.vue'
+import EventScopeDialog from '@/components/calendar/EventScopeDialog.vue'
 import DayEventsModal from '@/components/calendar/DayEventsModal.vue'
 import DetachButton from '@/components/app/DetachButton.vue'
 import MergeBackButton from '@/components/app/MergeBackButton.vue'
 import { useCalendarKeys } from '@/composables/useCalendarKeys'
 import { calendarDisplayState } from '@/lib/calendarSync'
+import { deleteOptions, scopeDialogModel, type ScopeChoice } from '@/lib/calendarRecurrence'
 
 // Named explicitly: <KeepAlive :include> in App.vue matches on component name,
 // and an inferred name is a build detail that minification can change.
@@ -50,7 +51,6 @@ const router = useRouter()
 // Map the app locale to a JS BCP-47 tag so Intl date formatting (weekday /
 // month names) localizes together with the rest of the UI copy.
 const jsLocale = computed(() => intlLocale(locale.value))
-const { confirm } = useConfirm()
 const { toast } = useToast()
 
 onMounted(async () => {
@@ -148,19 +148,22 @@ function openEdit() {
   editorOpen.value = true
 }
 
+// The delete dialog (name, this event / all events, email the guests) answers through this.
+const deleteAsk = ref<{ event: CalEvent; resolve: (choice: ScopeChoice | null) => void } | null>(null)
+
+function answerDelete(choice: ScopeChoice | null) {
+  deleteAsk.value?.resolve(choice)
+  deleteAsk.value = null
+}
+
 async function confirmDelete() {
   const ev = selected.value
-  if (!ev) return
-  const ok = await confirm({
-    title: t('calendar.view.deleteTitle'),
-    message: t('calendar.view.deleteMessage', { name: ev.title || t('calendar.noTitle') }),
-    confirmLabel: t('common.delete'),
-    cancelLabel: t('common.cancel'),
-    variant: 'destructive',
-  })
-  if (!ok) return
+  if (!ev || deleteAsk.value) return
+  const choice = await new Promise<ScopeChoice | null>(resolve => { deleteAsk.value = { event: ev, resolve } })
+  if (!choice) return
   try {
-    await store.deleteEvent(ev.account_id, ev.calendar_id, ev.id)
+    const accountEmail = store.accounts.find(a => a.id === ev.account_id)?.email ?? null
+    await store.deleteEvent(ev.account_id, ev.calendar_id, ev.id, deleteOptions(scopeDialogModel(ev, accountEmail), choice))
     toast.success(t('calendar.view.deleteSuccess'))
     detailOpen.value = false
   } catch (e) {
@@ -389,6 +392,7 @@ function goSettings() {
       @edit="openEdit"
       @delete="confirmDelete"
     />
+    <EventScopeDialog mode="delete" :open="!!deleteAsk" :event="deleteAsk?.event ?? null" @confirm="answerDelete" @cancel="answerDelete(null)" />
 
     <!-- All events for a day (month view "+N more") -->
     <DayEventsModal

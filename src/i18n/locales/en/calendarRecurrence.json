@@ -1,0 +1,14 @@
+{
+  "saveDialogLabel": "Save recurring event",
+  "scopeTitle": "Apply changes to…",
+  "thisOne": "This event ({date})",
+  "all": "All events",
+  "followingHint": "Change this and following events?",
+  "openGoogle": "Do it in Google Calendar",
+  "deleteDialogLabel": "Delete event",
+  "deleteTitle": "Delete “{name}”?",
+  "notifyGuests": "Email {n} guest | Email {n} guests",
+  "cancel": "Cancel",
+  "save": "Save",
+  "delete": "Delete"
+}

@@ -15,3 +15,19 @@ export function stripHtml(html: string): string {
     .replace(/\n{3,}/g, '\n\n')
     .trim()
 }
+
+/**
+ * `url` with `authuser=<email>`, so Google opens it under the event's own
+ * account instead of the browser's default one. No email, or not a URL: as is.
+ */
+export function withAuthUser(url: string, email: string | null): string {
+  if (!email) return url
+  let u: URL
+  try {
+    u = new URL(url)
+  } catch {
+    return url // not an absolute URL: nothing to add the account to
+  }
+  u.searchParams.set('authuser', email)
+  return u.toString()
+}

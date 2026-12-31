@@ -5,6 +5,8 @@
 // carried by CalEvent (title, time, location, description, all-day, guests,
 // Google reminders); guests and reminders go out only when changed, since a
 // PATCH replaces the whole list. Recurrence is not carried, so it starts empty.
+// Saving an occurrence of a recurring event asks "this event / all events"
+// first; guests are emailed only for changes that matter to them.
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Plus, X, Video, CalendarClock } from 'lucide-vue-next'
@@ -18,11 +20,22 @@ import {
   type EventReminderOverride,
   type CalAttendee,
   type CalReminders,
+  type WriteScope,
 } from '@/stores/googleCalendar'
 import { useToast } from '@/composables/useToast'
 import { backendErrorText } from '@/lib/backendError'
 import { parseEventTime, fmtLocal, addDays } from '@/lib/calendar'
 import { attendeeEmails, reminderRows, guestAndReminderPatch } from '@/lib/calendarEdit'
+import {
+  defaultSendUpdates,
+  guestEmails,
+  notGuestEmails,
+  selfEmails,
+  seriesPayload,
+  type ScopeChoice,
+  type WriteSnapshot,
+} from '@/lib/calendarRecurrence'
+import EventScopeDialog from './EventScopeDialog.vue'
 import { DATE_PATTERNS, dateFieldFormat } from '@/lib/datePickerInput'
 import { enterUnlessIme } from '@/lib/imeKey'
 
@@ -95,6 +108,8 @@ const form = reactive<FormState>(emptyForm())
 const submitting = ref(false)
 // Guests and reminders as Google had them when the editor opened; the payload diffs against this.
 let initial: { attendees: CalAttendee[]; reminders: CalReminders | null } = { attendees: [], reminders: null }
+// The event as the form first showed it (edit only); decides whether guests are emailed.
+let before: WriteSnapshot | null = null
 
 // ── Pickers (writable calendars only) ─────────────────────────────────────
 const writableAccountOptions = computed(() => {
@@ -132,6 +147,7 @@ watch(
 function reset() {
   Object.assign(form, emptyForm())
   initial = { attendees: [], reminders: null }
+  before = null
 
   if (props.mode === 'edit' && props.event) {
     const ev = props.event
@@ -151,6 +167,13 @@ function reset() {
     initial = { attendees: ev.attendees, reminders: ev.reminders }
     form.attendees = attendeeEmails(ev.attendees)
     form.reminders = reminderRows(ev.reminders)
+    before = {
+      start: buildDateTime(form.startDate, form.startTime),
+      end: buildEndDateTime(),
+      location: form.location,
+      ...people(),
+      meet: !!ev.meet_link,
+    }
     return
   }
 
@@ -325,20 +348,60 @@ function buildPayload(): EventPayload {
   return payload
 }
 
+/** Who can be mailed (people other than me) and the whole list other than me (rooms included). */
+function people(): Pick<WriteSnapshot, 'guests' | 'attendees'> {
+  const ev = props.event ?? null
+  const email = store.accounts.find(a => a.id === (ev?.account_id ?? form.accountId))?.email ?? null
+  return {
+    guests: guestEmails(form.attendees, notGuestEmails(ev, email)),
+    attendees: guestEmails(form.attendees, selfEmails(ev, email)),
+  }
+}
+
+// ── Scope question (an occurrence of a recurring event) ───────────────────
+const scopeAsk = ref<((choice: ScopeChoice | null) => void) | null>(null)
+
+function askScope(): Promise<ScopeChoice | null> {
+  return new Promise(resolve => { scopeAsk.value = resolve })
+}
+
+function answerScope(choice: ScopeChoice | null) {
+  scopeAsk.value?.(choice)
+  scopeAsk.value = null
+}
+
 // ── Submit ────────────────────────────────────────────────────────────────
 async function submit() {
-  if (!canSubmit.value) return
+  if (!canSubmit.value || scopeAsk.value) return
+  let scope: WriteScope = 'instance'
+  if (isEdit.value && props.event?.recurring_event_id) {
+    const choice = await askScope()
+    // Cancel: nothing is written and the form keeps what was typed.
+    if (!choice) return
+    scope = choice.scope
+  }
   submitting.value = true
   try {
-    const payload = buildPayload()
+    let payload = buildPayload()
+    if (scope === 'series' && before) payload = seriesPayload(before, payload, props.event!.time_zone)
+    // Judged on what is actually sent: an "all events" edit that drops the times mails nobody for them.
+    const sendUpdates = defaultSendUpdates(before, {
+      start: payload.start,
+      end: payload.end,
+      location: payload.location,
+      recurrence: payload.recurrence,
+      ...people(),
+      meet: (before?.meet ?? false) || form.addMeet,
+    })
     const ev =
       props.mode === 'create'
-        ? await store.createEvent(form.accountId, form.calendarId, payload)
+        ? await store.createEvent(form.accountId, form.calendarId, payload, { sendUpdates })
         : await store.updateEvent(
             props.event!.account_id,
             props.event!.calendar_id,
             props.event!.id,
             payload,
+            { sendUpdates, scope },
           )
     toast.success(props.mode === 'create' ? t('calendar.editor.createSuccess') : t('calendar.editor.updateSuccess'))
     emit('saved', ev)
@@ -535,4 +598,5 @@ const isEdit = computed(() => props.mode === 'edit')
       </Button>
     </template>
   </Modal>
+  <EventScopeDialog mode="save" :open="!!scopeAsk" :event="event ?? null" @confirm="answerScope" @cancel="answerScope(null)" />
 </template>

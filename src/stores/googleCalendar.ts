@@ -114,6 +114,13 @@ export interface EventPayload {
   recurrence?: string[]
   conferenceData?: EventConferenceData
 }
+/** Who Google mails about a write, and (update / delete) this occurrence or its whole series. */
+export type SendUpdates = 'all' | 'none'
+export type WriteScope = 'instance' | 'series'
+export interface WriteOptions {
+  sendUpdates: SendUpdates
+  scope?: WriteScope
+}
 
 export interface CalEvent {
   id: string
@@ -769,11 +776,13 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
     accountId: string,
     calendarId: string,
     payload: EventPayload,
+    options?: WriteOptions,
   ): Promise<CalEvent> {
     const ev = await invoke<CalEvent>('create_google_calendar_event', {
       accountId,
       calendarId,
       payload,
+      options,
     })
     await invalidateAndRefetch()
     return ev
@@ -784,12 +793,14 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
     calendarId: string,
     eventId: string,
     payload: EventPayload,
+    options?: WriteOptions,
   ): Promise<CalEvent> {
     const ev = await invoke<CalEvent>('update_google_calendar_event', {
       accountId,
       calendarId,
       eventId,
       payload,
+      options,
     })
     await invalidateAndRefetch()
     return ev
@@ -799,8 +810,9 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
     accountId: string,
     calendarId: string,
     eventId: string,
+    options?: WriteOptions,
   ): Promise<void> {
-    await invoke('delete_google_calendar_event', { accountId, calendarId, eventId })
+    await invoke('delete_google_calendar_event', { accountId, calendarId, eventId, options })
     await invalidateAndRefetch()
   }
 

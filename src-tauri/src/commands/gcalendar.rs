@@ -786,19 +786,25 @@ pub async fn list_google_calendar_events(
 
 const EVENTS_BASE: &str = "https://www.googleapis.com/calendar/v3/calendars";
 
+#[path = "gcalendar_series.rs"]
+mod series;
+use series::WriteOptions;
+
 /// Create an event on `calendar_id`. Supports timed (dateTime+timeZone) and
 /// all-day (date, end exclusive) events plus the FULL payload (attendees,
 /// custom reminders, recurrence, Google Meet via `conferenceData`). Always sends
-/// `conferenceDataVersion=1` and `sendUpdates=all`. Returns the created event
-/// mapped to `CalEvent`.
+/// `conferenceDataVersion=1`; `sendUpdates` comes from `options` (`all` when
+/// absent; the scope is ignored). Returns the created event mapped to `CalEvent`.
 #[tauri::command]
 pub async fn create_google_calendar_event(
     db: State<'_, Db>,
     account_id: String,
     calendar_id: String,
     payload: EventPayload,
+    options: Option<WriteOptions>,
 ) -> Result<CalEvent, String> {
     require(db.inner()).await?;
+    let send_updates = options.unwrap_or_default().send_updates.as_query();
     let client = reqwest::Client::new();
     let url = format!(
         "{EVENTS_BASE}/{}/events",
@@ -809,7 +815,7 @@ pub async fn create_google_calendar_event(
         client
             .post(&url)
             .bearer_auth(tok)
-            .query(&[("conferenceDataVersion", "1"), ("sendUpdates", "all")])
+            .query(&[("conferenceDataVersion", "1"), ("sendUpdates", send_updates)])
             .json(&payload)
     })
     .await
@@ -822,7 +828,8 @@ pub async fn create_google_calendar_event(
 }
 
 /// Update an event with `PATCH` — only the fields present in `payload` are sent,
-/// so Google keeps every other field. Same query flags as create.
+/// so Google keeps every other field. Same query flags as create. Scope `series`
+/// writes the series the event belongs to (read from Google, see `series`).
 #[tauri::command]
 pub async fn update_google_calendar_event(
     db: State<'_, Db>,
@@ -830,21 +837,25 @@ pub async fn update_google_calendar_event(
     calendar_id: String,
     event_id: String,
     payload: EventPayload,
+    options: Option<WriteOptions>,
 ) -> Result<CalEvent, String> {
     require(db.inner()).await?;
+    let options = options.unwrap_or_default();
     let client = reqwest::Client::new();
+    let (target, body) =
+        series::update_target(&client, &account_id, &calendar_id, &event_id, options.scope, &payload).await?;
     let url = format!(
         "{EVENTS_BASE}/{}/events/{}",
         urlencoding_component(&calendar_id),
-        urlencoding_component(&event_id)
+        urlencoding_component(&target)
     );
 
     let resp = send_authed_coded(&client, &account_id, |tok| {
         client
             .patch(&url)
             .bearer_auth(tok)
-            .query(&[("conferenceDataVersion", "1"), ("sendUpdates", "all")])
-            .json(&payload)
+            .query(&[("conferenceDataVersion", "1"), ("sendUpdates", options.send_updates.as_query())])
+            .json(&body)
     })
     .await
     .map_err(|e| e.context("Update event request failed").into_write_error())?;
@@ -856,27 +867,31 @@ pub async fn update_google_calendar_event(
 }
 
 /// Delete an event. Idempotent: both `204 No Content` (deleted) and `410 Gone`
-/// (already deleted) count as success. Uses `sendUpdates=all`.
+/// (already deleted) count as success. `sendUpdates` from `options` (`all` when
+/// absent); scope `series` deletes the series the event belongs to.
 #[tauri::command]
 pub async fn delete_google_calendar_event(
     db: State<'_, Db>,
     account_id: String,
     calendar_id: String,
     event_id: String,
+    options: Option<WriteOptions>,
 ) -> Result<(), String> {
     require(db.inner()).await?;
+    let options = options.unwrap_or_default();
     let client = reqwest::Client::new();
+    let target = series::delete_target(&client, &account_id, &calendar_id, &event_id, options.scope).await?;
     let url = format!(
         "{EVENTS_BASE}/{}/events/{}",
         urlencoding_component(&calendar_id),
-        urlencoding_component(&event_id)
+        urlencoding_component(&target)
     );
 
     let resp = send_authed_coded(&client, &account_id, |tok| {
         client
             .delete(&url)
             .bearer_auth(tok)
-            .query(&[("sendUpdates", "all")])
+            .query(&[("sendUpdates", options.send_updates.as_query())])
     })
     .await
     .map_err(|e| e.context("Delete event request failed").into_write_error())?;
