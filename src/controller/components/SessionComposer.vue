@@ -366,7 +366,7 @@ function pasteLongText(e: ClipboardEvent): void {
         return
       }
       const key = pasteErrorKey(r.reason)
-      showPasteError(t(`controller.composer.${key}`, { reason: r.reason }))
+      showPasteError(t(`controller.composer.${key}`))
       // The draft may have changed meanwhile: clamp the remembered selection.
       const len = text.value.length
       const a = Math.min(start, len)

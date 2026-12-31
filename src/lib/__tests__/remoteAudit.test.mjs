@@ -67,6 +67,11 @@ test('auditLine: a failed send to the Session has its own reason', () => {
   assert.equal(line.reasonKey, 'remote.activity.reason.send_failed')
 })
 
+test('auditLine: a failure on the Host has its own reason', () => {
+  const line = auditLine({ action: 'save_pasted_text', result: 'rejected', reason: 'host_failed' })
+  assert.equal(line.reasonKey, 'remote.activity.reason.host_failed')
+})
+
 test('auditLine: unknown codes are shown raw', () => {
   const line = auditLine({ action: 'foo_bar', result: 'odd', reason: 'bytes=12' })
   assert.equal(line.textKey, null)

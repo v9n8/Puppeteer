@@ -13,7 +13,10 @@
       "tooManyImages": "Too many images: up to 20 per message.",
       "rateLimited": "Sending too fast. Try again in a minute.",
       "malformed": "The host could not take this message. Check the Session on the computer, then try again.",
-      "sendFailed": "The host could not start the Session or send your message to it. Check the Session on the computer, then try again."
+      "sendFailed": "The host could not start the Session or send your message to it. Check the Session on the computer, then try again.",
+      "hostFailed": "The host hit a problem on the computer and could not do this. Try again, or check Puppeteer on the computer.",
+      "notFound": "The host could not find what you asked for. It may have been deleted on the computer. Go back and refresh the list.",
+      "wrongRun": "This Session is no longer on the host. Go back to the list and pick another one."
     }
   },
   "planBar": {
@@ -31,7 +34,7 @@
     "pasteTooLarge": "The paste is too large to save as a file, so it went into the message.",
     "pasteTimeout": "The host did not confirm saving the paste as a file, so it went into the message.",
     "pasteNotSent": "Not connected, so the paste went into the message instead of a file.",
-    "pasteFailed": "Could not save the paste as a file ({reason}), so it went into the message.",
+    "pasteFailed": "Could not save the paste as a file on the host, so it went into the message.",
     "pasteInFlight": "The same paste is still being saved on the host, so it went into the message. Wait a moment, then try again.",
     "sending": "Sending…",
     "send": "Send",
@@ -154,7 +157,8 @@
     "loading": "Loading…",
     "alreadyHandled": "Already handled on the desktop.",
     "notRemembered": "Allowed this once — Always could not be saved for this tool.",
-    "onceOnly": "This prompt can only be answered once (no Always)."
+    "onceOnly": "This prompt can only be answered once (no Always).",
+    "deliveryFailed": "The host did not get your answer to this permission prompt. Try again."
   },
   "data": {
     "allProjects": "All projects",

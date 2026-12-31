@@ -105,14 +105,22 @@ pub async fn handle(ctx: &HandlerCtx, cmd: &CmdPayload) {
             command_ack(ctx, cmd, true, None).await;
         }
         Err(reason) => {
-            let audited = match reason {
-                "not_found" => RejectReason::NotFound,
-                "action_not_allowed" => RejectReason::NotAllowed,
-                _ => RejectReason::Malformed,
-            };
-            reject(ctx, action, None, audited).await;
+            reject(ctx, action, None, audited_reason(reason)).await;
             command_ack(ctx, cmd, false, Some(reason)).await;
         }
+    }
+}
+
+/// The audit reason for a refused push action's ack reason: a failure on the
+/// Host (no push key or hub, a DB write, the push service) is not a bad request,
+/// and neither is a device the Host's rules turn away (a 6th one, or one
+/// removed on the desktop).
+fn audited_reason(ack: &str) -> RejectReason {
+    match ack {
+        "not_found" => RejectReason::NotFound,
+        "action_not_allowed" | "too_many_devices" | "removed_on_desktop" => RejectReason::NotAllowed,
+        "push_unavailable" | "failed" | "push_failed" => RejectReason::HostFailed,
+        _ => RejectReason::Malformed,
     }
 }
 
@@ -241,8 +249,7 @@ impl Reply {
     async fn finish(&self, action: &str, failure: Option<&'static str>) {
         let (result, audited) = match failure {
             None => (crate::remote::audit::RESULT_ACCEPTED, None),
-            Some("not_found") => (crate::remote::audit::RESULT_REJECTED, Some(RejectReason::NotFound.as_str())),
-            Some(_) => (crate::remote::audit::RESULT_REJECTED, Some(RejectReason::Malformed.as_str())),
+            Some(reason) => (crate::remote::audit::RESULT_REJECTED, Some(audited_reason(reason).as_str())),
         };
         crate::remote::audit::audit(&self.db, None, Some(&self.room_id), None, action, result, audited).await;
         let Some(command_id) = self.command_id.clone() else { return };
@@ -364,6 +371,28 @@ mod tests {
                 assert!(permitted(&db, action).await, "{action}: module {module}, push {push}");
             }
         }
+    }
+
+    #[test]
+    fn host_side_push_failures_audit_as_host_failed() {
+        for (ack, audited) in [
+            ("not_found", RejectReason::NotFound),
+            ("action_not_allowed", RejectReason::NotAllowed),
+            ("too_many_devices", RejectReason::NotAllowed),
+            ("removed_on_desktop", RejectReason::NotAllowed),
+            ("push_unavailable", RejectReason::HostFailed),
+            ("failed", RejectReason::HostFailed),
+            ("push_failed", RejectReason::HostFailed),
+            ("malformed", RejectReason::Malformed),
+            ("zzz", RejectReason::Malformed),
+        ] {
+            assert_eq!(audited_reason(ack), audited, "{ack}");
+        }
+        // Both audit sites go through it (handle and the push_test reply).
+        let src = include_str!("actions.rs").replace("\r\n", "\n");
+        let code = &src[..src.find("#[cfg(test)]").unwrap()];
+        assert_eq!(code.matches("audited_reason(").count(), 3, "fn + handle + finish");
+        assert!(!code.contains("RejectReason::Malformed.as_str()"));
     }
 
     #[test]

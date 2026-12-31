@@ -146,7 +146,8 @@
       "bad_mime": "Loại file không hỗ trợ",
       "too_many": "Quá nhiều ảnh",
       "too_many_images": "Quá nhiều ảnh",
-      "send_failed": "Không mở hoặc gửi được vào Session"
+      "send_failed": "Không mở hoặc gửi được vào Session",
+      "host_failed": "Lỗi trên máy tính"
     }
   },
   "session": {

@@ -55,6 +55,7 @@ import type {
 import { createPushedFileLists, fileListKey } from './projectFileLists'
 import { createRunMetas, emptyRunMeta, type RunMetaView } from './runMetas'
 import { createLiveHolds, dropCutReplays } from './historyLiveMerge'
+import { rejectedNoticeKey } from './rejectNotice'
 import type { ModelSource, ProjectDefaults } from './modelSources'
 
 /** The bound run's per-turn usage badge (tokens + cost), from a `result` event. */
@@ -465,8 +466,9 @@ export function createRunStore() {
       case 'auth_result':
         // Transport-level auth signals — handled in `connection.ts`; ignore here.
         break
-      case 'notice':
-        state.notice = payload.text
+      case 'notice': {
+        const own = rejectedNoticeKey(payload.text)
+        state.notice = own ? i18n.global.t(own) : payload.text
         // A "notice" often means a permission was resolved elsewhere; clear the
         // stale prompt so the Controller isn't stuck on a handled request.
         if (/already handled/i.test(payload.text)) {
@@ -475,6 +477,7 @@ export function createRunStore() {
           } else setQueues({})
         }
         break
+      }
       case 'permission_resolved':
         // Accepted means the Host delivered the decision. "already_handled"
         // also resolves this exact stale prompt. A delivery failure stays
@@ -483,7 +486,7 @@ export function createRunStore() {
           setQueues(dequeuePending(state.pendingQueues, payload.run_id, payload.request_id))
         }
         if (!payload.accepted && payload.reason === 'delivery_failed') {
-          state.notice = 'Host chưa nhận được phản hồi permission — hãy thử lại.'
+          state.notice = i18n.global.t('controller.inbox.deliveryFailed')
         }
         // This device answered, but the desktop (or a standing choice) was first.
         if (!payload.accepted && payload.reason === 'already_handled') {

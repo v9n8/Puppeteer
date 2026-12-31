@@ -4,7 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { rejectNoticeKey } from '../../controller/rejectNotice.ts'
+import { rejectNoticeKey, rejectedNoticeKey } from '../../controller/rejectNotice.ts'
 
 const OWN = {
   too_large: 'controller.app.reject.tooLarge',
@@ -13,6 +13,9 @@ const OWN = {
   rate_limited: 'controller.app.reject.rateLimited',
   malformed: 'controller.app.reject.malformed',
   send_failed: 'controller.app.reject.sendFailed',
+  host_failed: 'controller.app.reject.hostFailed',
+  not_found: 'controller.app.reject.notFound',
+  wrong_run: 'controller.app.reject.wrongRun',
 }
 
 const locale = (lang) =>
@@ -26,6 +29,7 @@ test('unknown, empty and prototype reasons fall back to the generic notice', () 
   for (const reason of [
     'future_code', 'too_many', 'TOO_LARGE', 'permission_mode_not_allowed', 'in_flight', '', null, undefined,
     'SEND_FAILED', 'send-failed', 'failed', 'delivery_failed',
+    'HOST_FAILED', 'host-failed', 'push_unavailable', 'push_failed',
     'toString', '__proto__', 'constructor', 'hasOwnProperty', 'valueOf',
   ]) {
     assert.equal(rejectNoticeKey(reason), null, String(reason))
@@ -51,4 +55,26 @@ test('the image limits in the texts match the Host caps', () => {
     assert.match(reject.tooLarge, /\b24 MB\b/, lang)
     assert.match(reject.tooManyImages, /\b20\b/, lang)
   }
+})
+
+test("the Host's raw refusal notice maps through the same keys", () => {
+  assert.equal(rejectedNoticeKey('command rejected: not_found'), 'controller.app.reject.notFound')
+  assert.equal(rejectedNoticeKey('command rejected: wrong_run'), 'controller.app.reject.wrongRun')
+  assert.equal(rejectedNoticeKey('command rejected: host_failed'), 'controller.app.reject.hostFailed')
+  assert.equal(rejectedNoticeKey('command rejected: rate_limited'), 'controller.app.reject.rateLimited')
+  // Sent for any refused command, so texts that speak of a message stay out.
+  for (const text of [
+    'command rejected: too_large', 'command rejected: malformed', 'command rejected: send_failed',
+    'command rejected: bad_mime', 'command rejected: too_many_images', 'command rejected: in_flight', 'command rejected: toString', 'command rejected: __proto__',
+    'command rejected: constructor', 'command rejected: ', 'x command rejected: not_found',
+    'command rejected: not_found extra', 'command rejected: not_found\n', 'command rejected: not_found\r\n',
+    'Permission already handled', '',
+  ]) {
+    assert.equal(rejectedNoticeKey(text), null, JSON.stringify(text))
+  }
+})
+
+test('the Host still words its refusal notice the same way', () => {
+  const handler = readFileSync(new URL('../../../src-tauri/src/remote/handler.rs', import.meta.url), 'utf8')
+  assert.ok(handler.includes('&format!("command rejected: {}", reason.as_str())'))
 })

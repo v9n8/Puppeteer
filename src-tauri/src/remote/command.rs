@@ -216,6 +216,10 @@ pub enum RejectReason {
     /// Session (launch, resume, send, stop or a permission answer failed). The
     /// error itself stays in the debug log, never in the reason.
     SendFailed,
+    /// The command was valid, but the Host failed on its own side, away from
+    /// any Session: a database or disk write, or a push service it cannot use.
+    /// The error itself stays in the log, never in the reason.
+    HostFailed,
     /// Command carried a run_id that is not the single bound session run.
     WrongRun,
     /// A data action named a note / project / switch that does not exist, or
@@ -252,6 +256,7 @@ impl RejectReason {
             RejectReason::RateLimited => "rate_limited",
             RejectReason::Malformed => "malformed",
             RejectReason::SendFailed => "send_failed",
+            RejectReason::HostFailed => "host_failed",
             RejectReason::WrongRun => "wrong_run",
             RejectReason::NotFound => "not_found",
             RejectReason::RememberNotAllowed => "remember_not_allowed",
@@ -725,5 +730,39 @@ mod tests {
         assert!(empty.contains("RejectReason::Malformed).await;\n            command_ack(ctx, cmd, false, Some(RejectReason::Malformed.as_str())).await;"));
         let history = branch(&src, "let Some(path) = resolve_run_log(&ctx.db, &run_id).await else {");
         assert!(history.contains("RejectReason::NotFound") && !history.contains("Malformed"));
+    }
+
+    #[test]
+    fn host_failed_is_its_own_wire_reason() {
+        assert_eq!(RejectReason::HostFailed.as_str(), "host_failed");
+        for other in [RejectReason::Malformed, RejectReason::SendFailed] {
+            assert_ne!(RejectReason::HostFailed.as_str(), other.as_str());
+        }
+    }
+
+    // The data handler needs an AppHandle to run, so read its source: a DB or
+    // shared-logic failure is the Host's, not a bad request; the ack keeps "failed".
+    #[test]
+    fn data_failures_refuse_as_host_failed() {
+        let src = include_str!("data.rs").replace("\r\n", "\n");
+        let block = branch(&src, "event = \"remote_data_action_failed\"");
+        assert!(block.contains("reject(ctx, action, None, RejectReason::HostFailed).await;"));
+        assert!(block.contains("command_ack(ctx, cmd, false, Some(\"failed\")).await;"));
+        assert!(!block.contains("Malformed"));
+    }
+
+    // The gates need an AppHandle to run, so read their source: a refused run
+    // scope or rate limit also acks its reason, so a phone turn never waits 22 s.
+    #[test]
+    fn gate_refusals_ack_their_reason() {
+        let src = include_str!("handler.rs").replace("\r\n", "\n");
+        for (marker, reason) in [
+            ("if !ctx.may_touch(rid).await {", "WrongRun"),
+            ("if !rl.allow(action, Instant::now()) {", "RateLimited"),
+        ] {
+            let block = branch(&src, marker);
+            assert!(block.contains(&format!("reject(ctx, action, run_id.as_deref(), RejectReason::{reason}).await;")), "{reason}");
+            assert!(block.contains(&format!("command_ack(ctx, &cmd, false, Some(RejectReason::{reason}.as_str())).await;")), "{reason}");
+        }
     }
 }

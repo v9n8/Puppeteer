@@ -354,7 +354,7 @@ pub async fn handle(ctx: &HandlerCtx, cmd: &CmdPayload) {
             // The error text may quote user data; keep it out of the audit and
             // off the wire.
             tracing::debug!(event = "remote_data_action_failed", action = %action, error = %e);
-            reject(ctx, action, None, RejectReason::Malformed).await;
+            reject(ctx, action, None, RejectReason::HostFailed).await;
             command_ack(ctx, cmd, false, Some("failed")).await;
         }
     }

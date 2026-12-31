@@ -5,8 +5,8 @@
 //! Payload: `{ action: "save_pasted_text", command_id, run_id, text }`. The run gate in
 //! [`super::handler::handle`] has already checked `run_id` (wrong run → `wrong_run`).
 //! Answer: a `command_ack`; accepted ones carry `path` (the file's absolute Host path),
-//! refused ones a `reason`: `malformed` (no run / empty text / write failed),
-//! `too_large` (over [`MAX_TEXT_BYTES`]) or `wrong_run` (the run is gone).
+//! refused ones a `reason`: `malformed` (no run / empty text), `host_failed` (the file could not be
+//! written), `too_large` (over [`MAX_TEXT_BYTES`]) or `wrong_run` (the run is gone).
 //! Every outcome is audited ([`accept`] / [`reject`]) without the text: only its size.
 
 use std::path::PathBuf;
@@ -58,7 +58,7 @@ async fn save_for(
         Ok(path) => Ok(path.to_string_lossy().into_owned()),
         Err(e) => {
             tracing::warn!(event = "remote_save_pasted_text_failed", run_id, error = %e);
-            Err(RejectReason::Malformed)
+            Err(RejectReason::HostFailed)
         }
     }
 }
@@ -160,13 +160,15 @@ mod tests {
         let big = "x".repeat(MAX_TEXT_BYTES + 1);
         assert_eq!(save_for(&db, at(), Some("r1"), Some(&big)).await, Err(RejectReason::TooLarge));
         // The paste folder not set up: refused, nothing written.
-        assert_eq!(save_for(&db, Some(None), Some("r1"), Some("x")).await, Err(RejectReason::Malformed));
+        assert_eq!(save_for(&db, Some(None), Some("r1"), Some("x")).await, Err(RejectReason::HostFailed));
         assert!(!root.exists(), "nothing written for a refused paste");
 
         let c = cmd(json!({ "action": ACTION, "command_id": "c2", "run_id": "nope", "text": "x" }));
         let v = serde_json::to_value(ack(&c, &Err(RejectReason::TooLarge)).unwrap()).unwrap();
         assert_eq!((v["accepted"].as_bool(), v["reason"].as_str()), (Some(false), Some("too_large")));
         assert!(v.get("path").is_none());
+        let v = serde_json::to_value(ack(&c, &Err(RejectReason::HostFailed)).unwrap()).unwrap();
+        assert_eq!((v["accepted"].as_bool(), v["reason"].as_str()), (Some(false), Some("host_failed")));
         // No command id: nothing to correlate, no ack.
         assert!(ack(&cmd(json!({ "action": ACTION })), &Ok("p".into())).is_none());
     }

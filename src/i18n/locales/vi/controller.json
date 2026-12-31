@@ -13,7 +13,10 @@
       "tooManyImages": "Quá nhiều ảnh: tối đa 20 ảnh mỗi lần gửi.",
       "rateLimited": "Gửi quá nhanh, thử lại sau một phút.",
       "malformed": "Host không nhận tin này. Xem Session trên máy tính rồi thử lại.",
-      "sendFailed": "Host không mở được Session hoặc không gửi được tin vào đó. Xem Session trên máy tính rồi thử lại."
+      "sendFailed": "Host không mở được Session hoặc không gửi được tin vào đó. Xem Session trên máy tính rồi thử lại.",
+      "hostFailed": "Host gặp lỗi trên máy tính nên chưa làm được việc này. Thử lại, hoặc xem Puppeteer trên máy tính.",
+      "notFound": "Host không tìm thấy thứ bạn yêu cầu, có thể nó đã bị xoá trên máy tính. Quay lại và làm mới danh sách.",
+      "wrongRun": "Session này không còn trên host. Quay lại danh sách và chọn Session khác."
     }
   },
   "planBar": {
@@ -31,7 +34,7 @@
     "pasteTooLarge": "Đoạn dán quá lớn để lưu thành file nên đã được đưa vào tin nhắn.",
     "pasteTimeout": "Host không xác nhận đã lưu đoạn dán thành file nên đoạn dán đã được đưa vào tin nhắn.",
     "pasteNotSent": "Chưa kết nối nên đoạn dán đã được đưa vào tin nhắn thay vì thành file.",
-    "pasteFailed": "Không lưu được đoạn dán thành file ({reason}) nên đã đưa vào tin nhắn.",
+    "pasteFailed": "Không lưu được đoạn dán thành file trên host nên đã đưa vào tin nhắn.",
     "pasteInFlight": "Đoạn dán này vẫn đang được lưu trên host nên đã được đưa vào tin nhắn. Đợi một chút rồi thử lại.",
     "sending": "Đang gửi…",
     "send": "Gửi",
@@ -154,7 +157,8 @@
     "loading": "Đang tải…",
     "alreadyHandled": "Đã được xử lý trên máy tính.",
     "notRemembered": "Chỉ áp dụng lần này — không lưu được \"Luôn\" cho công cụ này.",
-    "onceOnly": "Yêu cầu này chỉ trả lời được một lần (không có \"Luôn\")."
+    "onceOnly": "Yêu cầu này chỉ trả lời được một lần (không có \"Luôn\").",
+    "deliveryFailed": "Host chưa nhận được câu trả lời cho yêu cầu quyền này. Hãy thử lại."
   },
   "data": {
     "allProjects": "Tất cả Project",

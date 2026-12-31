@@ -4,6 +4,7 @@
 // Run: node --test src/lib/__tests__/controllerPasteFile.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import {
   PASTE_ACK_TIMEOUT_MS, pasteChoice, pasteErrorKey, requestPasteFile, savePastedTextCmd,
 } from '../../controller/pasteFile.ts'
@@ -96,6 +97,14 @@ test('pasteErrorKey: too_large and timeouts have their own message', () => {
   assert.equal(pasteErrorKey('connection_lost'), 'pasteNotSent')
   assert.equal(pasteErrorKey('not_sent'), 'pasteNotSent')
   assert.equal(pasteErrorKey('wrong_run'), 'pasteFailed')
+  assert.equal(pasteErrorKey('host_failed'), 'pasteFailed')
+})
+
+test('the failed-paste message names no raw Host code', () => {
+  for (const lang of ['en', 'vi']) {
+    const locale = JSON.parse(readFileSync(new URL(`../../i18n/locales/${lang}/controller.json`, import.meta.url), 'utf8'))
+    assert.doesNotMatch(locale.composer.pasteFailed, /\{/, lang)
+  }
 })
 
 test('pasteErrorKey: the same paste still being saved has its own message', () => {
