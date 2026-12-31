@@ -26,9 +26,10 @@ const calPath = (id) => enc(id || 'primary');
  *  from every call; say so instead of leaking a raw Google error. */
 function enrich(e) {
   const msg = String((e && e.message) || e);
-  if (/→ 40[13]/.test(msg)) {
+  // gapi already hinted (missing scope): one hint is enough.
+  if (/→ 40[13]/.test(msg) && !msg.includes('\nHint:')) {
     return new Error(
-      `${msg}\nHint: this Google account may predate Puppeteer's Calendar scopes. Reconnect it in Puppeteer Settings → Google Account.`,
+      `${msg}\nHint: this Google account may predate Puppeteer's Calendar scopes. In Puppeteer Settings → Connections, open it, click Validate, then Login.`,
     );
   }
   return e;

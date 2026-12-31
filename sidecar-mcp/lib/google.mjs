@@ -35,7 +35,7 @@ export const accountCtx = new AsyncLocalStorage();
 /** Resolve which account to use for the current call. */
 function resolveAccount(label) {
   if (!ACCOUNTS.length) {
-    throw new Error('No Google account connected. Add one in Puppeteer Settings → Google Account.');
+    throw new Error('No Google account connected. Add one in Puppeteer Settings → Connections → Add connection.');
   }
   if (label) {
     const found = ACCOUNTS.find((a) => a.label === label || a.email === label);
@@ -85,6 +85,13 @@ export async function gfetch(url, opts = {}, refresh = false) {
   }
 }
 
+// Google's 403 when the account's token lacks a scope the call needs (e.g. an
+// account connected for Calendar only, used by a Drive tool). Drive's
+// `insufficientFilePermissions` (no access to that file) must not match.
+const SCOPE_INSUFFICIENT = /ACCESS_TOKEN_SCOPE_INSUFFICIENT|insufficientPermissions|insufficient authentication scopes/i;
+const SCOPE_HINT =
+  '\nHint: this Google account has not granted Puppeteer the access this tool needs (e.g. it was connected for Calendar only). In Puppeteer Settings → Connections, open this Google account, click Validate, then Login to grant it.';
+
 /** Authenticated fetch against a Google API. Throws on non-2xx with a trimmed
  *  body so the model sees the actual error. `raw:true` returns the Response
  *  (for streaming/binary/text downloads); otherwise JSON or text is returned. */
@@ -96,11 +103,13 @@ export async function gapi(url, opts = {}) {
   // expiry): retry once with a freshly minted one.
   if (res.status === 401) res = await send(true);
   if (!res.ok) {
-    let detail = '';
+    let text = '';
     try {
-      detail = (await res.text()).slice(0, 500);
+      text = await res.text();
     } catch {}
-    throw new Error(`${method} ${url.split('?')[0]} → ${res.status}: ${detail}`);
+    // Match the whole body: the trimmed detail can cut off Google's `details[]`.
+    const hint = res.status === 403 && SCOPE_INSUFFICIENT.test(text) ? SCOPE_HINT : '';
+    throw new Error(`${method} ${url.split('?')[0]} → ${res.status}: ${text.slice(0, 500)}${hint}`);
   }
   if (raw) return res;
   const ct = res.headers.get('content-type') || '';

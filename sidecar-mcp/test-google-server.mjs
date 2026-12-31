@@ -322,6 +322,42 @@ async function fakeProxy(reply, delayMs = 0) {
   rmSync(tmp, { recursive: true, force: true });
 }
 
+// A 403 for a missing OAuth scope ends with a re-auth hint (once, calendar
+// tools included); any other error keeps Google's text unchanged.
+{
+  const SCOPE_403 = JSON.stringify({
+    error: {
+      code: 403,
+      message: 'Request had insufficient authentication scopes.',
+      errors: [{ reason: 'insufficientPermissions' }],
+      status: 'PERMISSION_DENIED',
+      details: [{ '@type': 'type.googleapis.com/google.rpc.ErrorInfo', reason: 'ACCESS_TOKEN_SCOPE_INSUFFICIENT' }],
+    },
+  });
+  const replies = {
+    S: { status: 403, body: SCOPE_403 },
+    F: { status: 403, body: '{"error":{"code":403,"message":"The user does not have sufficient permissions for file x.","errors":[{"reason":"insufficientFilePermissions"}]}}' },
+    N: { status: 404, body: '{"error":{"code":404,"message":"File not found"}}' },
+    C: { status: 403, body: SCOPE_403 },
+  };
+  const proxy = await fakeProxy((req) => replies[req.headers['x-puppeteer-google-account']] || { status: 500, body: 'unexpected account' });
+  const accounts = ['S', 'F', 'N', 'C'].map((label) => ({ label, email: `${label.toLowerCase()}@x`, default: label === 'S' }));
+  const call = (id, name, account) => ({ jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: account ? { account } : {} } });
+  const { parsed: frames } = await drive(
+    [{ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }, call(2, 'drive_list'), call(3, 'drive_list', 'F'), call(4, 'drive_list', 'N'), call(5, 'cal_list_events', 'C')],
+    { GOOGLE_ACCOUNTS: JSON.stringify(accounts), PUPPETEER_PROXY_URL: proxy.url, PUPPETEER_PROXY_TOKEN: 'cred-FIXTURE' },
+  );
+  await proxy.close();
+  const res = (id) => (frames.find((m) => m.id === id) || {}).result || {};
+  const text = (id) => (res(id).content && res(id).content[0].text) || '';
+  const hints = (id) => text(id).split('\nHint:').length - 1;
+  check(res(2).isError && hints(2) === 1 && /Validate/.test(text(2)), `a missing-scope 403 carries the re-auth hint (got: ${text(2).slice(-120)})`);
+  check(/→ 403: .*insufficient authentication scopes/.test(text(2)), 'the hinted error keeps Google\'s status and message');
+  check(res(3).isError && /→ 403:/.test(text(3)) && hints(3) === 0, `a file-permission 403 gets no hint (got: ${text(3).slice(-80)})`);
+  check(res(4).isError && /→ 404:/.test(text(4)) && hints(4) === 0, `a 404 is unchanged (got: ${text(4).slice(-80)})`);
+  check(res(5).isError && hints(5) === 1, `a calendar tool's missing-scope 403 carries exactly one hint (got ${hints(5)})`);
+}
+
 if (failures.length) {
   process.stderr.write(`\n${failures.length} check(s) failed.\n`);
   if (stderr.trim()) process.stderr.write(`server stderr:\n${stderr}\n`);
