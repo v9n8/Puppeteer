@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { DIAGNOSIS_CODES, diagnose, diagnosisCode, diagnosisView } from '../serverDiagnosis.ts'
 
-const target = { host: '1.2.3.4', port: 2222, username: 'deploy' }
+const target = { host: '1.2.3.4', port: 2222, username: 'deploy', auth_method: 'agent' }
 const server = (over = {}) => ({
   ...target,
   status: 'offline',
@@ -38,15 +38,32 @@ test('an unknown, odd or missing code reads as unknown', () => {
 
 test('the suggested command carries port, user and host', () => {
   assert.equal(diagnose('auth', null, target).command, 'ssh-copy-id -p 2222 deploy@1.2.3.4')
-  assert.equal(diagnose('refused', null, target).command, 'sudo systemctl status ssh')
+  assert.equal(diagnose('refused', null, target).command, 'sudo systemctl status ssh sshd')
   for (const code of DIAGNOSIS_CODES.filter((c) => c !== 'auth' && c !== 'refused')) {
     assert.equal(diagnose(code, null, target).command, null, code)
   }
-  assert.equal(diagnose('auth', null, { host: '::1', port: 22, username: 'root' }).command, 'ssh-copy-id -p 22 root@::1')
+  assert.equal(diagnose('auth', null, { ...target, host: '::1', port: 22, username: 'root' }).command, 'ssh-copy-id -p 22 root@::1')
   assert.equal(
-    diagnose('auth', null, { host: 'db-1.example.com', port: 22, username: 'web_app.v2' }).command,
+    diagnose('auth', null, { ...target, host: 'db-1.example.com', port: 22, username: 'web_app.v2' }).command,
     'ssh-copy-id -p 22 web_app.v2@db-1.example.com',
   )
+})
+
+test('a key-file server gets no ssh-copy-id (it would copy the agent keys) and its own fix text', () => {
+  const keyFile = { ...target, auth_method: 'key' }
+  const d = diagnose('auth', null, keyFile)
+  assert.equal(d.command, null)
+  assert.equal(d.fixKey, 'servers.diagnosis.codes.auth.fixKeyFile')
+  assert.equal(diagnose('auth', null, target).fixKey, 'servers.diagnosis.codes.auth.fix')
+  assert.equal(diagnose('auth', null, { ...keyFile, host: 'h;id' }).command, null)
+  assert.equal(diagnose('refused', null, keyFile).command, 'sudo systemctl status ssh sshd')
+  assert.equal(diagnose('refused', null, keyFile).fixKey, 'servers.diagnosis.codes.refused.fix')
+})
+
+test('an agent server whose user or host is unsafe gets a fix text without a trailing colon', () => {
+  const d = diagnose('auth', null, { ...target, username: '$(whoami)' })
+  assert.equal(d.command, null)
+  assert.equal(d.fixKey, 'servers.diagnosis.codes.auth.fixNoCommand')
 })
 
 test('no command when user or host could break out of a pasted shell line', () => {
@@ -63,7 +80,7 @@ test('no command when user or host could break out of a pasted shell line', () =
     { host: 'a@b', username: 'root' },
   ]
   for (const t of bad) {
-    assert.equal(diagnose('auth', null, { ...t, port: 22 }).command, null, JSON.stringify(t))
+    assert.equal(diagnose('auth', null, { ...target, ...t, port: 22 }).command, null, JSON.stringify(t))
   }
   for (const port of [0, 70000, 22.5, Number.NaN]) {
     assert.equal(diagnose('auth', null, { ...target, port }).command, null, String(port))
@@ -119,6 +136,10 @@ test('every code has its title, explanation and fix in en and vi', () => {
           assert.ok(placeholders.has(name), `${locale}: ${code}.${part} uses {${name}}`)
         }
       }
+    }
+    for (const part of ['fixKeyFile', 'fixNoCommand']) {
+      const text = diagnosis.codes.auth[part]
+      assert.ok(text?.trim() && !text.trim().endsWith(':'), `${locale}: auth.${part}`)
     }
   }
 })

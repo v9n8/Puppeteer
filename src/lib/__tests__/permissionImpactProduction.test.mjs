@@ -73,7 +73,10 @@ test('every protection string exists in en and vi, with no literal @', () => {
     assert.ok(!en[key].includes('@') && !vi[key].includes('@'), key)
   }
   assert.equal(vi.toggle, 'Production — luôn hỏi trước khi chạy lệnh')
-  assert.match(vi.limit, /^Danh sách lệnh nguy hiểm chỉ giúp nhận ra rủi ro, không phải hàng rào bảo mật\./)
+  // The matcher looks at command names; there is no list of dangerous commands.
+  assert.match(en.limit, /^Shell commands are caught only when they name this server's alias or host directly/)
+  assert.match(vi.limit, /^Lệnh shell chỉ bị bắt khi ghi thẳng alias hoặc host của máy chủ này/)
+  assert.ok(!/dangerous/i.test(en.limit) && !vi.limit.includes('nguy hiểm'))
   for (const hint of [en.hint, vi.hint]) {
     for (const word of ['ssh', 'scp', 'sftp', 'rsync', 'mosh', 'autossh', 'sshpass', 'ssh-copy-id']) assert.match(hint, new RegExp(`\\b${word}\\b`), word)
   }

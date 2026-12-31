@@ -74,7 +74,9 @@
       "auth": {
         "title": "Wrong key or user name",
         "explain": "The server refused the key for user {user}.",
-        "fix": "Add your public key to the server:"
+        "fix": "Add your public key to the server:",
+        "fixNoCommand": "Add your public key to the authorized_keys file of user {user} on the server, then test again.",
+        "fixKeyFile": "Add the public key of the selected key file (usually the same name + .pub) to the authorized_keys file of user {user} on the server, then test again."
       },
       "host_key_changed": {
         "title": "Host key changed",
@@ -228,7 +230,7 @@
     "toggle": "Production — always ask before running commands",
     "hint": "Every command an agent runs on this server (vps_run, or an ssh-like command in a shell: ssh, scp, sftp, rsync, mosh, autossh, sshpass, ssh-copy-id) waits for your approval in every permission mode that can ask, Bypass included; Don't ask refuses it. Each approval covers one command; there is no Always allow.",
     "codex": "Codex sessions do not get this server.",
-    "limit": "The dangerous-command list only helps spot risk; it is not a security barrier. A command that names the server another way (a variable, a script, another address) is not caught.",
+    "limit": "Shell commands are caught only when they name this server's alias or host directly: one that reaches it another way (a variable, a script, another address) is not. This is a speed bump, not a security barrier.",
     "running": "A session that is already running applies a change from its next start.",
     "badge": "Production",
     "riskLabel": "Production",

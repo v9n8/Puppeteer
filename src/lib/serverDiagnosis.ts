@@ -30,6 +30,7 @@ export interface DiagnosisTarget {
   host: string
   port: number
   username: string
+  auth_method: 'agent' | 'key'
 }
 
 export interface DiagnosisServer extends DiagnosisTarget {
@@ -63,9 +64,14 @@ export function diagnosisCode(code: string | null | undefined): DiagnosisCode {
   return code != null && KNOWN.has(code) ? (code as DiagnosisCode) : 'unknown'
 }
 
-function suggestedCommand(code: DiagnosisCode, { host, port, username }: DiagnosisTarget): string | null {
-  if (code === 'refused') return 'sudo systemctl status ssh'
-  if (code !== 'auth') return null
+// Debian/Ubuntu name the unit `ssh` (the `sshd` alias exists only when it is
+// enabled, not under Ubuntu's socket activation); RHEL, Fedora and Arch name it
+// `sshd`: ask for both.
+function suggestedCommand(code: DiagnosisCode, { host, port, username, auth_method }: DiagnosisTarget): string | null {
+  if (code === 'refused') return 'sudo systemctl status ssh sshd'
+  // Without -i, ssh-copy-id copies the agent's keys: right for an agent server,
+  // the wrong key for one that signs in with a key file.
+  if (code !== 'auth' || auth_method !== 'agent') return null
   const validPort = Number.isInteger(port) && port >= 1 && port <= 65535
   if (!validPort || !SAFE_USER.test(username) || !SAFE_HOST.test(host)) return null
   return `ssh-copy-id -p ${port} ${username}@${host}`
@@ -74,14 +80,23 @@ function suggestedCommand(code: DiagnosisCode, { host, port, username }: Diagnos
 export function diagnose(code: string | null, detail: string | null, server: DiagnosisTarget): Diagnosis {
   const known = diagnosisCode(code)
   const base = `servers.diagnosis.codes.${known}`
+  const command = suggestedCommand(known, server)
   return {
     code: known,
     titleKey: `${base}.title`,
     explainKey: `${base}.explain`,
-    fixKey: `${base}.fix`,
-    command: suggestedCommand(known, server),
+    fixKey: fixKey(known, server, command),
+    command,
     detail: detail || null,
   }
+}
+
+// The auth fix text ends in ":" to lead into its command; without one it needs
+// a text that reads complete on its own.
+function fixKey(code: DiagnosisCode, server: DiagnosisTarget, command: string | null): string {
+  const base = `servers.diagnosis.codes.${code}`
+  if (code !== 'auth' || command) return `${base}.fix`
+  return server.auth_method === 'key' ? `${base}.fixKeyFile` : `${base}.fixNoCommand`
 }
 
 /**

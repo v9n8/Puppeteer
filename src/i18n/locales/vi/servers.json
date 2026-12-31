@@ -74,7 +74,9 @@
       "auth": {
         "title": "Sai khoá hoặc tên đăng nhập",
         "explain": "Máy chủ từ chối khoá của user {user}.",
-        "fix": "Thêm public key lên máy chủ:"
+        "fix": "Thêm public key lên máy chủ:",
+        "fixNoCommand": "Thêm public key của bạn vào file authorized_keys của user {user} trên máy chủ, rồi kiểm tra lại.",
+        "fixKeyFile": "Thêm public key của file khoá đã chọn (thường cùng tên + .pub) vào file authorized_keys của user {user} trên máy chủ, rồi kiểm tra lại."
       },
       "host_key_changed": {
         "title": "Host key đã thay đổi",
@@ -228,7 +230,7 @@
     "toggle": "Production — luôn hỏi trước khi chạy lệnh",
     "hint": "Mọi lệnh agent chạy trên máy chủ này (vps_run, hoặc lệnh kiểu ssh trong shell: ssh, scp, sftp, rsync, mosh, autossh, sshpass, ssh-copy-id) đều chờ bạn duyệt ở mọi chế độ quyền có thể hỏi, kể cả Bỏ qua quyền; Không hỏi thì từ chối lệnh đó. Mỗi lần duyệt chỉ cho một lệnh, không có Luôn cho phép.",
     "codex": "Session Codex không được dùng máy chủ này.",
-    "limit": "Danh sách lệnh nguy hiểm chỉ giúp nhận ra rủi ro, không phải hàng rào bảo mật. Lệnh gọi máy chủ theo cách khác (biến, script, địa chỉ khác) sẽ không bị bắt.",
+    "limit": "Lệnh shell chỉ bị bắt khi ghi thẳng alias hoặc host của máy chủ này: lệnh tới máy chủ theo cách khác (biến, script, địa chỉ khác) thì không. Đây chỉ là bước để bạn chú ý, không phải hàng rào bảo mật.",
     "running": "Session đang chạy chỉ áp dụng thay đổi từ lần khởi động sau.",
     "badge": "Production",
     "riskLabel": "Production",
