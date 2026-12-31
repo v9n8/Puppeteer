@@ -1,26 +1,38 @@
 {
+  "tabs": {
+    "overview": "Tổng quan",
+    "config": "Cấu hình",
+    "projects": "Project",
+    "unsaved": "Có thay đổi chưa lưu"
+  },
+  "empty": {
+    "title": "Chưa có máy chủ nào",
+    "hint": "Thêm máy chủ một lần, kiểm tra kết nối, rồi cho các Project dùng chung",
+    "addFirst": "Thêm máy chủ đầu tiên",
+    "add": "Thêm máy chủ"
+  },
+  "overview": {
+    "lastChecked": "Lần kiểm tra cuối: {age}",
+    "neverChecked": "Chưa kiểm tra lần nào"
+  },
   "list": {
-    "empty": {
-      "title": "Chưa có server nào",
-      "hint": "Thêm một VPS một lần, sau đó kiểm tra kết nối và tái sử dụng cho nhiều Project"
-    },
     "status": {
       "online": "Trực tuyến",
       "offline": "Ngoại tuyến",
       "notChecked": "Chưa kiểm tra",
       "testing": "Đang kiểm tra…"
     },
-    "statusLegend": "Kết quả kiểm tra",
+    "statusLegend": "Trạng thái",
     "testTitle": "Kiểm tra kết nối",
     "toast": {
       "testAllSummary": "{online} trực tuyến / {offline} ngoại tuyến",
-      "trashFailed": "Không chuyển được server vào Thùng rác."
+      "trashFailed": "Không chuyển được máy chủ vào Thùng rác."
     },
     "searchPlaceholder": "Tìm nhãn, host, user, thẻ",
     "allTags": "Tất cả thẻ",
     "untagged": "Chưa gắn thẻ",
     "testAll": "Kiểm tra tất cả kết nối",
-    "noSelection": "Chọn một server, hoặc tạo server mới"
+    "noSelection": "Chọn một máy chủ, hoặc thêm máy chủ mới"
   },
   "editor": {
     "saving": "Đang lưu…",
@@ -33,8 +45,8 @@
     "usernamePlaceholder": "root",
     "tags": "Thẻ",
     "authentication": "Xác thực",
-    "authOptionAgent": "agent (ssh-agent)",
-    "authOptionKey": "key (private key file)",
+    "authOptionAgent": "ssh-agent của máy này",
+    "authOptionKey": "File khoá riêng",
     "agentHint": "Dùng ssh-agent đang chạy; không cần đường dẫn khoá.",
     "privateKeyFile": "File khoá riêng",
     "selectedKeyFile": "File khoá đã chọn",
@@ -48,20 +60,18 @@
     "passphraseUnchanged": "•••••• (giữ nguyên)",
     "passphraseOptional": "tùy chọn",
     "passphraseHint": "Chỉ lưu trong keychain của hệ điều hành. Để trống để giữ giá trị hiện tại.",
-    "agentUnavailableTitle": "Run chưa dùng được key này",
-    "agentUnavailableBody": "Windows giữ key có passphrase trong service \"OpenSSH Authentication Agent\", service này đang không chạy. Quản trị viên bật và khởi động nó một lần trong PowerShell:",
+    "agentUnavailableTitle": "Run chưa dùng được khoá này",
+    "agentUnavailableBody": "Windows giữ khoá có passphrase trong service \"OpenSSH Authentication Agent\", service này đang không chạy. Quản trị viên bật và khởi động nó một lần trong PowerShell:",
     "connection": "Kết nối",
     "testing": "Đang kiểm tra…",
-    "saveFirst": "Lưu trước để bật kiểm tra",
     "selectKeyDialog": "Chọn khoá riêng SSH",
     "validation": {
       "labelRequired": "Nhãn là bắt buộc",
       "hostRequired": "Host là bắt buộc",
       "usernameRequired": "Tên đăng nhập là bắt buộc",
       "portRange": "Port phải nằm trong khoảng từ 1 đến 65535",
-      "keyRequired": "Phương thức xác thực 'key' cần một file khoá riêng"
+      "keyRequired": "Chọn một file khoá riêng để xác thực bằng file khoá"
     },
-    "saveFirstThenTest": "Lưu server trước, sau đó kiểm tra kết nối.",
     "toast": {
       "saved": "Đã lưu"
     }
@@ -74,7 +84,7 @@
     "loadFailed": "Không đọc được danh sách Project: {error}"
   },
   "detail": {
-    "newTitle": "Server mới",
+    "newTitle": "Máy chủ mới",
     "unsavedMeta": "Chưa lưu — lưu để kiểm tra kết nối",
     "checked": "kiểm tra {age}",
     "test": "Kiểm tra",
@@ -83,14 +93,12 @@
     "sshCopied": "Đã sao chép lệnh SSH",
     "duplicate": "Nhân bản",
     "copyLabel": "{label} bản sao",
-    "tagsHint": "Thẻ đầu tiên dùng để nhóm server ở thanh bên.",
+    "tagsHint": "Thẻ đầu tiên dùng để nhóm máy chủ ở thanh bên.",
     "tagsPlaceholder": "Thêm thẻ (Enter hoặc dấu phẩy)",
-    "testHint": "Kiểm tra SSH với cấu hình đã lưu.",
-    "lastTest": "Kết quả kiểm tra gần nhất",
-    "notTested": "Chưa kiểm tra từ lúc mở ứng dụng.",
     "discardTitle": "Bỏ thay đổi?",
-    "discardMessage": "Server này có thay đổi chưa lưu. Bỏ các thay đổi đó?",
+    "discardMessage": "Máy chủ này có thay đổi chưa lưu. Bỏ các thay đổi đó?",
     "discard": "Bỏ thay đổi",
-    "saveHint": "Lưu (⌘/Ctrl+S)"
+    "saveHint": "Lưu (⌘/Ctrl+S)",
+    "groupTag": "nhóm"
   }
 }

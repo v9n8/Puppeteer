@@ -113,7 +113,7 @@
     "syncFailed": "Không đồng bộ được MCP server."
   },
   "servers": {
-    "saveFailed": "Không lưu được server."
+    "saveFailed": "Không lưu được máy chủ."
   },
   "palette": {
     "runFailed": "Không chạy được lệnh.",

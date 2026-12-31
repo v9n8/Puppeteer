@@ -1,39 +1,28 @@
 <script setup lang="ts">
-// Right pane of the Servers screen: one server's form (or a new draft when
-// `server` is null), edited inline and saved with Save / ⌘/Ctrl+S. The header
-// title follows the Label field, like the Skills pane.
-// The host keys this component per selection, so the form is seeded once from
-// the props and later store refreshes (e.g. a test updating the status) never
-// overwrite what is being typed. Tests and deletes go through the host, which
-// also remembers each server's last test result while the screen lives.
-import { computed, ref, watch } from 'vue'
+// Right pane of the Servers screen: one server's header (status dot, title that
+// follows the Label field, address and status, ⋯ menu) over its tabs
+// (lib/serverTabs): Overview, Configuration, Projects. A new draft (`server`
+// null) shows only the form, with no tab strip. The tab is the host's (it lives
+// in the URL); the form stays mounted on every tab, so switching tabs never
+// loses what is being typed, and `dirty` still guards leaving the server.
+// Tests and deletes go through the host, which also remembers each server's
+// last test result while the screen lives.
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useEventListener } from '@vueuse/core'
-import { open } from '@tauri-apps/plugin-dialog'
-import {
-  CheckCircle2, Copy, CopyPlus, KeyRound, MoreHorizontal, Plug, Trash2, Upload, X, XCircle,
-} from 'lucide-vue-next'
-import { Banner, Button, DropdownItem, DropdownMenu, DropdownSeparator, FormField, InfoTip, Input, SegmentedControl, Spinner } from '@/components/ui'
+import { Copy, CopyPlus, MoreHorizontal, Trash2 } from 'lucide-vue-next'
+import { Button, DropdownItem, DropdownMenu, DropdownSeparator } from '@/components/ui'
 import DetailHeader from '@/components/listDetail/DetailHeader.vue'
-import DetailSection from '@/components/listDetail/DetailSection.vue'
 import { useToast } from '@/composables/useToast'
-import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { relativeAge } from '@/lib/itemText'
+import ServerConfigForm, { type ServerPrefill } from '@/components/servers/ServerConfigForm.vue'
+import ServerOverview from '@/components/servers/ServerOverview.vue'
 import ServerProjects from '@/components/servers/ServerProjects.vue'
-import { splitTags } from '@/lib/listGroups'
-import { addTags, joinTags, serverStatus, sshCommand } from '@/lib/serverRows'
-import { agentStatusWanted, ENABLE_AGENT_COMMAND, showAgentWarning, type SshAgentStatus } from '@/lib/sshAgentWarning'
+import ServerStatusDot from '@/components/servers/ServerStatusDot.vue'
+import { serverDot, serverStatus, sshCommand } from '@/lib/serverRows'
+import { DEFAULT_SERVER_TAB, serverTabFromQuery, visibleServerTabs, type ServerTabId } from '@/lib/serverTabs'
+import { onTablistKeydown } from '@/lib/tablistKeys'
 import { backendErrorText } from '@/lib/backendError'
-import {
-  useServersStore,
-  type AuthMethod,
-  type TestConnectionResult,
-  type VpsServer,
-} from '@/stores/servers'
-
-export type ServerPrefill = Pick<VpsServer, 'label' | 'host' | 'port' | 'username' | 'auth_method' | 'tags'>
-
-type Field = 'label' | 'host' | 'port' | 'username' | 'key'
+import type { TestConnectionResult, VpsServer } from '@/stores/servers'
 
 const props = withDefaults(
   defineProps<{
@@ -44,8 +33,9 @@ const props = withDefaults(
     testResult?: TestConnectionResult | null
     testing?: boolean
     deleting?: boolean
+    tab?: ServerTabId
   }>(),
-  { prefill: null, testResult: null, testing: false, deleting: false },
+  { prefill: null, testResult: null, testing: false, deleting: false, tab: DEFAULT_SERVER_TAB },
 )
 
 const emit = defineEmits<{
@@ -53,227 +43,29 @@ const emit = defineEmits<{
   test: []
   delete: []
   duplicate: []
+  'update:tab': [tab: ServerTabId]
 }>()
 
-const store = useServersStore()
 const { toast } = useToast()
-const { toastError } = useFeatureErrorToast()
 const { t } = useI18n()
 
-const isNew = computed(() => !props.server)
-
-const label = ref('')
-const host = ref('')
-const port = ref('22')
-const username = ref('')
-const authMethod = ref<AuthMethod>('agent')
-const privateKeyPath = ref('')
-const privateKeySourcePath = ref('')
-const tags = ref<string[]>([])
-const tagInput = ref('')
-const passphrase = ref('')
-// True for an existing server that already has a stored passphrase; leaving
-// the field blank then keeps it.
-const hasStoredPassphrase = ref(false)
-
-const saving = ref(false)
-const validationError = ref<{ field: Field; message: string } | null>(null)
-
-const isKey = computed(() => authMethod.value === 'key')
-
-// Windows: a passphrase key needs the OpenSSH agent service (AU-30). Asked when the
-// form shows key auth, and again when the window regains focus or a passphrase is
-// first typed (the user may have just enabled the service); `not_applicable` off Windows.
-const agentStatus = ref<SshAgentStatus | null>(null)
-let agentAsking = false
-async function refreshAgentStatus() {
-  if (agentAsking || !agentStatusWanted(agentStatus.value, isKey.value)) return
-  agentAsking = true
-  // A failed ask (null) keeps the last known status, so a known `unavailable` banner stays.
-  try { agentStatus.value = (await store.agentStatus()) ?? agentStatus.value } finally { agentAsking = false }
-}
-watch(isKey, refreshAgentStatus, { immediate: true })
-watch(() => passphrase.value.length > 0, (typed) => { if (typed) void refreshAgentStatus() })
-useEventListener(window, 'focus', refreshAgentStatus)
-const agentWarning = computed(() => showAgentWarning(agentStatus.value, {
-  isKey: isKey.value, hasStoredPassphrase: hasStoredPassphrase.value, typedPassphrase: passphrase.value,
-}))
-
-function snapshot(): string {
-  return JSON.stringify([
-    label.value, host.value, String(port.value), username.value, authMethod.value,
-    privateKeyPath.value, privateKeySourcePath.value, joinTags(tags.value), passphrase.value,
-  ])
-}
-
-function applyServer(s: ServerPrefill & Partial<VpsServer>) {
-  label.value = s.label
-  host.value = s.host
-  port.value = String(s.port)
-  username.value = s.username
-  authMethod.value = s.auth_method
-  privateKeyPath.value = s.private_key_path ?? ''
-  privateKeySourcePath.value = ''
-  tags.value = splitTags(s.tags)
-  tagInput.value = ''
-  passphrase.value = ''
-  hasStoredPassphrase.value = s.has_passphrase ?? false
-}
-
-// A new draft's baseline is the blank form, so a duplicate's prefilled values
-// count as changes and can be saved straight away.
-const baseline = ref(snapshot())
-if (props.server) {
-  applyServer(props.server)
-  baseline.value = snapshot()
-} else if (props.prefill) {
-  applyServer(props.prefill)
-}
-
-const dirty = computed(() => snapshot() !== baseline.value || tagInput.value.trim() !== '')
-const canSave = computed(() => dirty.value && !saving.value)
+const formRef = ref<InstanceType<typeof ServerConfigForm> | null>(null)
+const dirty = computed(() => formRef.value?.dirty ?? false)
 
 defineExpose({ dirty })
 
-// Outside edits (another window, the AI via the puppeteer MCP tools) refresh a
-// pane with nothing unsaved, so the next save doesn't overwrite them.
-watch(
-  () => props.server,
-  (s) => {
-    if (!s || dirty.value || saving.value) return
-    applyServer(s)
-    baseline.value = snapshot()
-  },
-)
+const liveLabel = ref(props.server?.label ?? props.prefill?.label ?? '')
 
-// ── Private key ─────────────────────────────────────────────────────────────
+const tabs = computed(() => visibleServerTabs(!props.server))
+const active = computed(() => serverTabFromQuery(props.tab, !props.server))
+const showTabs = computed(() => tabs.value.length > 1)
 
-function basename(path: string): string {
-  const clean = path.trim().replace(/[/\\]+$/, '')
-  if (!clean) return ''
-  const slash = Math.max(clean.lastIndexOf('/'), clean.lastIndexOf('\\'))
-  return slash >= 0 ? clean.slice(slash + 1) : clean
-}
-
-const selectedPrivateKeyName = computed(() => basename(privateKeySourcePath.value))
-const storedPrivateKeyName = computed(() => basename(privateKeyPath.value))
-const privateKeyName = computed(() => selectedPrivateKeyName.value || storedPrivateKeyName.value)
-const privateKeyStateLabel = computed(() => {
-  if (selectedPrivateKeyName.value) return t('servers.editor.selectedKeyFile')
-  if (storedPrivateKeyName.value) return t('servers.editor.storedKeyFile')
-  return t('servers.editor.noPrivateKey')
-})
-
-const authOptions = computed<{ value: AuthMethod; label: string }[]>(() => [
-  { value: 'agent', label: t('servers.editor.authOptionAgent') },
-  { value: 'key', label: t('servers.editor.authOptionKey') },
-])
-
-async function handleChoosePrivateKey() {
-  const selected = await open({
-    multiple: false,
-    title: t('servers.editor.selectKeyDialog'),
-  })
-  const path = Array.isArray(selected) ? selected[0] : selected
-  if (path) privateKeySourcePath.value = path
-}
-
-// ── Tags ────────────────────────────────────────────────────────────────────
-
-function commitTagInput() {
-  tags.value = addTags(tags.value, tagInput.value)
-  tagInput.value = ''
-}
-
-function onTagKeydown(e: KeyboardEvent) {
-  if (e.isComposing || e.keyCode === 229) return
-  if (e.key === 'Enter' || e.key === ',') {
-    e.preventDefault()
-    commitTagInput()
-  } else if (e.key === 'Backspace' && !tagInput.value && tags.value.length > 0) {
-    tags.value = tags.value.slice(0, -1)
-  }
-}
-
-function removeTag(tag: string) {
-  tags.value = tags.value.filter((x) => x !== tag)
-}
-
-// ── Validation + save ───────────────────────────────────────────────────────
-
-function validate(): { field: Field; message: string } | null {
-  if (!label.value.trim()) return { field: 'label', message: t('servers.editor.validation.labelRequired') }
-  if (!host.value.trim()) return { field: 'host', message: t('servers.editor.validation.hostRequired') }
-  if (!username.value.trim()) return { field: 'username', message: t('servers.editor.validation.usernameRequired') }
-  const p = Number(port.value)
-  if (!Number.isInteger(p) || p < 1 || p > 65535) {
-    return { field: 'port', message: t('servers.editor.validation.portRange') }
-  }
-  if (isKey.value && !privateKeyPath.value.trim() && !privateKeySourcePath.value.trim()) {
-    return { field: 'key', message: t('servers.editor.validation.keyRequired') }
-  }
-  return null
-}
-
-// A shown error goes away (or moves on) as soon as the form is fixed.
-watch(snapshot, () => {
-  if (validationError.value) validationError.value = validate()
-})
-
-function fieldError(field: Field): string | null {
-  return validationError.value?.field === field ? validationError.value.message : null
-}
-
-async function handleSave() {
-  if (!canSave.value) return
-  if (tagInput.value.trim()) commitTagInput()
-  const err = validate()
-  if (err) {
-    validationError.value = err
-    return
-  }
-  validationError.value = null
-  saving.value = true
-
-  const base = {
-    label: label.value.trim(),
-    host: host.value.trim(),
-    port: Number(port.value),
-    username: username.value.trim(),
-    auth_method: authMethod.value,
-    private_key_path: isKey.value ? privateKeyPath.value.trim() : null,
-    private_key_source_path: isKey.value && privateKeySourcePath.value.trim()
-      ? privateKeySourcePath.value.trim()
-      : null,
-    tags: joinTags(tags.value),
-    // Omitted when blank so an existing secret is kept untouched.
-    passphrase: passphrase.value.length > 0 ? passphrase.value : null,
-  }
-  try {
-    if (props.server) {
-      const updated = await store.updateServer({ id: props.server.id, ...base })
-      applyServer(updated)
-      baseline.value = snapshot()
-      toast.success(t('servers.editor.toast.saved'))
-      emit('saved', updated, false)
-    } else {
-      const created = await store.createServer(base)
-      baseline.value = snapshot()
-      toast.success(t('servers.editor.toast.saved'))
-      emit('saved', created, true)
-    }
-  } catch (e) {
-    toastError(e, { summary: t('errors.servers.saveFailed') })
-  } finally {
-    saving.value = false
-  }
-}
-
+// Anywhere in the pane (also with focus on the tab strip), as long as the form shows.
+// Always swallowed in the pane, or the webview opens its own "save page" dialog.
 function onKeydown(e: KeyboardEvent) {
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
-    e.preventDefault()
-    void handleSave()
-  }
+  if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== 's') return
+  e.preventDefault()
+  if (active.value === 'config') void formRef.value?.save()
 }
 
 // ── Header ──────────────────────────────────────────────────────────────────
@@ -303,13 +95,13 @@ async function copySsh() {
 
 <template>
   <section class="flex min-h-0 min-w-0 flex-1 flex-col" @keydown="onKeydown">
-    <DetailHeader :title="label" :placeholder="t('servers.detail.newTitle')">
+    <DetailHeader :title="liveLabel" :placeholder="t('servers.detail.newTitle')">
+      <template v-if="server" #leading>
+        <ServerStatusDot :dot="serverDot(serverStatus(server), testing)" />
+      </template>
       <template #meta>{{ meta }}</template>
-      <template #actions>
-        <Button size="xs" :disabled="!canSave" :title="t('servers.detail.saveHint')" @click="handleSave">
-          {{ saving ? t('servers.editor.saving') : t('common.save') }}
-        </Button>
-        <DropdownMenu v-if="server" align="right">
+      <template v-if="server" #actions>
+        <DropdownMenu align="right">
           <template #trigger>
             <Button variant="outline" size="icon" :title="t('servers.detail.moreActions')" :aria-label="t('servers.detail.moreActions')">
               <MoreHorizontal class="h-3.5 w-3.5" />
@@ -332,156 +124,59 @@ async function copySsh() {
       </template>
     </DetailHeader>
 
-    <div class="min-h-0 flex-1 overflow-y-auto px-5">
+    <!-- eslint-disable-next-line vuejs-accessibility/interactive-supports-focus -- the tabs are the focus stops (roving tabindex); a focusable tablist would add a second Tab stop -->
+    <div v-if="showTabs" class="flex shrink-0 gap-1 overflow-x-auto border-b border-border bg-card px-4" role="tablist" @keydown="onTablistKeydown">
+      <button
+        v-for="x in tabs"
+        :id="`server-tab-${x.id}`"
+        :key="x.id"
+        type="button"
+        role="tab"
+        :aria-selected="active === x.id"
+        :aria-controls="active === x.id ? 'server-panel' : undefined"
+        :tabindex="active === x.id ? 0 : -1"
+        class="flex h-9 shrink-0 cursor-pointer items-center gap-1.5 border-b-2 px-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        :class="active === x.id
+          ? 'border-primary text-foreground'
+          : 'border-transparent text-muted-foreground hover:text-foreground'"
+        @click="emit('update:tab', x.id)"
+      >
+        {{ t(x.labelKey) }}
+        <!-- The Save bar is out of sight on the other tabs: unsaved edits still show here. -->
+        <span
+          v-if="x.id === 'config' && dirty"
+          class="h-1.5 w-1.5 rounded-full bg-primary"
+          role="img"
+          :title="t('servers.tabs.unsaved')"
+          :aria-label="t('servers.tabs.unsaved')"
+        />
+      </button>
+    </div>
+
+    <div
+      id="server-panel"
+      :role="showTabs ? 'tabpanel' : undefined"
+      :aria-labelledby="showTabs ? `server-tab-${active}` : undefined"
+      class="min-h-0 flex-1 overflow-y-auto px-5"
+    >
       <div class="max-w-2xl">
-        <!-- Connection -->
-        <DetailSection :title="t('servers.editor.connection')">
-          <FormField :label="t('servers.editor.label')" :error="fieldError('label')">
-            <Input v-model="label" size="sm" :placeholder="t('servers.editor.labelPlaceholder')" />
-          </FormField>
-          <div class="flex gap-3">
-            <FormField class="flex-1" :label="t('servers.editor.host')" :error="fieldError('host')">
-              <Input v-model="host" size="sm" mono :placeholder="t('servers.editor.hostPlaceholder')" />
-            </FormField>
-            <FormField class="w-24" :label="t('servers.editor.port')" :error="fieldError('port')">
-              <Input v-model="port" size="sm" type="number" mono placeholder="22" />
-            </FormField>
-          </div>
-          <FormField :label="t('servers.editor.username')" :error="fieldError('username')">
-            <Input v-model="username" size="sm" mono :placeholder="t('servers.editor.usernamePlaceholder')" />
-          </FormField>
-        </DetailSection>
-
-        <!-- Authentication -->
-        <DetailSection :title="t('servers.editor.authentication')">
-          <div class="space-y-1.5">
-            <div class="flex items-center gap-1.5">
-              <SegmentedControl v-model="authMethod" :options="authOptions" class="max-w-md" />
-              <InfoTip v-if="!isKey" :text="t('servers.editor.agentHint')" />
-            </div>
-          </div>
-          <!-- The key row has no input to label, so the field names the whole group. -->
-          <FormField
-            v-if="isKey"
-            group
-            :label="t('servers.editor.privateKeyFile')"
-            :tip="t('servers.editor.keyCopiedHint')"
-            :error="fieldError('key')"
-          >
-            <div class="flex items-center gap-2">
-              <div class="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md border border-border bg-muted/30 px-2.5 text-xs">
-                <KeyRound class="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                <div class="min-w-0 flex-1">
-                  <div class="truncate font-mono" :class="privateKeyName ? 'text-foreground' : 'text-muted-foreground'">
-                    {{ privateKeyName || privateKeyStateLabel }}
-                  </div>
-                </div>
-                <span
-                  v-if="privateKeyName"
-                  class="shrink-0 rounded bg-muted px-1.5 py-0.5 text-2xs text-muted-foreground"
-                >
-                  {{ privateKeyStateLabel }}
-                </span>
-              </div>
-              <Button variant="outline" size="sm" @click="handleChoosePrivateKey">
-                <Upload class="h-3.5 w-3.5" />
-                {{ privateKeyName ? t('servers.editor.change') : t('servers.editor.choose') }}
-              </Button>
-              <Button
-                v-if="privateKeySourcePath"
-                variant="ghost"
-                size="icon-sm"
-                :title="t('servers.editor.clearSelectedKey')"
-                :aria-label="t('servers.editor.clearSelectedKey')"
-                @click="privateKeySourcePath = ''"
-              >
-                <X class="h-3.5 w-3.5" />
-              </Button>
-            </div>
-          </FormField>
-          <template v-if="isKey">
-            <FormField :label="t('servers.editor.passphrase')" :tip="t('servers.editor.passphraseHint')">
-              <Input
-                v-model="passphrase"
-                size="sm"
-                type="password"
-                :placeholder="hasStoredPassphrase ? t('servers.editor.passphraseUnchanged') : t('servers.editor.passphraseOptional')"
-                mono
-              />
-            </FormField>
-            <Banner v-if="agentWarning" tone="warning">
-              <p class="font-medium">{{ t('servers.editor.agentUnavailableTitle') }}</p>
-              <p>{{ t('servers.editor.agentUnavailableBody') }}</p>
-              <code class="mt-1 block select-all break-all font-mono text-2xs">{{ ENABLE_AGENT_COMMAND }}</code>
-            </Banner>
-          </template>
-        </DetailSection>
-
-        <!-- Tags -->
-        <DetailSection :title="t('servers.editor.tags')" :hint="t('servers.detail.tagsHint')">
-          <div
-            class="flex min-h-8 flex-wrap items-center gap-1 rounded-md border border-border bg-background px-1.5 py-1 focus-within:ring-1 focus-within:ring-ring"
-          >
-            <span
-              v-for="tag in tags"
-              :key="tag"
-              class="flex items-center gap-0.5 rounded bg-muted py-0.5 pl-1.5 pr-0.5 text-2xs"
-            >
-              {{ tag }}
-              <button
-                type="button"
-                class="flex h-7 w-7 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
-                :title="t('common.remove')"
-                :aria-label="t('common.remove')"
-                @click="removeTag(tag)"
-              >
-                <X class="h-2.5 w-2.5" />
-              </button>
-            </span>
-            <input
-              v-model="tagInput"
-              class="h-7 min-w-24 flex-1 bg-transparent px-1 text-xs outline-none placeholder:text-muted-foreground"
-              :placeholder="tags.length ? '' : t('servers.detail.tagsPlaceholder')"
-              :aria-label="t('servers.editor.tags')"
-              @keydown="onTagKeydown"
-              @blur="commitTagInput"
-            >
-          </div>
-        </DetailSection>
-
-        <!-- Test connection (same row layout as the MCP detail's Status section):
-             tests the saved server, so a draft has to be saved first. -->
-        <DetailSection :title="t('servers.list.testTitle')">
-          <div class="flex items-center gap-3">
-            <div class="min-w-0 flex-1">
-              <div class="text-xs font-medium">{{ t('servers.detail.lastTest') }}</div>
-              <p class="text-2xs text-muted-foreground">
-                {{ isNew ? t('servers.editor.saveFirstThenTest') : testing ? t('servers.editor.testing') : testResult ? t('servers.detail.testHint') : t('servers.detail.notTested') }}
-              </p>
-            </div>
-            <Button
-              variant="outline"
-              size="xs"
-              class="shrink-0"
-              :disabled="isNew || testing"
-              :title="isNew ? t('servers.editor.saveFirst') : t('servers.list.testTitle')"
-              @click="emit('test')"
-            >
-              <Spinner v-if="testing" size="xs" />
-              <Plug v-else class="h-3 w-3" />
-              {{ testing ? t('servers.editor.testing') : t('servers.detail.test') }}
-            </Button>
-          </div>
-          <Banner
-            v-if="!isNew && testResult"
-            :tone="testResult.ok ? 'success' : 'destructive'"
-            :icon="testResult.ok ? CheckCircle2 : XCircle"
-          >
-            {{ testResult.message }}
-          </Banner>
-        </DetailSection>
-
-        <ServerProjects v-if="server" :server-id="server.id" />
+        <ServerConfigForm
+          v-show="active === 'config'"
+          ref="formRef"
+          :server="server"
+          :prefill="prefill"
+          @saved="(s, created) => emit('saved', s, created)"
+          @label="liveLabel = $event"
+        />
+        <ServerOverview
+          v-if="server && active === 'overview'"
+          :server="server"
+          :test-result="testResult"
+          :testing="testing"
+          @test="emit('test')"
+          @copy-ssh="copySsh"
+        />
+        <ServerProjects v-else-if="server && active === 'projects'" :server-id="server.id" />
       </div>
     </div>
   </section>

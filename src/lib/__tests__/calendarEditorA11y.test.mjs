@@ -24,7 +24,7 @@ test('the event editor ignores overlay clicks but still closes on Esc, X and Can
 const FORMS = [
   ['components/calendar/EventEditorModal.vue', 2, 2],
   ['components/mcp/McpServerDetail.vue', 1, 0],
-  ['components/servers/ServerDetail.vue', 0, 0],
+  ['components/servers/ServerConfigForm.vue', 0, 0],
 ]
 const template = (src) => src.slice(src.indexOf('<template>'))
 

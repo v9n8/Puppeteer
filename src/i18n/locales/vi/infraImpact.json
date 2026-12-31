@@ -1,6 +1,6 @@
 {
   "op": {
-    "trashServer": "Chuyển server vào Thùng rác"
+    "trashServer": "Chuyển máy chủ vào Thùng rác"
   },
   "detail": {
     "gitDefaultMove": "{label}: tài khoản {provider} mặc định {from} → {to}",
@@ -12,16 +12,16 @@
     "cloudDefaultUnbindOneLeft": "{label}: bỏ tài khoản {provider} mặc định; Session sẽ dùng {to}, tài khoản duy nhất còn lại, cho tới khi đặt mặc định",
     "cloudUnbind": "{label}: bỏ liên kết tài khoản {provider}",
     "unbindOneLeft": "{label}: bỏ liên kết tài khoản {provider}; Session sẽ dùng {to}, tài khoản duy nhất còn lại, cho tới khi đặt mặc định",
-    "serverTrash": "{label}: không dùng được server này ({roles}) khi nó nằm trong Thùng rác"
+    "serverTrash": "{label}: không dùng được máy chủ này ({roles}) khi nó nằm trong Thùng rác"
   },
   "reason": {
     "runUsesAccount": "Có Session đang chạy dùng tài khoản này. Hãy dừng nó trước.",
-    "runUsesServer": "Có Session đang chạy dùng server này. Hãy dừng nó trước."
+    "runUsesServer": "Có Session đang chạy dùng máy chủ này. Hãy dừng nó trước."
   },
   "error": {
     "gitAccountInUse": "Có Session đang chạy dùng tài khoản Git này. Hãy dừng Session đó rồi xoá lại.",
     "cloudAccountInUse": "Có Session đang chạy dùng tài khoản cloud này. Hãy dừng Session đó rồi xoá lại.",
-    "serverInUse": "Có Session đang chạy dùng server này. Hãy dừng Session đó rồi xoá lại.",
+    "serverInUse": "Có Session đang chạy dùng máy chủ này. Hãy dừng Session đó rồi xoá lại.",
     "cloudAccountAmbiguous": "Project này bật nhiều tài khoản cloud nhưng chưa có tài khoản mặc định. Hãy đặt mặc định ở trang Project."
   }
 }

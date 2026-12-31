@@ -1,16 +1,28 @@
 {
+  "tabs": {
+    "overview": "Overview",
+    "config": "Configuration",
+    "projects": "Projects",
+    "unsaved": "Unsaved changes"
+  },
+  "empty": {
+    "title": "No servers yet",
+    "hint": "Add a server once, test its connection, then let your Projects share it",
+    "addFirst": "Add your first server",
+    "add": "Add a server"
+  },
+  "overview": {
+    "lastChecked": "Last checked: {age}",
+    "neverChecked": "Never checked"
+  },
   "list": {
-    "empty": {
-      "title": "No servers yet",
-      "hint": "Add a VPS once, then test its connection and reuse it across projects"
-    },
     "status": {
       "online": "Online",
       "offline": "Offline",
       "notChecked": "Not checked",
       "testing": "Checking…"
     },
-    "statusLegend": "Check result",
+    "statusLegend": "Status",
     "testTitle": "Test connection",
     "toast": {
       "testAllSummary": "{online} online / {offline} offline",
@@ -20,7 +32,7 @@
     "allTags": "All tags",
     "untagged": "Untagged",
     "testAll": "Test all connections",
-    "noSelection": "Select a server, or create a new one"
+    "noSelection": "Select a server, or add a new one"
   },
   "editor": {
     "saving": "Saving…",
@@ -33,8 +45,8 @@
     "usernamePlaceholder": "root",
     "tags": "Tags",
     "authentication": "Authentication",
-    "authOptionAgent": "agent (ssh-agent)",
-    "authOptionKey": "key (private key file)",
+    "authOptionAgent": "This computer's ssh-agent",
+    "authOptionKey": "Private key file",
     "agentHint": "Uses the running ssh-agent; no key path needed.",
     "privateKeyFile": "Private key file",
     "selectedKeyFile": "Selected key file",
@@ -52,16 +64,14 @@
     "agentUnavailableBody": "Windows keeps passphrase keys in the \"OpenSSH Authentication Agent\" service, which is not running. An administrator enables and starts it once in PowerShell:",
     "connection": "Connection",
     "testing": "Testing…",
-    "saveFirst": "Save first to enable testing",
     "selectKeyDialog": "Select SSH Private Key",
     "validation": {
       "labelRequired": "Label is required",
       "hostRequired": "Host is required",
       "usernameRequired": "Username is required",
       "portRange": "Port must be between 1 and 65535",
-      "keyRequired": "Auth method 'key' requires a private key file"
+      "keyRequired": "Choose a private key file to sign in with a key file"
     },
-    "saveFirstThenTest": "Save the server first, then test its connection.",
     "toast": {
       "saved": "Saved"
     }
@@ -85,12 +95,10 @@
     "copyLabel": "{label} copy",
     "tagsHint": "The first tag groups the server in the sidebar.",
     "tagsPlaceholder": "Add a tag (Enter or comma)",
-    "testHint": "Tests SSH with the saved settings.",
-    "lastTest": "Last test result",
-    "notTested": "Not tested yet in this session.",
     "discardTitle": "Discard changes?",
     "discardMessage": "This server has unsaved changes. Discard them?",
     "discard": "Discard",
-    "saveHint": "Save (⌘/Ctrl+S)"
+    "saveHint": "Save (⌘/Ctrl+S)",
+    "groupTag": "group"
   }
 }

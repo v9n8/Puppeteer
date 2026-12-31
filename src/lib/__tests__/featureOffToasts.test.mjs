@@ -14,7 +14,7 @@ const USE = 'const { toastError } = useFeatureErrorToast()'
 // translated summary; `before` (the old call) may stay only `keep` times, at
 // the sites that are not command refusals.
 const FILES = {
-  'components/servers/ServerDetail.vue': [
+  'components/servers/ServerConfigForm.vue': [
     ['toast.error(String(e))', "toastError(e, { summary: t('errors.servers.saveFailed') })"],
   ],
   // The old text was the raw error alone: these now name what failed (rawErrorText.test.mjs).

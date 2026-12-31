@@ -8,7 +8,7 @@ const runItems = read('../../components/RunActionItems.vue')
 const boardActions = read('../../components/board/useBoardRunActions.ts')
 const overlay = read('../../components/windows/WindowsOverlay.vue')
 const sidebar = read('../../components/listDetail/ListDetailSidebar.vue')
-const server = read('../../components/servers/ServerDetail.vue')
+const server = read('../../components/servers/ServerConfigForm.vue')
 const schedules = read('../../components/schedules/ScheduleRow.vue')
 const segmented = read('../../components/ui/SegmentedControl.vue')
 

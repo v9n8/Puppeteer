@@ -657,10 +657,10 @@ test('UR-36: explanation text on project, MCP, library, server and note screens 
     ['mcp/McpInfoDetail.vue', /<InfoTip :text="`\$\{t\('mcp\.detail\.enabledHint'\)\}/],
     ['mcp/McpServerDetail.vue', /<InfoTip :text="t\(isNew \? 'mcp\.detail\.enabledHintDraft'/],
     ['mcp/McpAiAddDialog.vue', /<InfoTip :text="`\$\{t\('mcp\.aiAdd\.runOnHint'\)\}\\n\$\{t\('mcp\.aiAdd\.privacy'\)\}`"/],
-    ['servers/ServerDetail.vue', /<InfoTip v-if="!isKey" :text="t\('servers\.editor\.agentHint'\)"/],
+    ['servers/ServerConfigForm.vue', /<InfoTip v-if="!isKey" :text="t\('servers\.editor\.agentHint'\)"/],
     // A FormField's `tip` is the same InfoTip beside its label.
-    ['servers/ServerDetail.vue', /:tip="t\('servers\.editor\.keyCopiedHint'\)"/],
-    ['servers/ServerDetail.vue', /:tip="t\('servers\.editor\.passphraseHint'\)"/],
+    ['servers/ServerConfigForm.vue', /:tip="t\('servers\.editor\.keyCopiedHint'\)"/],
+    ['servers/ServerConfigForm.vue', /:tip="t\('servers\.editor\.passphraseHint'\)"/],
   ]
   for (const [file, re] of tips) assert.match(read(`../../components/${file}`), re, file)
   // The visible paragraphs are gone.

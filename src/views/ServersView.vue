@@ -1,18 +1,19 @@
 <script setup lang="ts">
 // Servers screen, laid out like the Notes window: the sidebar lists the VPS
 // servers (search, tag filter, folders by first tag) and the
-// right pane edits the selected one inline (ServerDetail). The selection lives
-// in the URL query — `?id=<id>` a server, `?new=1` a blank draft — so a
-// reload reopens it.
+// right pane shows the selected one in tabs (ServerDetail). The selection lives
+// in the URL query — `?id=<id>` a server (`&tab=<tab>` past Overview, lib/serverTabs),
+// `?new=1` a blank draft — so a reload reopens it.
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
-import { HardDrive, RotateCw } from 'lucide-vue-next'
-import { AppSelect, BetaBadge, Button } from '@/components/ui'
+import { HardDrive, Plus, RotateCw } from 'lucide-vue-next'
+import { AppSelect, BetaBadge, Button, EmptyState } from '@/components/ui'
 import ListDetailSidebar from '@/components/listDetail/ListDetailSidebar.vue'
 import DetailEmpty from '@/components/listDetail/DetailEmpty.vue'
 import ServerStatusDot from '@/components/servers/ServerStatusDot.vue'
-import ServerDetail,{ type ServerPrefill } from '@/components/servers/ServerDetail.vue'
+import ServerDetail from '@/components/servers/ServerDetail.vue'
+import type { ServerPrefill } from '@/components/servers/ServerConfigForm.vue'
 import { useActivatedRefresh } from '@/composables/useActivatedRefresh'
 import { useConfirm } from '@/composables/useConfirm'
 import { useImpactConfirm } from '@/composables/useImpactConfirm'
@@ -23,6 +24,7 @@ import { deleteWithImpact } from '@/lib/accountDelete'
 import { errorText } from '@/lib/featureGate'
 import { invoke } from '@/lib/tauri'
 import { TRASH_COMMANDS } from '@/lib/trashKinds'
+import { DEFAULT_SERVER_TAB, serverTabFromQuery, serverTabQuery, type ServerTabId } from '@/lib/serverTabs'
 import {
   allServerTags,
   filterServers,
@@ -79,9 +81,11 @@ const selection = ref<Selection>({ kind: 'none' })
 const draftSeq = ref(0)
 const draftPrefill = ref<ServerPrefill | null>(null)
 const detailRef = ref<InstanceType<typeof ServerDetail> | null>(null)
+/** The open server's tab; a draft shows only its form. */
+const tab = ref<ServerTabId>(DEFAULT_SERVER_TAB)
 
 function selectionQuery(sel: Selection): Record<string, string> {
-  if (sel.kind === 'server') return { id: sel.id }
+  if (sel.kind === 'server') return { id: sel.id, ...serverTabQuery(tab.value) }
   if (sel.kind === 'new') return { new: '1' }
   return {}
 }
@@ -92,7 +96,9 @@ function sameSelection(a: Selection, b: Selection): boolean {
 
 // In-screen moves (already confirmed) set the selection first, then the URL,
 // so the query watcher sees nothing new and only outside changes reach it.
+// Another server (or the draft just saved) opens on Overview.
 function navigate(sel: Selection) {
+  if (!sameSelection(sel, selection.value)) tab.value = DEFAULT_SERVER_TAB
   selection.value = sel
   void router.replace({ query: selectionQuery(sel) })
 }
@@ -110,7 +116,13 @@ watch(
     }
     const id = typeof query.id === 'string' ? query.id : ''
     const next: Selection = id ? { kind: 'server', id } : query.new === '1' ? { kind: 'new' } : { kind: 'none' }
-    if (sameSelection(next, selection.value)) return
+    const nextTab = serverTabFromQuery(query.tab, next.kind !== 'server')
+    // A tab change (or a link to the open server, which lands on its ?tab= or Overview)
+    // keeps the form as it is, so it needs no confirm.
+    if (sameSelection(next, selection.value)) {
+      tab.value = nextTab
+      return
+    }
     // An outside ?id= / ?new=1 (e.g. a redirect) must not drop a dirty draft silently.
     if (!(await confirmDiscard())) {
       void router.replace({ query: selectionQuery(selection.value) })
@@ -120,6 +132,7 @@ watch(
       draftPrefill.value = null
       draftSeq.value++
     }
+    tab.value = nextTab
     selection.value = next
   },
   { immediate: true },
@@ -168,6 +181,11 @@ function duplicate() {
     auth_method: s.auth_method,
     tags: s.tags,
   })
+}
+
+function selectTab(id: ServerTabId) {
+  tab.value = id
+  void router.replace({ query: selectionQuery(selection.value) })
 }
 
 function onSaved(server: VpsServer, created: boolean) {
@@ -287,8 +305,8 @@ async function handleDelete(server: VpsServer) {
       :loading="store.loading && !loaded"
       :error="store.error"
       :empty-store="loaded && store.items.length === 0"
-      :empty-title="t('servers.list.empty.title')"
-      :empty-hint="t('servers.list.empty.hint')"
+      :empty-title="t('servers.empty.title')"
+      :empty-hint="t('servers.empty.hint')"
       @select="select"
       @add="openDraft(null)"
       @retry="refresh"
@@ -339,11 +357,26 @@ async function handleDelete(server: VpsServer) {
       :test-result="selectedId ? testResults.get(selectedId) ?? null : null"
       :testing="!!selectedId && testingIds.has(selectedId)"
       :deleting="!!selectedId && deletingId === selectedId"
+      :tab="tab"
+      @update:tab="selectTab"
       @saved="onSaved"
       @test="testSelected"
       @delete="selectedServer && handleDelete(selectedServer)"
       @duplicate="duplicate"
     />
-    <DetailEmpty v-else :icon="HardDrive" :text="t('servers.list.noSelection')" />
+    <div v-else-if="loaded && !store.error && store.items.length === 0" class="flex min-w-0 flex-1 items-center justify-center p-6">
+      <EmptyState :icon="HardDrive" :title="t('servers.empty.title')" :hint="t('servers.empty.hint')">
+        <Button size="md" class="mt-2" @click="openDraft(null)">
+          <Plus class="h-4 w-4" />
+          {{ t('servers.empty.addFirst') }}
+        </Button>
+      </EmptyState>
+    </div>
+    <DetailEmpty v-else :icon="HardDrive" :text="t('servers.list.noSelection')">
+      <Button size="sm" class="mt-2" @click="openDraft(null)">
+        <Plus class="h-3.5 w-3.5" />
+        {{ t('servers.empty.add') }}
+      </Button>
+    </DetailEmpty>
   </div>
 </template>

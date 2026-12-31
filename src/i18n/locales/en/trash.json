@@ -96,7 +96,7 @@
     "note": "Note",
     "schedule": "Schedule",
     "mcp_server": "MCP server",
-    "vps_server": "VPS server",
+    "vps_server": "Server",
     "response_style": "Response style",
     "session_flag": "Session flag",
     "repo": "Repository"
