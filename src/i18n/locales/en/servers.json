@@ -3,6 +3,7 @@
     "overview": "Overview",
     "config": "Configuration",
     "projects": "Projects",
+    "activity": "Activity",
     "unsaved": "Unsaved changes"
   },
   "empty": {
@@ -156,6 +157,20 @@
     "attachFailed": "Couldn't attach to {project}",
     "detachFailed": "Couldn't detach from {project}",
     "projectsLoadFailed": "Couldn't load the Project list: {error}"
+  },
+  "activity": {
+    "title": "Commands run by agents",
+    "bashNote": "Only vps_run calls are logged here, kept for 30 days. ssh commands run in Bash are not logged here yet.",
+    "empty": "No command has been run on this server by an agent through vps_run yet.",
+    "expand": "Show the full command",
+    "collapse": "Show one line",
+    "ok": "Succeeded, exit code {code}",
+    "failed": "Failed, exit code {code}",
+    "noExit": "No exit code (timed out or stopped)",
+    "output": "Output (last lines)",
+    "openSession": "Open Session",
+    "loadMore": "Load more",
+    "loadFailed": "Could not load the commands: {error}"
   },
   "detail": {
     "newTitle": "New server",

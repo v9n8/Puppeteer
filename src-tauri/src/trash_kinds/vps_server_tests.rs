@@ -204,3 +204,32 @@ async fn a_trashed_server_takes_no_project_toggle() {
         "on maps nothing to grant SSH on restore"
     );
 }
+
+#[tokio::test]
+async fn purge_drops_only_that_servers_command_log() {
+    let db = memory_db().await;
+    let app_data = std::env::temp_dir();
+    let (a, b) = two_servers(&db).await;
+    for (id, server) in [("a1", &a), ("a2", &a), ("b1", &b)] {
+        sqlx::query(
+            "INSERT INTO server_commands (id, server_id, command, ok, duration_ms, created_at) \
+             VALUES (?, ?, 'uptime', 1, 5, '2026-12-01T00:00:00.000Z')",
+        )
+        .bind(format!("{id}-{server}"))
+        .bind(server)
+        .execute(&db)
+        .await
+        .unwrap();
+    }
+    let log = "SELECT COUNT(*) FROM server_commands WHERE server_id = ?";
+    assert!(purge_item_inner(&db, &app_data, TrashKind::VpsServer, &a).await.is_err());
+    assert_eq!(count(&db, log, &a).await, 2, "a refused purge keeps the log");
+    assert!(trash(&db, &a).await.unwrap());
+    assert_eq!(count(&db, log, &a).await, 2, "the Trash keeps the log");
+
+    purge_item_inner(&db, &app_data, TrashKind::VpsServer, &a)
+        .await
+        .unwrap();
+    assert_eq!(count(&db, log, &a).await, 0, "the purge drops its log");
+    assert_eq!(count(&db, log, &b).await, 1, "another server's log stays");
+}

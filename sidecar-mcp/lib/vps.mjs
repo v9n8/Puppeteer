@@ -1,10 +1,12 @@
 // `vps_list` / `vps_run` of the built-in MCP server. A run only reaches the servers
 // linked to its own Project (`project_servers`, env `PUPPETEER_PROJECT_ID`): a run with
 // no Project sees none, and a server of another Project or in the Trash is refused
-// before any ssh process starts. Never exposes secrets.
+// before any ssh process starts. Never exposes secrets. Each call that reached ssh is
+// logged for the server's Activity tab (lib/vps-log.mjs).
 
 import { db } from './store.mjs';
 import { runOnServer } from './ssh.mjs';
+import { recordVpsRun } from './vps-log.mjs';
 
 // Read per call, not at import: the env is the run's scope.
 const projectId = () => process.env.PUPPETEER_PROJECT_ID || null;
@@ -67,8 +69,10 @@ export function vpsRun(a, { run = runOnServer } = {}) {
   if (!isFilled(a.command)) throw new Error('command is required: pass the shell command to run.');
   const server = getProjectServer(a.server_id);
   if (!server) throw new Error(`Server not available to this project: ${a.server_id}`);
+  const started = Date.now();
   const r = run(server, a.command, {
     timeoutMs: Math.max(1000, Math.min(120000, Number(a.timeout_ms) || 30000)),
   });
+  recordVpsRun({ serverId: server.id, command: a.command, result: r, durationMs: Date.now() - started });
   return `${r.ok ? '✓' : '✗'} ${server.label} (${server.host})\n\n${r.output}`;
 }

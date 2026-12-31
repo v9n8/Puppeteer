@@ -21,6 +21,22 @@ export function sshArgs(server, cmd) {
   return args;
 }
 
+/**
+ * What a failed execFileSync of ssh means for the caller: the text the agent gets (unchanged),
+ * plus the exit status for the command log. A timeout, a signal or an ssh that could not start
+ * has no status.
+ */
+export function sshFailure(e, timeoutMs) {
+  if (e && e.code === 'ETIMEDOUT') {
+    return { ok: false, output: `Timed out after ${timeoutMs / 1000}s`, exitCode: null, timedOut: true };
+  }
+  // execFileSync attaches stdout/stderr of the failed command.
+  const stdout = e && e.stdout ? String(e.stdout) : '';
+  const stderr = e && e.stderr ? String(e.stderr) : '';
+  const tail = `${stdout}${stderr}`.trim() || (e && e.message) || 'ssh failed';
+  return { ok: false, output: tail, exitCode: Number.isInteger(e?.status) ? e.status : null, timedOut: false };
+}
+
 export function runOnServer(server, command, { timeoutMs = 30000 } = {}) {
   const cmd = String(command || '').trim();
   if (!cmd) throw new Error('command is required');
@@ -34,15 +50,8 @@ export function runOnServer(server, command, { timeoutMs = 30000 } = {}) {
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
     });
-    return { ok: true, output: out.trim() || '(no output)' };
+    return { ok: true, output: out.trim() || '(no output)', exitCode: 0, timedOut: false };
   } catch (e) {
-    if (e && e.code === 'ETIMEDOUT') {
-      return { ok: false, output: `Timed out after ${timeoutMs / 1000}s` };
-    }
-    // execFileSync attaches stdout/stderr of the failed command.
-    const stdout = e && e.stdout ? String(e.stdout) : '';
-    const stderr = e && e.stderr ? String(e.stderr) : '';
-    const tail = `${stdout}${stderr}`.trim() || (e && e.message) || 'ssh failed';
-    return { ok: false, output: tail };
+    return sshFailure(e, timeoutMs);
   }
 }

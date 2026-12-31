@@ -3,6 +3,7 @@
     "overview": "Tổng quan",
     "config": "Cấu hình",
     "projects": "Project",
+    "activity": "Hoạt động",
     "unsaved": "Có thay đổi chưa lưu"
   },
   "empty": {
@@ -156,6 +157,20 @@
     "attachFailed": "Không gắn được vào {project}",
     "detachFailed": "Không gỡ được khỏi {project}",
     "projectsLoadFailed": "Không đọc được danh sách Project: {error}"
+  },
+  "activity": {
+    "title": "Lệnh agent đã chạy",
+    "bashNote": "Chỉ ghi các lần gọi vps_run, giữ 30 ngày. Lệnh ssh trong Bash chưa được ghi ở đây.",
+    "empty": "Chưa có lệnh nào được agent chạy qua vps_run trên máy chủ này.",
+    "expand": "Xem đầy đủ lệnh",
+    "collapse": "Thu gọn",
+    "ok": "Thành công, mã thoát {code}",
+    "failed": "Thất bại, mã thoát {code}",
+    "noExit": "Không có mã thoát (hết giờ hoặc bị dừng)",
+    "output": "Kết quả (đoạn cuối)",
+    "openSession": "Mở Session",
+    "loadMore": "Tải thêm",
+    "loadFailed": "Không tải được danh sách lệnh: {error}"
   },
   "detail": {
     "newTitle": "Máy chủ mới",

@@ -70,6 +70,25 @@ export interface ServerProject {
   roles: string[]
 }
 
+/** One `vps_run` call on a server — mirrors the Rust `ServerCommand` (command and output
+ * already redacted and cut by sidecar-mcp). */
+export interface ServerCommand {
+  id: string
+  server_id: string
+  project_id: string | null
+  /** The live Project's name; null once it is in the Trash or gone. */
+  project_name: string | null
+  run_id: string | null
+  source: string
+  command: string
+  /** null when ssh timed out, was stopped or could not start. */
+  exit_code: number | null
+  ok: boolean
+  duration_ms: number
+  output_tail: string | null
+  created_at: string
+}
+
 export const useServersStore = defineStore('servers', () => {
   const items = ref<VpsServer[]>([])
   const loading = ref(false)
@@ -137,6 +156,14 @@ export const useServersStore = defineStore('servers', () => {
     return invoke<ServerProject[]>('list_server_projects', { serverId })
   }
 
+  /** The server's `vps_run` log, newest first; `before` = the last shown row's `created_at`. */
+  async function listCommands(
+    serverId: string,
+    opts: { limit?: number; before?: string | null } = {},
+  ): Promise<ServerCommand[]> {
+    return invoke<ServerCommand[]>('list_server_commands', { serverId, limit: opts.limit ?? null, before: opts.before ?? null })
+  }
+
   /** Map a server to a project under a role (empty role → 'production'). */
   async function mapToProject(
     projectId: string,
@@ -167,6 +194,7 @@ export const useServersStore = defineStore('servers', () => {
     agentStatus,
     listForProject,
     listProjectsOf,
+    listCommands,
     mapToProject,
     unmap,
   }

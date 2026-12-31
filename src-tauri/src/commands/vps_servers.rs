@@ -589,9 +589,10 @@ pub async fn delete_vps_server(
     Ok(())
 }
 
-/// Deletes a server for good: the row and its project links first, then the
-/// passphrase and the managed key folder, so a failed DB delete never leaves a
-/// row without its secret. Returns the key folder if it could not be removed.
+/// Deletes a server for good: the row, its project links and its `vps_run` log
+/// first, then the passphrase and the managed key folder, so a failed DB delete
+/// never leaves a row without its secret. Returns the key folder if it could not
+/// be removed.
 pub(crate) async fn hard_delete_server(db: &Db, id: &str) -> Result<Vec<String>, String> {
     let mut tx = db.begin().await.map_err(|e| e.to_string())?;
     // Guarded in the tx: an Undo or Restore landing after the caller's Trash
@@ -606,6 +607,11 @@ pub(crate) async fn hard_delete_server(db: &Db, id: &str) -> Result<Vec<String>,
         return Err(crate::trash_kinds::shared::NOT_IN_TRASH.to_string());
     }
     sqlx::query("DELETE FROM project_servers WHERE server_id = ?")
+        .bind(id)
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| e.to_string())?;
+    sqlx::query("DELETE FROM server_commands WHERE server_id = ?")
         .bind(id)
         .execute(&mut *tx)
         .await

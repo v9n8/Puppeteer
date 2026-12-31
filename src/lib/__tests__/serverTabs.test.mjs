@@ -1,4 +1,4 @@
-// Unit tests for lib/serverTabs.ts (the Overview / Config / Projects tabs of a server's detail).
+// Unit tests for lib/serverTabs.ts (the Overview / Config / Projects / Activity tabs of a server's detail).
 // Run: node --test src/lib/__tests__/serverTabs.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -9,12 +9,13 @@ const ids = (tabs) => tabs.map((tab) => tab.id)
 
 test('a draft shows only Config; a saved server shows every tab in order', () => {
   assert.deepEqual(ids(visibleServerTabs(true)), ['config'])
-  assert.deepEqual(ids(visibleServerTabs(false)), ['overview', 'config', 'projects'])
+  assert.deepEqual(ids(visibleServerTabs(false)), ['overview', 'config', 'projects', 'activity'])
   assert.equal(DEFAULT_SERVER_TAB, 'overview')
 })
 
 test('serverTabFromQuery: a visible tab name opens that tab', () => {
   assert.equal(serverTabFromQuery('projects', false), 'projects')
+  assert.equal(serverTabFromQuery('activity', false), 'activity')
   assert.equal(serverTabFromQuery('config', false), 'config')
   assert.equal(serverTabFromQuery('overview', false), 'overview')
   assert.equal(serverTabFromQuery('config', true), 'config')
@@ -25,13 +26,13 @@ test('serverTabFromQuery: an unknown, missing or non-string value opens Overview
     assert.equal(serverTabFromQuery(value, false), 'overview', JSON.stringify(value))
   }
   // A tab whose task has not shipped yet is not in the table: Overview.
-  assert.equal(serverTabFromQuery('activity', false), 'overview')
   assert.equal(serverTabFromQuery('security', false), 'overview')
 })
 
 test('serverTabFromQuery: a draft ignores tabs it does not show and opens Config', () => {
   assert.equal(serverTabFromQuery('overview', true), 'config')
   assert.equal(serverTabFromQuery('projects', true), 'config')
+  assert.equal(serverTabFromQuery('activity', true), 'config')
   assert.equal(serverTabFromQuery(undefined, true), 'config')
   assert.equal(serverTabFromQuery('nope', true), 'config')
 })
@@ -53,8 +54,9 @@ test('serverTabQuery: Overview is the default and needs no query', () => {
   assert.deepEqual(serverTabQuery('overview'), {})
   assert.deepEqual(serverTabQuery('config'), { tab: 'config' })
   assert.deepEqual(serverTabQuery('projects'), { tab: 'projects' })
+  assert.deepEqual(serverTabQuery('activity'), { tab: 'activity' })
   // What the URL keeps is what the screen reads back.
-  for (const tab of ['overview', 'config', 'projects']) {
+  for (const tab of ['overview', 'config', 'projects', 'activity']) {
     assert.equal(serverTabFromQuery(serverTabQuery(tab).tab, false), tab)
   }
 })

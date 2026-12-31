@@ -15,6 +15,7 @@ import DetailHeader from '@/components/listDetail/DetailHeader.vue'
 import { useToast } from '@/composables/useToast'
 import { relativeAge } from '@/lib/itemText'
 import ServerConfigForm, { type ServerPrefill } from '@/components/servers/ServerConfigForm.vue'
+import ServerActivity from '@/components/servers/ServerActivity.vue'
 import ServerOverview from '@/components/servers/ServerOverview.vue'
 import ServerProjects from '@/components/servers/ServerProjects.vue'
 import ServerStatusDot from '@/components/servers/ServerStatusDot.vue'
@@ -192,6 +193,7 @@ async function copySsh() {
           @open-projects="openProjects"
         />
         <ServerProjects v-else-if="server && active === 'projects'" :server-id="server.id" />
+        <ServerActivity v-else-if="server && active === 'activity'" :server-id="server.id" />
       </div>
     </div>
   </section>

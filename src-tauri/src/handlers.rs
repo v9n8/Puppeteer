@@ -271,6 +271,7 @@ macro_rules! register_commands {
             commands::ssh_agent_status::ssh_agent_status,
             list_project_servers,
             list_server_projects,
+            crate::commands::vps_server_commands::list_server_commands,
             map_server_to_project,
             unmap_server,
             detect_project_info,

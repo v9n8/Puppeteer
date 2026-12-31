@@ -208,6 +208,10 @@ mod runs_project_index_tests;
 mod trash_kinds_tests;
 
 #[cfg(test)]
+#[path = "db_server_commands_tests.rs"]
+mod server_commands_tests;
+
+#[cfg(test)]
 #[path = "db_schedule_pause_tests.rs"]
 mod schedule_pause_tests;
 
