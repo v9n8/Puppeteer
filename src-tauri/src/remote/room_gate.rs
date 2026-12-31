@@ -99,6 +99,14 @@ pub(crate) fn open(
     GateOpen::Failed
 }
 
+/// Whether `b` is still the session the gate opened against: the agent snapshots the secrets, then
+/// waits on the Keychain. A new link (other link secret) or a sign-out rotation (other session
+/// secret) meanwhile must not be marked authenticated, nor get its credential stored, by a frame
+/// that no phone holding the new secrets sent.
+pub(crate) fn is_gated_session(b: &BoundSession, session_secret: &str, link_secret: &str) -> bool {
+    b.session_secret == session_secret && b.link_secret == link_secret
+}
+
 /// The one v1-sealed refusal an outdated Controller can read and show.
 pub(crate) fn refusal_frame(v1: &Session, room_id: &str, run_id: &str, seq: u64) -> Option<Envelope> {
     let payload = StreamPayload::AuthResult {
@@ -176,6 +184,35 @@ mod tests {
             GateOpen::Outdated(_) => "outdated",
             GateOpen::Failed => "failed",
         }
+    }
+
+    #[test]
+    fn only_the_session_the_gate_snapshotted_is_authenticated() {
+        let (mut b, _) = bound();
+        let (secret, link) = (b.session_secret.clone(), b.link_secret.clone());
+        assert!(is_gated_session(&b, &secret, &link));
+
+        // The owner made a new link while the gate read the Keychain.
+        let (newer, _) = bound();
+        assert!(!is_gated_session(&newer, &secret, &link), "a new link");
+        assert!(!is_gated_session(&b, &secret, &newer.link_secret), "same session secret, other link");
+
+        // The kill switch rotated the secret meanwhile.
+        b.rotate_session_secret();
+        assert!(!is_gated_session(&b, &secret, &link), "sign-out rotation");
+    }
+
+    /// The authenticate block in the agent goes through the check above.
+    #[test]
+    fn the_agent_authenticates_only_the_snapshotted_session() {
+        let src = include_str!("agent.rs");
+        let regions = crate::remote::lock_scan::regions_containing(src, "bound.lock().await", "b.authenticated = true;");
+        assert_eq!(regions.len(), 1, "{regions:?}");
+        assert!(regions[0].contains("is_gated_session(b, &session_secret, &link_secret)"), "{}", regions[0]);
+        // A refused frame leaves the connection's idle clock alone.
+        let stores: Vec<usize> = src.match_indices("idle.store(idle_expires").map(|(i, _)| i).collect();
+        assert_eq!(stores.len(), 1);
+        assert!(src.find("b.authenticated = true;").unwrap() < stores[0], "the idle clock moves before the gate check");
     }
 
     #[test]

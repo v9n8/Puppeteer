@@ -147,7 +147,10 @@
       "too_many": "Too many images",
       "too_many_images": "Too many images",
       "send_failed": "Could not start or reach the session",
-      "host_failed": "Failed on the computer"
+      "host_failed": "Failed on the computer",
+      "delete_stored_session": "The phone's saved sign-in could not be deleted",
+      "end_session": "Remote control could not be ended",
+      "clear_master_password": "The master password could not be cleared"
     }
   },
   "session": {

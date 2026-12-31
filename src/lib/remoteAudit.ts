@@ -83,6 +83,10 @@ export const KNOWN_REASONS: readonly string[] = [
   'too_many_images',
   'send_failed',
   'host_failed',
+  'delete_stored_session',
+  // Revoke all's steps; a failed Revoke all lists every failed one, comma-joined.
+  'end_session',
+  'clear_master_password',
 ]
 
 const LOGIN = new Set(['authenticate', 'login', 'kick_controller', 'end_session'])
@@ -106,8 +110,9 @@ export interface AuditLine {
   resultKey: string | null
   /** Raw result when it is neither accepted nor rejected. */
   result: string | null
-  /** i18n key of the reason, or null with the raw reason; both null when none. */
-  reasonKey: string | null
+  /** i18n keys of the reason (one per step of a comma-joined list), or empty with the raw reason;
+   * empty and null when none. */
+  reasonKeys: string[]
   reason: string | null
 }
 
@@ -129,7 +134,7 @@ export function auditLine(e: { action: string; result: string; reason: string | 
     text: null,
     resultKey: known ? `${PREFIX}.result.${e.result}` : null,
     result: known ? null : e.result,
-    reasonKey: null,
+    reasonKeys: [],
     reason: null,
   }
   const special = specialSentence(e.action, e.result, e.reason)
@@ -143,7 +148,9 @@ export function auditLine(e: { action: string; result: string; reason: string | 
     line.text = e.action
   }
   if (e.reason) {
-    if (KNOWN_REASONS.includes(e.reason)) line.reasonKey = `${PREFIX}.reason.${e.reason}`
+    // Split only when every part is known: a free-form detail stays whole and raw.
+    const steps = e.reason.split(', ')
+    if (steps.every((s) => KNOWN_REASONS.includes(s))) line.reasonKeys = steps.map((s) => `${PREFIX}.reason.${s}`)
     else line.reason = e.reason
   }
   return line

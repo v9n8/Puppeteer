@@ -6,6 +6,7 @@
 use crate::remote::protocol::StreamPayload;
 use crate::remote::session::BoundSession;
 use crate::secrets::RemoteSession;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use tokio::sync::Mutex;
 use tokio::task::{spawn_blocking, JoinError};
@@ -109,6 +110,20 @@ pub(crate) fn bind_unless_grantable(bound: &mut Option<BoundSession>, fresh: Bou
     let grant = grant_of(&fresh);
     *bound = Some(fresh);
     (grant, true)
+}
+
+/// Bind `b`, rebuilt from the stored credential, unless a link the desktop made while the Keychain
+/// was read is bound (that one wins), or a session was ended since the caller read `seen` before
+/// loading the credential: the end deleted it, and binding it would bring the ended session back.
+/// Checked under the lock that binds, so the ender's re-check of `bound` sees a session bound
+/// before it counted. `true` when `b` went in.
+pub(crate) async fn bind_rehydrated(bound: &Mutex<Option<BoundSession>>, b: BoundSession, revoke_epoch: &AtomicU64, seen: u64) -> bool {
+    let mut bound = bound.lock().await;
+    if bound.is_some() || revoke_epoch.load(Ordering::SeqCst) != seen {
+        return false;
+    }
+    *bound = Some(b);
+    true
 }
 
 pub(crate) fn grant_of(b: &BoundSession) -> StreamPayload {

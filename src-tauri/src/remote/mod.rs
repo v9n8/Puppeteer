@@ -65,7 +65,7 @@ use crate::features::{self, apply::Change, ModuleState};
 use crate::runs::{BrokerApprovals, RunRegistry};
 use session::BoundSession;
 use std::collections::HashSet;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::Arc;
 use tauri::{AppHandle, Manager};
 use tokio::sync::Mutex as TokioMutex;
@@ -164,6 +164,11 @@ pub struct RemoteState {
     pub subscriptions: RunSubscriptions,
     /// The run the Controller is currently viewing.
     pub focus_run_id: FocusRun,
+    /// Goes up each time a session is ended (`end_session`: Pair another phone, closing the
+    /// pairing panel, Revoke all). A password login or a
+    /// rehydrate reads it before its secret and binds only while it is unchanged, so a secret
+    /// read before the end cannot bind a session after it.
+    pub revoke_epoch: Arc<AtomicU64>,
     /// Web Push to subscribed phones; its dispatcher runs with the agent.
     pub push: push::PushHub,
     agent: Arc<TokioMutex<Option<AgentControl>>>,
@@ -186,6 +191,7 @@ impl RemoteState {
             kick_signal: Arc::new(tokio::sync::Notify::new()),
             subscriptions: Arc::new(TokioMutex::new(HashSet::new())),
             focus_run_id: Arc::new(TokioMutex::new(None)),
+            revoke_epoch: Arc::new(AtomicU64::new(0)),
             push: push::PushHub::default(),
             agent: Arc::new(TokioMutex::new(None)),
         }
@@ -291,6 +297,7 @@ impl RemoteState {
                 kick_signal: self.kick_signal.clone(),
                 subscriptions: self.subscriptions.clone(),
                 focus_run_id: self.focus_run_id.clone(),
+                revoke_epoch: self.revoke_epoch.clone(),
                 msg_claims: Default::default(),
             };
             let config = agent::AgentConfig {

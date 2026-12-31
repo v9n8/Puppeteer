@@ -215,7 +215,7 @@ onUnmounted(() => {
             <Badge v-if="line.resultKey || line.result" :tone="line.tone" size="xs">
               {{ line.resultKey ? t(line.resultKey) : line.result }}
             </Badge>
-            <span v-if="line.reasonKey" class="text-muted-foreground">· {{ t(line.reasonKey) }}</span>
+            <span v-if="line.reasonKeys.length" class="text-muted-foreground">· {{ line.reasonKeys.map((k) => t(k)).join(', ') }}</span>
             <span v-else-if="line.reason" class="font-mono text-muted-foreground">· {{ line.reason }}</span>
           </div>
           <div class="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-2xs text-muted-foreground">

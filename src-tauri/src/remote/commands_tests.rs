@@ -61,12 +61,16 @@ fn a_new_link_is_bound_before_the_old_credential_is_forgotten() {
     assert!(forget.unwrap() < bind.unwrap());
 }
 
-/// Where `remote_end_session` drops the stored credential and where it waits on the DB for the push
-/// rows, in its body.
+/// The body of the private `fn name` in `src`, up to the line that closes it.
+fn fn_body<'a>(src: &'a str, name: &str) -> &'a str {
+    let start = src.find(&format!("fn {name}(")).unwrap_or_else(|| panic!("{name} is gone"));
+    &src[start..src[start..].find("\n}\n").unwrap() + start]
+}
+
+/// Where ending the bound session drops the stored credential and where it waits on the DB for the
+/// push rows, in the function that does it.
 fn end_session_offsets(src: &str) -> (Option<usize>, Option<usize>) {
-    let start = src.find("pub async fn remote_end_session").expect("remote_end_session is gone");
-    let body = &src[start..];
-    let body = &body[..body.find("#[tauri::command]").unwrap_or(body.len())];
+    let body = fn_body(src, "end_bound_session");
     (body.find("session_store::forget()"), body.find("push::forget_session("))
 }
 
@@ -77,7 +81,23 @@ fn an_ended_session_is_forgotten_before_the_db_wait() {
     let src = include_str!("commands.rs");
     let (forget, db) = end_session_offsets(src);
     let (forget, db) = (forget.expect("forget call is gone"), db.expect("forget_session call is gone"));
-    assert!(forget < db, "remote_end_session waits on the DB before it forgets the credential");
+    assert!(forget < db, "ending the session waits on the DB before it forgets the credential");
+}
+
+/// The end is counted only once the credential is gone (a rehydrate that read it before then gives
+/// up at its bind), and `bound` is looked at once more after the count, ending what a login or a
+/// rehydrate bound before it. One bounded step: Revoke all reuses `end_session`.
+#[test]
+fn an_ended_session_is_counted_then_bound_is_checked_once_more() {
+    let src = include_str!("commands.rs");
+    assert!(command_body(src, "remote_end_session").contains("end_session(db.inner(), state.inner())"));
+    let body = fn_body(src, "end_session");
+    let ends: Vec<usize> = body.match_indices("end_bound_session(db, state)").map(|(i, _)| i).collect();
+    let count = body.find("revoke_epoch.fetch_add(").expect("the end is not counted");
+    let recheck = body.find("state.bound.lock().await.is_some()").expect("re-check of bound is gone");
+    assert_eq!(ends.len(), 2, "end once, and once more for a session bound meanwhile");
+    assert!(ends[0] < count && count < recheck && recheck < ends[1]);
+    assert!(!fn_body(src, "end_bound_session").contains("end_session("), "ending must not recurse");
 }
 
 /// The body of the command `name` in `src`, up to the next command or the tests.
@@ -144,6 +164,42 @@ async fn config_commands_are_refused_while_remote_is_off() {
     let body = command_body(src, "remote_set_master_password");
     let empty = body.find("if !password.trim().is_empty() {").expect("the clear branch is gone");
     assert!(empty < body.find(gate).unwrap(), "clearing the master password is gated");
+}
+
+/// A session end that left the stored credential behind is reported with Revoke all's code (the UI
+/// already shows it), not passed off as done: the old token may still open the gate.
+#[test]
+fn ending_a_session_reports_a_credential_left_behind() {
+    use crate::remote::revoke::not_forgotten_error;
+    assert_eq!(not_forgotten_error(true), None);
+    assert_eq!(
+        not_forgotten_error(false).as_deref(),
+        Some("remote_revoke_incomplete: end_session: the stored session could not be deleted")
+    );
+    let body = command_body(include_str!("commands.rs"), "remote_end_session");
+    assert!(body.contains("not_forgotten_error(ended.forgotten).map_or(Ok(()), Err)"), "{body}");
+}
+
+/// Ending a session on its own writes one audit row: accepted, or rejected with the failed step's name
+/// (which the Activity list labels) when the stored credential stayed. `end_session` writes none, so
+/// Revoke all, which reuses it, keeps its single row.
+#[test]
+fn ending_a_session_audits_one_row_with_the_failed_step() {
+    use super::{end_session_audit, STORED_SESSION_KEPT};
+    use crate::remote::audit;
+    assert_eq!(end_session_audit(true), (audit::RESULT_ACCEPTED, None));
+    assert_eq!(end_session_audit(false), (audit::RESULT_REJECTED, Some("delete_stored_session")));
+    let known = include_str!("../../../src/lib/remoteAudit.ts");
+    assert!(known.contains(&format!("'{STORED_SESSION_KEPT}'")), "the Activity list has no label for the reason");
+
+    let src = include_str!("commands.rs");
+    let body = command_body(src, "remote_end_session");
+    let body = &body[..body.find("\n}\n").unwrap()];
+    assert!(body.contains("end_session_audit(ended.forgotten)"), "{body}");
+    assert_eq!(body.matches("audit::audit(").count(), 1, "{body}");
+    for name in ["end_session", "end_bound_session"] {
+        assert!(!fn_body(src, name).contains("audit::audit("), "{name} writes an audit row");
+    }
 }
 
 /// Cleanup must work while the feature is off: it ends access or removes secrets.

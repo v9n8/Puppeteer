@@ -5,7 +5,7 @@
     "src-tauri/src/commands/mcp.rs": 53064,
     "src-tauri/src/commands/projects.rs": 62250,
     "src-tauri/src/commands/settings_backup.rs": 110168,
-    "src-tauri/src/remote/agent.rs": 52345,
+    "src-tauri/src/remote/agent.rs": 51781,
     "src-tauri/src/runs/sidecar.rs": 55615,
     "src/components/sessions/useRunLog.ts": 62245,
     "src/controller/protocol.ts": 53456

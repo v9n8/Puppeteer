@@ -203,19 +203,61 @@ pub async fn remote_create_session_link(
 }
 
 /// End the current remote session: close the relay room, delete the persisted
-/// session credential, and clear the bound session.
+/// session credential, and clear the bound session. Fails, with Revoke all's
+/// error, when the credential could not be deleted: the old token may still
+/// open the gate.
 #[tauri::command]
 pub async fn remote_end_session(
     db: State<'_, Db>,
     state: State<'_, RemoteState>,
 ) -> Result<(), String> {
-    end_session(db.inner(), state.inner()).await;
-    Ok(())
+    let ended = end_session(db.inner(), state.inner()).await;
+    // The one row of this action (Revoke all writes its own instead).
+    let (result, reason) = end_session_audit(ended.forgotten);
+    audit::audit(db.inner(), None, None, ended.run_id.as_deref(), "end_session", result, reason).await;
+    crate::remote::revoke::not_forgotten_error(ended.forgotten).map_or(Ok(()), Err)
 }
 
-/// The body of [`remote_end_session`], callable without Tauri state (Revoke all reuses it). `false`
-/// when the stored credential could not be deleted.
-pub(crate) async fn end_session(db: &Db, state: &RemoteState) -> bool {
+/// The step that failed when the stored credential could not be deleted, as the audit reason.
+pub(crate) const STORED_SESSION_KEPT: &str = "delete_stored_session";
+
+/// The audit result and reason of ending a session on its own: the failed step's name only, never
+/// its error.
+fn end_session_audit(forgotten: bool) -> (&'static str, Option<&'static str>) {
+    if forgotten {
+        (audit::RESULT_ACCEPTED, None)
+    } else {
+        (audit::RESULT_REJECTED, Some(STORED_SESSION_KEPT))
+    }
+}
+
+/// What ending the session did.
+pub(crate) struct SessionEnd {
+    /// `false` when the stored credential could not be deleted.
+    pub forgotten: bool,
+    /// The run of the session that was bound, if any.
+    pub run_id: Option<String>,
+}
+
+/// The body of [`remote_end_session`], callable without Tauri state (Revoke all reuses it). Writes no
+/// audit row: each caller writes the one row of its own action.
+pub(crate) async fn end_session(db: &Db, state: &RemoteState) -> SessionEnd {
+    let mut ended = end_bound_session(db, state).await;
+    // The stored credential (and, for Revoke all, the password) is gone by now. A password login or
+    // a rehydrate that read its secret before this count binds only while the count is unchanged,
+    // checked under `bound`: after this line it gives up, and what it bound before is ended below.
+    state.revoke_epoch.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    let rebound = state.bound.lock().await.is_some();
+    if rebound {
+        let again = end_bound_session(db, state).await;
+        ended.forgotten &= again.forgotten;
+        ended.run_id = ended.run_id.or(again.run_id);
+    }
+    ended
+}
+
+/// Ends whatever is bound once: [`end_session`] runs it again for a session bound meanwhile.
+async fn end_bound_session(db: &Db, state: &RemoteState) -> SessionEnd {
     let bound = state.bound.lock().await.take();
     let secret = match bound.as_ref() {
         Some(b) => Some(b.session_secret.clone()),
@@ -236,17 +278,7 @@ pub(crate) async fn end_session(db: &Db, state: &RemoteState) -> bool {
     state
         .connected
         .store(false, std::sync::atomic::Ordering::SeqCst);
-    audit::audit(
-        db,
-        None,
-        None,
-        run_id.as_deref(),
-        "end_session",
-        audit::RESULT_ACCEPTED,
-        None,
-    )
-    .await;
-    forgotten
+    SessionEnd { forgotten, run_id }
 }
 
 /// The current pairing OTP for a run, surfaced on demand (so the desktop can

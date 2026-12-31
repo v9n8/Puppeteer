@@ -1,10 +1,12 @@
 //! Host side of one password-login attempt, kept out of `agent.rs`: the signed
-//! offer, the refusal (count, notify, audit, close) and the grant's pin.
+//! offer, the refusal (count, notify, audit, close), the session it grants and
+//! the grant's pin.
 //!
 //! A refused frame looks the same on the wire whatever the reason, so a peer
 //! learns nothing about why; only the audit row says `bad_password` or
 //! `legacy_salt`.
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::Instant;
 
@@ -19,6 +21,9 @@ use crate::remote::login_identity::{self, sign_offer};
 use crate::remote::outbound::OutboundTx;
 use crate::remote::pairing_hex;
 use crate::remote::protocol::{Envelope, HandshakePayload, StreamPayload};
+use crate::remote::session::BoundSession;
+use crate::remote::session_store;
+use tokio::sync::Mutex as TokioMutex;
 
 /// A fresh login offer: the attempt's ephemeral key pair, the salt it carries
 /// and the base64 JSON to send. The offer is signed by the login identity
@@ -111,6 +116,63 @@ fn notify_owner(app: &tauri::AppHandle, title: &str, body: &str) {
     }
 }
 
+/// The bound session's link + token, minting a session first when nothing
+/// usable is bound. The token is the CURRENT session secret, so a controller
+/// signed out by a rotation (kill switch, password change) gets a working one
+/// back by signing in.
+///
+/// `None` when there is no run to bind to or no session can be minted for it
+/// (both logged as `remote_login_no_run`, as before), or when a session was ended since
+/// the caller read `seen` (before it read the password, which Revoke all
+/// clears). Checked under each `bound` lock: a session bound before the end
+/// counted is then seen by the ender's re-check of `bound`, and a link the
+/// owner made after it is not handed to this login.
+pub async fn ensure_grantable_session(
+    db: &Db,
+    bound: &TokioMutex<Option<BoundSession>>,
+    revoke_epoch: &AtomicU64,
+    seen: u64,
+) -> Option<StreamPayload> {
+    let ended = || revoke_epoch.load(Ordering::SeqCst) != seen;
+    let current_run = {
+        let bound = bound.lock().await;
+        if ended() {
+            return refused_after_session_end();
+        }
+        match bound.as_ref() {
+            Some(b) if !b.link_secret.is_empty() => return Some(session_store::grant_of(b)),
+            Some(b) => Some(b.run_id.clone()),
+            None => None,
+        }
+    };
+    let run_id = match current_run {
+        Some(r) => Some(r),
+        None => crate::remote::agent::latest_run_id(db).await,
+    };
+    let Some(fresh) = run_id.and_then(|r| crate::remote::session::generate(&r).ok()) else {
+        tracing::warn!(event = "remote_login_no_run");
+        return None;
+    };
+    let (grant, bound_fresh) = {
+        let mut bound = bound.lock().await;
+        if ended() {
+            return refused_after_session_end();
+        }
+        session_store::bind_unless_grantable(&mut bound, fresh)
+    };
+    if bound_fresh {
+        // The replaced session's stored token (`bound` is released by now).
+        session_store::forget().await;
+    }
+    Some(grant)
+}
+
+/// Logs a login whose password was read before a session end and grants nothing.
+fn refused_after_session_end() -> Option<StreamPayload> {
+    tracing::info!(event = "remote_login_revoked");
+    None
+}
+
 /// The grant to send after a correct password, carrying the login identity pin.
 pub async fn granted(db: &Db, grant: StreamPayload) -> StreamPayload {
     match grant {
@@ -131,6 +193,15 @@ pub async fn granted(db: &Db, grant: StreamPayload) -> StreamPayload {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::remote::lock_scan;
+
+    #[test]
+    fn no_keychain_call_while_bound_is_held_here() {
+        let src = include_str!("login_flow.rs");
+        assert!(lock_scan::held_regions(src, "bound.lock().await").len() >= 2, "the scan lost the grant's `bound` guards");
+        let bad = lock_scan::keychain_calls_under(src, "bound.lock().await");
+        assert!(bad.is_empty(), "Keychain call while `bound` is held:\n{}", bad.join("\n---\n"));
+    }
 
     #[test]
     fn a_legacy_salt_refusal_looks_like_a_wrong_password_but_audits_apart() {

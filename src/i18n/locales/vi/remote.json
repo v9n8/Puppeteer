@@ -147,7 +147,10 @@
       "too_many": "Quá nhiều ảnh",
       "too_many_images": "Quá nhiều ảnh",
       "send_failed": "Không mở hoặc gửi được vào Session",
-      "host_failed": "Lỗi trên máy tính"
+      "host_failed": "Lỗi trên máy tính",
+      "delete_stored_session": "Không xoá được thông tin đăng nhập đã lưu của điện thoại",
+      "end_session": "Không kết thúc được điều khiển từ xa",
+      "clear_master_password": "Không xoá được mật khẩu chính"
     }
   },
   "session": {

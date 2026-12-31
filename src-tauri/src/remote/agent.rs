@@ -137,6 +137,8 @@ pub struct AgentDeps {
     pub subscriptions: crate::remote::RunSubscriptions,
     /// The run the Controller is currently viewing.
     pub focus_run_id: crate::remote::FocusRun,
+    /// Session-end count; see `RemoteState::revoke_epoch`.
+    pub revoke_epoch: Arc<AtomicU64>,
     /// Delivered `client_msg_id`s; outlive every reconnect.
     pub msg_claims: crate::remote::msg_claims::SharedClaims,
 }
@@ -543,6 +545,7 @@ async fn handle_login_frame(
                 *login = None;
                 return;
             }
+            let seen = deps.revoke_epoch.load(Ordering::SeqCst);
             let Some(password) = crate::remote::keychain::master_password().await else { return };
             let opened = crate::remote::login::open_login(&deps.db, password, l.salt.clone(), |psk| {
                 Session::new(psk, &l.keypair, &controller_pub).ok().and_then(|s| s.open(&cipher).ok().map(|pt| (s, pt)))
@@ -560,8 +563,11 @@ async fn handle_login_frame(
             // Hand out a full session link + token; mint a
             // session when none is bound or the bound one cannot be re-entered
             // (no link secret: persisted before it was stored).
-            let Some(grant) = ensure_grantable_session(deps).await else {
-                tracing::warn!(event = "remote_login_no_run");
+            let granted = crate::remote::login_flow::ensure_grantable_session(&deps.db, &deps.bound, &deps.revoke_epoch, seen);
+            let Some(grant) = granted.await else {
+                // Refused now, as the throttle does, instead of the phone timing out.
+                let _ = out_tx.send(Envelope::revoke(room_id));
+                *login = None;
                 return;
             };
             sync_listen(deps, out_tx, listening, room_ctx, pending_room, forward_task).await;
@@ -581,32 +587,6 @@ async fn handle_login_frame(
         }
         _ => {}
     }
-}
-
-/// The bound session's link + token, minting a session first when nothing
-/// usable is bound. `None` when there is no run to bind to. The token is the
-/// CURRENT session secret, so a controller signed out by a rotation (kill
-/// switch, password change) gets a working one back by signing in.
-async fn ensure_grantable_session(deps: &AgentDeps) -> Option<StreamPayload> {
-    let current_run = {
-        let bound = deps.bound.lock().await;
-        match bound.as_ref() {
-            Some(b) if !b.link_secret.is_empty() => return Some(session_store::grant_of(b)),
-            Some(b) => Some(b.run_id.clone()),
-            None => None,
-        }
-    };
-    let run_id = match current_run {
-        Some(r) => r,
-        None => latest_run_id(&deps.db).await?,
-    };
-    let fresh = crate::remote::session::generate(&run_id).ok()?;
-    let (grant, bound_fresh) = session_store::bind_unless_grantable(&mut *deps.bound.lock().await, fresh);
-    if bound_fresh {
-        // The replaced session's stored token (`bound` is released by now).
-        session_store::forget().await;
-    }
-    Some(grant)
 }
 
 /// The most recently active run: where a controller lands when no run was
@@ -685,6 +665,7 @@ async fn rehydrate_bound_if_empty(deps: &AgentDeps) {
     if deps.bound.lock().await.is_some() {
         return;
     }
+    let seen = deps.revoke_epoch.load(Ordering::SeqCst);
     let Some(cred) = session_store::load().await else {
         return;
     };
@@ -699,11 +680,9 @@ async fn rehydrate_bound_if_empty(deps: &AgentDeps) {
     }
     match crate::remote::session::rehydrate(&cred) {
         Ok(b) => {
-            let mut bound = deps.bound.lock().await;
-            // A link the desktop made while the Keychain was read wins.
-            if bound.is_none() {
-                tracing::info!(event = "remote_session_rehydrated", run_id = %b.run_id);
-                *bound = Some(b);
+            let run_id = b.run_id.clone();
+            if session_store::bind_rehydrated(&deps.bound, b, &deps.revoke_epoch, seen).await {
+                tracing::info!(event = "remote_session_rehydrated", run_id = %run_id);
             }
         }
         Err(e) => tracing::warn!(event = "remote_session_rehydrate_failed", error = %e),
@@ -1029,17 +1008,19 @@ async fn try_authenticate_first_frame(
     };
     // Authenticated. Mark the bound session, mint a token.
     let idle_expires = now_unix() + IDLE_TTL_SECS;
-    idle.store(idle_expires, Ordering::SeqCst);
-
     let (token, rendezvous_code, cred) = {
         let mut bound = deps.bound.lock().await;
-        let Some(b) = bound.as_mut() else { return false; };
+        let Some(b) = bound.as_mut().filter(|b| room_gate::is_gated_session(b, &session_secret, &link_secret)) else {
+            return false;
+        };
         b.authenticated = true;
         let cred = session_store::credential_of(b, idle_expires);
         // The opaque token is the session_secret (bearer for the controller); it
         // is only meaningful combined with the controller-held link_secret.
         (b.session_secret.clone(), b.rendezvous_code.clone(), cred)
     };
+    // Only a frame that authenticated moves the idle clock.
+    idle.store(idle_expires, Ordering::SeqCst);
     // Persist the session token credential (reconnect without OTP).
     session_store::persist_if_still_bound(&deps.bound, cred).await;
 
