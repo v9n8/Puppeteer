@@ -223,6 +223,24 @@ test('"Schedule could not run" governs only the schedule notification', () => {
   assert.equal(allowsRunNotification(parseDesktopNotify(null), 'schedule'), true)
 })
 
+test('a schedule skipped twice follows the "Schedules" switch and names the schedule', () => {
+  assert.equal(notifySwitch('schedule_blocked'), 'schedule')
+  assert.equal(allowsRunNotification(parseDesktopNotify('{"schedule":false}'), 'schedule_blocked'), false)
+  assert.equal(allowsRunNotification(parseDesktopNotify(null), 'schedule_blocked'), true)
+  assert.equal(allowsRunNotification(parseDesktopNotify('{"failed":false}'), 'schedule_blocked'), true)
+  assert.equal(notificationSound(parseDesktopNotify(null), 'schedule_blocked'), 'done')
+  const blocked = (lang) =>
+    runNotificationText({ kind: 'schedule_blocked', project: '', schedule: ' Nightly ', t: translator(lang) })
+  assert.deepEqual(blocked('en'), {
+    title: 'Nightly did not run twice',
+    body: 'Its last session is still open. Open it to finish or stop it.',
+  })
+  assert.deepEqual(blocked('vi'), {
+    title: 'Nightly đã không chạy 2 lần',
+    body: 'Session lần trước vẫn mở. Mở Session đó để làm tiếp hoặc dừng nó.',
+  })
+})
+
 test('"Needs you" sounds different from done / failed / stopped / stuck / schedule', () => {
   const on = parseDesktopNotify(null)
   assert.equal(notificationSound(on, 'needs_you'), 'needs_you')

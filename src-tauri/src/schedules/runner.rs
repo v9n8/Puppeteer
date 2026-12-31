@@ -16,7 +16,8 @@
 //!
 //! A start that fails is announced once for its slot ([`FAILED_EVENT`] for
 //! the desktop notification, `RemoteRunEvent::ScheduleFailed` for the phone
-//! push); a skip is not. The claim in step 1 already moved the slot on, so the
+//! push); a skip only when it is the second in a row ([`super::blocked`]).
+//! The claim in step 1 already moved the slot on, so the
 //! next tick does not try, or announce, the same slot again.
 //!
 //! A database error on one schedule (moving, claiming, checking, recording) is
@@ -84,6 +85,8 @@ pub struct TickResult {
     pub failed: Vec<FailedStart>,
     /// Too late for their [`catch_up`] policy: recorded as missed, none fired.
     pub missed: Vec<String>,
+    /// Skips that made it twice in a row (one entry also in `skipped`).
+    pub blocked: Vec<super::blocked::BlockedSchedule>,
 }
 
 impl TickResult {
@@ -182,6 +185,9 @@ where
         if let Some(message) = skip {
             firings::record_in_tick(db, &s.id, due, now_utc, Status::Skipped, blocking.as_deref(), Some(&message)).await;
             record_in_tick(db, &s.id, now_utc, "skipped", None, Some(message)).await;
+            if let Some(run_id) = blocking.as_deref() {
+                out.blocked.extend(super::blocked::after_skip(db, &s.id, &s.project_id, &s.name, run_id).await);
+            }
             out.skipped.push(s.id);
             continue;
         }
@@ -239,11 +245,16 @@ where
     F: FnOnce(Firing) -> Fut,
     Fut: Future<Output = Result<String, String>>,
 {
-    let s = super::get(db, id).await?;
+    let s = super::get_for_runner(db, id).await?;
     if s.proposed {
         return Err("schedule_proposed_unsaved: Save the proposed schedule before running it.".into());
     }
-    if let Some(run_id) = still_running(db, s.last_run_id.as_deref()).await? {
+    let running = still_running(db, s.last_run_id.as_deref()).await.map_err(|e| {
+        // The raw DB error stays in the log, not in the toast.
+        tracing::warn!(event = "schedule_check_failed", schedule_id = %s.id, error = %e);
+        CHECK_FAILED.to_string()
+    })?;
+    if let Some(run_id) = running {
         return Ok(RunNowOutcome::StillRunning { run_id });
     }
     let firing = Firing {
@@ -449,6 +460,7 @@ pub fn start(app: AppHandle, db: Db) {
                     tracing::info!(event = "schedules_tick", moved = ?r.moved, fired = ?r.fired, skipped = ?r.skipped, failed = ?failed, missed = ?r.missed);
                     let _ = app.emit(CHANGED_EVENT, ());
                     announce_failed(&app, &r.failed);
+                    super::blocked::announce(&app, &r.blocked);
                 }
                 Ok(_) => {}
                 Err(e) => tracing::warn!(event = "schedules_tick_failed", error = %e),

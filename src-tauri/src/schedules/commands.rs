@@ -18,6 +18,7 @@ pub async fn list_schedules(db: State<'_, Db>) -> Result<Vec<Schedule>, String> 
     crate::features::require(db.inner(), FEATURE).await?;
     let mut list = super::list(db.inner()).await?;
     super::issues::attach(db.inner(), &mut list).await;
+    super::blocked::mark(db.inner(), &mut list).await?;
     Ok(list)
 }
 

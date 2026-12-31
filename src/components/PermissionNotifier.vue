@@ -26,7 +26,7 @@ import {
 } from '@/lib/runNotificationText'
 import { newStuckAlerts, type RunAttentionState, type StuckAlert } from '@/lib/stuckNotify'
 import { notifyTargetFor, sideChatMainBySide, type NotifyTarget } from '@/lib/sideChatNotify'
-import { EVT_SCHEDULE_FAILED } from '@/lib/schedules'
+import { EVT_SCHEDULE_BLOCKED, EVT_SCHEDULE_FAILED, schedulesRoute } from '@/lib/schedules'
 
 /**
  * Headless, app-wide notifier for pending permission / question requests on runs
@@ -49,8 +49,9 @@ import { EVT_SCHEDULE_FAILED } from '@/lib/schedules'
  *
  * It also fires a "<schedule> did not start" notification when a schedule came
  * due but could not start its session (`schedule:failed`); clicking it opens
- * the Schedules screen. A schedule skipped because its last session is still
- * running sends no event.
+ * the Schedules screen at that schedule. A schedule skipped twice in a row
+ * because its last session is still running (`schedule:blocked`, once per
+ * streak) notifies too; clicking it opens that session.
  *
  * Every kind obeys its `desktop_notify` switch (Settings → Sessions →
  * Notifications), and the text follows the app's language (lib/runNotificationText).
@@ -161,6 +162,7 @@ let permissionGranted = false
 let unlistenClick: UnlistenFn | null = null
 let unlistenScheduleFailed: UnlistenFn | null = null
 let unlistenScheduleClick: UnlistenFn | null = null
+let unlistenScheduleBlocked: UnlistenFn | null = null
 let unlistenLimitSkipped: UnlistenFn | null = null
 let unsubscribeDone: (() => void) | null = null
 let unsubscribeReminder: (() => void) | null = null
@@ -289,15 +291,32 @@ async function notifyStuck(alert: StuckAlert) {
 
 // "Schedule did not start" notification. Sent focused or not: a schedule runs
 // while nobody is around, and no window shows this failure.
-function notifyScheduleFailed(name: string, message: string, paused: boolean) {
+function notifyScheduleFailed(scheduleId: string | null, name: string, message: string, paused: boolean) {
   if (!permissionGranted || !allowed('schedule')) return
   const text = runNotificationText({ kind: 'schedule', project: '', schedule: name, reason: message, paused, t })
   invoke('show_schedule_failed_notification', {
     ...text,
+    scheduleId,
     openLabel: t('runNotify.open'),
     sound: soundFor('schedule'),
   }).catch(() => {
     // ignore — the Schedules screen still shows the error on the schedule's row
+  })
+}
+
+// "Schedule skipped twice" notification: its click opens the session that
+// blocks it, like a finished run's. Sent focused or not, like a failed one.
+interface ScheduleBlocked { schedule_id?: string; project_id?: string; name?: string; run_id?: string }
+function notifyScheduleBlocked(e: ScheduleBlocked) {
+  if (!permissionGranted || !allowed('schedule_blocked') || !e.project_id || !e.run_id) return
+  invoke('show_run_finished_notification', {
+    ...runNotificationText({ kind: 'schedule_blocked', project: '', schedule: e.name ?? '', t }),
+    projectId: e.project_id,
+    runId: e.run_id,
+    openLabel: t('runNotify.open'),
+    sound: soundFor('schedule_blocked'),
+  }).catch(() => {
+    // ignore — the Schedules screen still shows the skips
   })
 }
 
@@ -362,15 +381,20 @@ onMounted(async () => {
   }
 
   try {
-    unlistenScheduleFailed = await listen<{ name?: string; message?: string; paused?: boolean }>(EVT_SCHEDULE_FAILED, (e) => {
-      notifyScheduleFailed(e.payload?.name ?? '', e.payload?.message ?? '', e.payload?.paused === true)
-    })
+    unlistenScheduleFailed = await listen<{ schedule_id?: string; name?: string; message?: string; paused?: boolean }>(
+      EVT_SCHEDULE_FAILED,
+      (e) => {
+        const p = e.payload ?? {}
+        notifyScheduleFailed(p.schedule_id ?? null, p.name ?? '', p.message ?? '', p.paused === true)
+      },
+    )
+    unlistenScheduleBlocked = await listen<ScheduleBlocked>(EVT_SCHEDULE_BLOCKED, (e) => notifyScheduleBlocked(e.payload ?? {}))
     unlistenLimitSkipped = await listen<LimitSkipped>('limit_resume:skipped', (e) => notifyLimitSkipped(e.payload ?? {}))
-    unlistenScheduleClick = await listen('schedule-failed-notification-clicked', () => {
+    unlistenScheduleClick = await listen<{ scheduleId?: string }>('schedule-failed-notification-clicked', (e) => {
       getCurrentWindow()
         .setFocus()
         .catch(() => {})
-      router.push({ name: 'schedules' }).catch(() => {})
+      router.push(schedulesRoute(e.payload?.scheduleId)).catch(() => {})
     })
   } catch {
     // Can't listen — the Schedules screen still shows the error.
@@ -384,6 +408,8 @@ onBeforeUnmount(() => {
   unlistenScheduleFailed = null
   unlistenScheduleClick?.()
   unlistenScheduleClick = null
+  unlistenScheduleBlocked?.()
+  unlistenScheduleBlocked = null
   unlistenLimitSkipped?.()
   unlistenLimitSkipped = null
   unsubscribeDone?.()

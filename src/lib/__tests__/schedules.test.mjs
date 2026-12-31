@@ -10,6 +10,7 @@ import {
   hasTimeLeft,
   pausedByFailures,
   runNowToast,
+  schedulesRoute,
   emptyForm,
   formError,
   formFromSchedule,
@@ -404,4 +405,11 @@ test('the schedule wording: switch, Run now, the five modes and Repeat, in en an
     assert.deepEqual(PERMISSION_MODES.map((m) => msgs.mode[m]), modes[lang], lang)
     assert.equal(msgs.enabled, undefined, `${lang}: the old switch label is gone`)
   }
+})
+
+test('a schedule notification opens the Schedules screen at its schedule, else the screen', () => {
+  assert.deepEqual(schedulesRoute('s1'), { name: 'schedules', query: { id: 's1' } })
+  assert.deepEqual(schedulesRoute(null), { name: 'schedules' })
+  assert.deepEqual(schedulesRoute(undefined), { name: 'schedules' })
+  assert.deepEqual(schedulesRoute(''), { name: 'schedules' })
 })

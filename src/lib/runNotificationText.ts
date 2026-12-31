@@ -8,8 +8,11 @@ import { brokerTitle, isBrokerRequest, type BrokerPromptInfo } from './brokerCom
 import { engineLabel } from './skillRows.ts'
 import { backendErrorText } from './backendError.ts'
 
-/** `schedule`: a schedule came due but could not start its session (no run yet). */
-export type RunNotificationKind = 'needs_you' | 'done' | 'failed' | 'stopped_quota' | 'stuck' | 'schedule'
+/**
+ * `schedule`: a schedule came due but could not start its session (no run yet).
+ * `schedule_blocked`: a schedule skipped twice in a row because its last session is still open.
+ */
+export type RunNotificationKind = 'needs_you' | 'done' | 'failed' | 'stopped_quota' | 'stuck' | 'schedule' | 'schedule_blocked'
 
 /** `runs.end_reason` of a session the quota stop ended (backend `quota_stop::END_REASON`). */
 export const QUOTA_END_REASON = 'quota'
@@ -28,9 +31,10 @@ export function finishedRunKind(status: string, endReason?: string | null): RunN
   return null
 }
 
-/** The switch that governs `kind`: a quota stop counts as "Failed or stopped". */
+/** The switch that governs `kind`: a quota stop counts as "Failed or stopped", a blocked schedule as "Schedules". */
 export function notifySwitch(kind: RunNotificationKind): DesktopNotifyKind {
-  return kind === 'stopped_quota' ? 'failed' : kind
+  if (kind === 'stopped_quota') return 'failed'
+  return kind === 'schedule_blocked' ? 'schedule' : kind
 }
 
 /** Whether the user's switches let `kind` notify. */
@@ -77,7 +81,7 @@ export interface RunNotificationInput {
   sideChat?: { session: string } | null
   /** stuck: the watchdog notice kind ('unresponsive' | 'not_started'). */
   alert?: string | null
-  /** schedule: the schedule's name (the title has no project); `reason` is why it did not start (`last_message`). */
+  /** schedule / schedule_blocked: the schedule's name (the title has no project); schedule: `reason` is why it did not start (`last_message`). */
   schedule?: string | null
   /** schedule: this failure switched the schedule off (`schedule:failed.paused`). */
   paused?: boolean
@@ -125,6 +129,11 @@ export function runNotificationText(input: RunNotificationInput): { title: strin
         body: reason ? backendErrorText(reason, t) : t('runNotify.body.scheduleFailed'),
       }
     }
+    case 'schedule_blocked':
+      return {
+        title: t('runNotify.title.scheduleBlocked', { name: input.schedule?.trim() ?? '' }),
+        body: t('runNotify.body.scheduleBlocked'),
+      }
     case 'stopped_quota':
       // No %: the figure stays in the session's log.
       return { title: t('runNotify.title.stopped', { project }), body: t('runNotify.body.stoppedQuota') }

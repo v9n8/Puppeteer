@@ -13,6 +13,7 @@
 //! a schedule (MCP tool `schedule_propose`: `proposed = 1`, off, never fires
 //! until saved from the screen).
 
+pub mod blocked;
 pub mod catch_up;
 pub mod commands;
 pub mod firings;
@@ -174,6 +175,9 @@ pub struct Schedule {
     pub catch_up: String,
     /// What the config health pin checks find on it; filled by `list_schedules` only.
     pub issues: Vec<issues::ScheduleIssue>,
+    /// The session that blocked the last slot, while it still runs; filled by
+    /// `list_schedules` only ([`blocked::mark`]).
+    pub blocked_by_run_id: Option<String>,
 }
 
 const COLUMNS: &str = "id, project_id, name, prompt, engine, account_id, model, effort, permission_mode, timing, enabled, proposed, \
@@ -205,6 +209,7 @@ fn from_row(r: &sqlx::sqlite::SqliteRow) -> Schedule {
         last_run: last_run::from_row(r),
         catch_up: r.get("catch_up"),
         issues: Vec::new(),
+        blocked_by_run_id: None,
     }
 }
 
@@ -236,7 +241,17 @@ async fn list_from(db: &Db, from: &str) -> Result<Vec<Schedule>, String> {
 pub(crate) const NOT_FOUND: &str = "schedule_not_found: This schedule no longer exists (deleted, or in the Trash).";
 
 pub async fn get(db: &Db, id: &str) -> Result<Schedule, String> {
-    sqlx::query(&format!("SELECT {COLUMNS}, {LAST_RUN_COLUMNS} FROM schedules {LAST_RUN_JOIN} WHERE id = ? AND deleted_at IS NULL"))
+    get_from(db, id, &format!(", {LAST_RUN_COLUMNS} FROM schedules {LAST_RUN_JOIN}")).await
+}
+
+/// [`get`] without `last_run`, for Run now: a failing `runs` read then reaches
+/// the coded last-session check instead of failing the read with the raw error.
+pub(super) async fn get_for_runner(db: &Db, id: &str) -> Result<Schedule, String> {
+    get_from(db, id, " FROM schedules").await
+}
+
+async fn get_from(db: &Db, id: &str, from: &str) -> Result<Schedule, String> {
+    sqlx::query(&format!("SELECT {COLUMNS}{from} WHERE id = ? AND deleted_at IS NULL"))
         .bind(id)
         .fetch_optional(db)
         .await

@@ -18,6 +18,8 @@ export const EVT_SCHEDULES_CHANGED = 'schedules:changed'
 export const SCHEDULE_WRITE_TOOL = /^mcp__puppeteer__schedule_propose$/
 /** A schedule came due but could not start: `{ schedule_id, name, message }` (backend `runner::FAILED_EVENT`). */
 export const EVT_SCHEDULE_FAILED = 'schedule:failed'
+/** A schedule skipped twice in a row for its still-open last session: `{ schedule_id, project_id, name, run_id }` (backend `blocked::BLOCKED_EVENT`). */
+export const EVT_SCHEDULE_BLOCKED = 'schedule:blocked'
 
 export const MAX_INTERVAL_MINUTES = 7 * 24 * 60
 /** Same order as `schedules::PERMISSION_MODES`; `plan` is the default. */
@@ -67,6 +69,8 @@ export interface Schedule {
   last_run: LastRun | null
   /** What the loop does with a slot that came due while the app was closed or the machine slept. */
   catch_up: CatchUp
+  /** The still-running session that blocked the last slot; null otherwise (filled by `list_schedules`). */
+  blocked_by_run_id: string | null
 }
 
 export interface ScheduleInput {
@@ -265,6 +269,11 @@ export function canRunNow(s: Pick<Schedule, 'proposed'>): boolean {
 /** The app switched it off after it failed to start several times in a row. */
 export function pausedByFailures(s: Pick<Schedule, 'enabled' | 'paused_reason'>): boolean {
   return !s.enabled && s.paused_reason === 'repeated_failures'
+}
+
+/** Where a schedule notification's click goes: the Schedules screen, at `scheduleId` when the click names one. */
+export function schedulesRoute(scheduleId?: string | null): { name: 'schedules'; query?: { id: string } } {
+  return scheduleId ? { name: 'schedules', query: { id: scheduleId } } : { name: 'schedules' }
 }
 
 /** The toast after "Run now": its variant and the i18n key (under `schedules.runNow`). */

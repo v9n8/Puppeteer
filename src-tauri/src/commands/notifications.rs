@@ -48,8 +48,17 @@ struct ReminderClick {
 /// Name of the event the frontend listens on for calendar reminders.
 pub const CALENDAR_REMINDER_CLICKED_EVENT: &str = "calendar-reminder-clicked";
 
-/// Emitted when the user clicks a "schedule did not start" notification: the
-/// frontend opens the Schedules screen.
+/// Emitted when the user clicks a "schedule did not start" notification. The
+/// payload names the schedule, so with two such notifications each opens its own.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ScheduleClick {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    schedule_id: Option<String>,
+}
+
+/// Name of the event the frontend listens on: it opens the Schedules screen
+/// at that schedule.
 pub const SCHEDULE_FAILED_CLICKED_EVENT: &str = "schedule-failed-notification-clicked";
 
 #[cfg(target_os = "macos")]
@@ -356,14 +365,15 @@ pub async fn show_calendar_reminder(
 
 /// Show a native notification that a schedule came due but could not start
 /// its session (`schedules::runner::FAILED_EVENT`). There is no run to open,
-/// so a click emits `SCHEDULE_FAILED_CLICKED_EVENT` and the frontend opens the
-/// Schedules screen. `open_label`: the translated "Open"; `sound`: the sound
-/// kind (`sound_for`).
+/// so a click emits `SCHEDULE_FAILED_CLICKED_EVENT` with `schedule_id` and the
+/// frontend opens the Schedules screen at that schedule. `open_label`: the
+/// translated "Open"; `sound`: the sound kind (`sound_for`).
 #[tauri::command]
 pub async fn show_schedule_failed_notification(
     app: AppHandle,
     title: String,
     body: String,
+    schedule_id: Option<String>,
     open_label: Option<String>,
     sound: Option<String>,
 ) -> Result<(), String> {
@@ -375,8 +385,8 @@ pub async fn show_schedule_failed_notification(
         open_button_label(open_label),
         sound_for(sound.as_deref().unwrap_or_default()),
         PausePolicy::Pausable,
-        |app| {
-            let _ = app.emit(SCHEDULE_FAILED_CLICKED_EVENT, ());
+        move |app| {
+            let _ = app.emit(SCHEDULE_FAILED_CLICKED_EVENT, ScheduleClick { schedule_id });
         },
     );
     Ok(())
@@ -386,7 +396,7 @@ pub async fn show_schedule_failed_notification(
 mod tests {
     use super::{
         notify_failed, open_button_label, platform, run_notice_label_policy, sound_for, NotificationClick, PausePolicy,
-        RunNotice,
+        RunNotice, ScheduleClick,
     };
 
     #[test]
@@ -426,6 +436,16 @@ mod tests {
             serde_json::json!({ "projectId": "p", "runId": "main", "sideRunId": "side" })
         );
         assert_eq!(serde_json::to_value(click(None)).unwrap(), serde_json::json!({ "projectId": "p", "runId": "main" }));
+    }
+
+    #[test]
+    fn a_schedule_click_names_the_schedule() {
+        let click = |id: Option<&str>| {
+            let click = ScheduleClick { schedule_id: id.map(str::to_string) };
+            serde_json::to_value(click).unwrap()
+        };
+        assert_eq!(click(Some("s1")), serde_json::json!({ "scheduleId": "s1" }));
+        assert_eq!(click(None), serde_json::json!({}));
     }
 
     #[test]
