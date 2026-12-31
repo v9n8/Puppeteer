@@ -172,7 +172,7 @@ test('UR-44: menu group headings use DropdownLabel, sentence case, no tracked up
     assert.match(src, /<DropdownLabel/, h)
     assert.doesNotMatch(src, /uppercase tracking-w/, h)
   }
-  assert.match(read('../../views/CalendarView.vue'), /<DropdownLabel class="mb-1.5">/)
+  assert.match(read('../../components/calendar/CalendarOptionsPopover.vue'), /<DropdownLabel class="mb-1.5">/)
 })
 
 test('UR-42: header refresh buttons are icon-only with title and aria-label; the change kind never shrinks', () => {
@@ -257,8 +257,8 @@ test('UR-37: remaining screens put their explanations behind an InfoTip and drop
   assert.match(read('../../components/running/BackgroundProcessesTab.vue'), /<\/button>\s*<InfoTip :text="t\('processes.sections.servicesHint'\)"/)
   // Lines that only restated the switch label are gone together with their keys.
   const dropped = [
-    ['views/CalendarView.vue', 'calendar.view.lunarHint'],
-    ['views/CalendarView.vue', 'calendar.view.eventRemindersHint'],
+    ['components/calendar/CalendarOptionsPopover.vue', 'calendar.view.lunarHint'],
+    ['components/calendar/CalendarOptionsPopover.vue', 'calendar.view.eventRemindersHint'],
     ['components/prInbox/PrInboxDisplayPopover.vue', 'prInbox.display.hideBotsHint'],
     ['components/flags/FlagColorPopover.vue', 'sessionFlags.color.footer'],
   ]

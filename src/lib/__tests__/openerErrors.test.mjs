@@ -25,7 +25,7 @@ const SITES = [
   ['components/prInbox/MyPrRow.vue', 'openLink', 'prInbox.openMyPr'],
   ['components/prInbox/PrInboxCard.vue', 'openLink', 'prInbox.openPr'],
   ['views/GithubMentionsView.vue', 'openLink', 'githubMentions.open'],
-  ['views/CalendarView.vue', 'openLink', 'calendar.openLink'],
+  ['components/calendar/EventDetailDrawer.vue', 'openLink', 'calendar.openLink'],
   ['views/PrInboxView.vue', 'openLink', 'prInbox.openPrMenu'],
   ['views/FileViewerWindow.vue', 'openLink', 'fileViewer.openLink'],
   ['components/TranslatePopover.vue', 'openLink', 'translate.openLink'],

@@ -36,14 +36,16 @@ test('every place that shows an event title falls back to calendar.noTitle', () 
     'components/calendar/CalendarMonthGrid.vue',
     'components/calendar/CalendarWeekGrid.vue',
     'views/CalendarView.vue',
+    'components/calendar/EventDetailDrawer.vue',
+    'components/calendar/DayEventsModal.vue',
     'components/CalendarReminder.vue',
   ]) {
     assert.match(read(path), /t\('calendar\.noTitle'\)/, path)
   }
   const view = read('views/CalendarView.vue')
   assert.match(view, /deleteMessage', \{ name: ev\.title \|\| t\('calendar\.noTitle'\) \}/)
-  assert.match(view, /store\.translated\(selected\.title\) \|\| t\('calendar\.noTitle'\)/)
-  assert.match(view, /store\.translated\(ev\.title\) \|\| t\('calendar\.noTitle'\)/)
+  assert.match(read('components/calendar/EventDetailDrawer.vue'), /store\.translated\(selected\.title\) \|\| t\('calendar\.noTitle'\)/)
+  assert.match(read('components/calendar/DayEventsModal.vue'), /store\.translated\(ev\.title\) \|\| t\('calendar\.noTitle'\)/)
 })
 
 test('the edit form keeps an empty title empty', () => {

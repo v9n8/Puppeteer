@@ -49,7 +49,7 @@ test('controller SessionUsageBar: the 5-hour window title and reset text come fr
 })
 
 test('Calendar: the translate language name comes from Intl in the UI locale, not an English table', () => {
-  const src = read('views/CalendarView.vue')
+  const src = read('components/calendar/CalendarOptionsPopover.vue')
   assert.doesNotMatch(src, /LANG_NAMES|'Vietnamese'/)
   assert.match(src, /new Intl\.DisplayNames\(\[jsLocale\.value\], \{ type: 'language' \}\)\.of\(targetLang\.value\)/)
 })
