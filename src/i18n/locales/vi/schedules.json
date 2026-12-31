@@ -90,5 +90,16 @@
   "keepAwake": {
     "hint": "Lịch chỉ chạy khi Puppeteer đang mở và máy không ngủ.",
     "setting": "Giữ máy thức để chạy lịch"
+  },
+  "lastRun": {
+    "done": "Xong",
+    "doneFor": "Xong ({duration})",
+    "running": "Đang chạy",
+    "runningFor": "Đang chạy ({duration})",
+    "waitingPermission": "Chờ bạn duyệt quyền",
+    "stopped": "Đã dừng",
+    "stoppedQuota": "Dừng: hết quota",
+    "stoppedAppClosed": "Dừng: app đã tắt",
+    "failed": "Lỗi"
   }
 }

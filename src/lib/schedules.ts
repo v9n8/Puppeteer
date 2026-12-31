@@ -3,6 +3,7 @@
 
 import { formatDateTime } from './dateFormat.ts'
 import { TRASH_COMMANDS, type Invoke } from './trashKinds.ts'
+import type { LastRun } from './scheduleLastRun.ts'
 
 export const CMD_LIST_SCHEDULES = 'list_schedules'
 export const CMD_SAVE_SCHEDULE = 'save_schedule'
@@ -58,6 +59,8 @@ export interface Schedule {
   consecutive_failures: number
   /** Why the app switched it off; cleared when it is switched on again. */
   paused_reason: 'repeated_failures' | null
+  /** The run of `last_run_id` as it ended; null when none, purged or in the Trash. */
+  last_run: LastRun | null
 }
 
 export interface ScheduleInput {

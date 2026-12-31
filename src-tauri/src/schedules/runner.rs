@@ -100,7 +100,7 @@ where
         return Ok(out);
     }
     let now_utc = now.with_timezone(&Utc);
-    for s in super::list(db).await? {
+    for s in super::list_for_runner(db).await? {
         if !s.enabled || s.proposed {
             continue;
         }
@@ -337,7 +337,7 @@ async fn record_in_tick(db: &Db, id: &str, at: DateTime<Utc>, status: &str, run_
 /// switch was off is dropped, not fired at once on the next tick (a `once`
 /// that passed meanwhile is switched off).
 pub async fn reanchor(db: &Db, now: DateTime<Local>) -> Result<(), String> {
-    for s in super::list(db).await? {
+    for s in super::list_for_runner(db).await? {
         if !s.enabled || s.proposed {
             continue;
         }
@@ -865,6 +865,8 @@ mod tests {
         assert_eq!(r.skipped, [first.clone()], "claimed but unchecked: not fired, in case it overlaps");
         assert_eq!(r.fired, [second]);
         assert_eq!(seen.lock().unwrap().len(), 1);
+        // `get` joins the last run for the screen: put `runs` back to read what the tick recorded.
+        sqlx::query("ALTER TABLE runs_gone RENAME TO runs").execute(&db).await.unwrap();
         let s = get(&db, &first).await.unwrap();
         assert_eq!(s.last_status.as_deref(), Some("skipped"));
         assert_eq!(s.last_message.as_deref(), Some(CHECK_FAILED), "coded, no raw DB error on screen");

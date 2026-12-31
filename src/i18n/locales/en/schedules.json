@@ -90,5 +90,16 @@
   "keepAwake": {
     "hint": "Schedules only run while Puppeteer is open and the computer is awake.",
     "setting": "Keep the computer awake for schedules"
+  },
+  "lastRun": {
+    "done": "Done",
+    "doneFor": "Done ({duration})",
+    "running": "Running",
+    "runningFor": "Running ({duration})",
+    "waitingPermission": "Waiting for your approval",
+    "stopped": "Stopped",
+    "stoppedQuota": "Stopped: quota limit",
+    "stoppedAppClosed": "Stopped: the app closed",
+    "failed": "Failed"
   }
 }

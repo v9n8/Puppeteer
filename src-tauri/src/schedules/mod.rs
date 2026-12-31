@@ -15,12 +15,14 @@
 
 pub mod commands;
 pub mod firings;
+pub mod last_run;
 pub mod pause;
 pub mod pins;
 pub mod runner;
 mod timing;
 
 use crate::db::Db;
+use last_run::{COLUMNS as LAST_RUN_COLUMNS, JOIN as LAST_RUN_JOIN};
 use chrono::{DateTime, Duration, NaiveDateTime, NaiveTime, TimeZone, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::Row;
@@ -164,6 +166,8 @@ pub struct Schedule {
     pub consecutive_failures: i64,
     /// Why the app switched it off (`pause::REPEATED_FAILURES`); cleared when switched on.
     pub paused_reason: Option<String>,
+    /// The run of `last_run_id` as it ended; None when none, purged or in the Trash.
+    pub last_run: Option<last_run::LastRun>,
 }
 
 const COLUMNS: &str = "id, project_id, name, prompt, engine, account_id, model, effort, permission_mode, timing, enabled, proposed, \
@@ -192,14 +196,25 @@ fn from_row(r: &sqlx::sqlite::SqliteRow) -> Schedule {
         updated_at: r.get("updated_at"),
         consecutive_failures: r.get("consecutive_failures"),
         paused_reason: r.get("paused_reason"),
+        last_run: last_run::from_row(r),
     }
 }
 
 pub async fn list(db: &Db) -> Result<Vec<Schedule>, String> {
+    list_from(db, &format!(", {LAST_RUN_COLUMNS} FROM schedules {LAST_RUN_JOIN}")).await
+}
+
+/// [`list`] without `last_run`, for the runner. It reads `schedules` only, so a
+/// failing `runs` read skips one schedule's last-session check, not the tick.
+pub(super) async fn list_for_runner(db: &Db) -> Result<Vec<Schedule>, String> {
+    list_from(db, " FROM schedules").await
+}
+
+async fn list_from(db: &Db, from: &str) -> Result<Vec<Schedule>, String> {
     // A schedule in the Trash, or of a project in the trash, is kept for a
     // restore, but neither shows nor fires meanwhile.
     let rows = sqlx::query(&format!(
-        "SELECT {COLUMNS} FROM schedules \
+        "SELECT {COLUMNS}{from} \
          WHERE deleted_at IS NULL AND project_id IN (SELECT id FROM projects WHERE deleted_at IS NULL) \
          ORDER BY created_at, id"
     ))
@@ -213,7 +228,7 @@ pub async fn list(db: &Db) -> Result<Vec<Schedule>, String> {
 pub(crate) const NOT_FOUND: &str = "schedule_not_found: This schedule no longer exists (deleted, or in the Trash).";
 
 pub async fn get(db: &Db, id: &str) -> Result<Schedule, String> {
-    sqlx::query(&format!("SELECT {COLUMNS} FROM schedules WHERE id = ? AND deleted_at IS NULL"))
+    sqlx::query(&format!("SELECT {COLUMNS}, {LAST_RUN_COLUMNS} FROM schedules {LAST_RUN_JOIN} WHERE id = ? AND deleted_at IS NULL"))
         .bind(id)
         .fetch_optional(db)
         .await
