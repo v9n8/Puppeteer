@@ -15,8 +15,7 @@ import { useToolPermissionsStore } from '@/stores/toolPermissions'
 import { useLiveRunsStore } from '@/stores/liveRuns'
 import { useFeaturesStore } from '@/stores/features'
 import { parentLock, switchView } from '@/lib/configLock'
-import { serverDot, serverStatus } from '@/lib/serverRows'
-import { relativeAge } from '@/lib/itemText'
+import { serverCheckAge, serverDot, serverStaleAge, serverStatus } from '@/lib/serverRows'
 import { backendErrorText } from '@/lib/backendError'
 
 const props = defineProps<{ project: Project; section: 'deploy' | 'tools' }>()
@@ -78,9 +77,8 @@ const loadError = computed(() => serversStore.error ?? deployError.value)
 const loading = computed(() => loadingDeploy.value || (serversStore.loading && serversStore.items.length === 0))
 
 function checkedText(server: VpsServer): string {
-  return server.last_checked_at
-    ? t('projectDetail.serverRow.checked', { age: relativeAge(server.last_checked_at) })
-    : t('projectDetail.serverRow.neverChecked')
+  const age = serverCheckAge(server, Date.now(), t)
+  return age !== null ? t('projectDetail.serverRow.checked', { age }) : t('projectDetail.serverRow.neverChecked')
 }
 
 /** Reload the project's mappings; `false` when the read failed (the banner shows why). */
@@ -192,7 +190,7 @@ watch(projectId, loadProjectServers, { immediate: true })
         >
           <div class="flex-1 min-w-0">
             <div class="flex items-center gap-1.5 flex-wrap">
-              <ServerStatusDot :dot="serverDot(serverStatus(server), false)" />
+              <ServerStatusDot :dot="serverDot(serverStatus(server), false, serverStaleAge(server, Date.now(), t))" />
               <RouterLink
                 :to="{ path: '/servers', query: { id: server.id } }"
                 class="min-w-0 truncate text-xs font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"

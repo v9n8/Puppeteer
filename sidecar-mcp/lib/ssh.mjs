@@ -2,7 +2,8 @@
 // connection probe (BatchMode + accept-new + identity file for key auth), so it
 // works for ssh-agent or passphrase-less keys and never prompts. Passphrase-
 // protected keys must be loaded into ssh-agent (Puppeteer keeps passphrases in the
-// Keychain, out of reach of this separate process — by design).
+// Keychain, out of reach of this separate process — by design). `exitCode` lets the
+// caller tell ssh's own failure (255) from a command that failed on the server.
 
 import { execFileSync } from 'node:child_process';
 
@@ -37,13 +38,14 @@ export function sshFailure(e, timeoutMs) {
   return { ok: false, output: tail, exitCode: Number.isInteger(e?.status) ? e.status : null, timedOut: false };
 }
 
-export function runOnServer(server, command, { timeoutMs = 30000 } = {}) {
+/** `exec` is injectable so a test maps exit codes without an ssh binary. */
+export function runOnServer(server, command, { timeoutMs = 30000, exec = execFileSync } = {}) {
   const cmd = String(command || '').trim();
   if (!cmd) throw new Error('command is required');
 
   const args = sshArgs(server, cmd);
   try {
-    const out = execFileSync('ssh', args, {
+    const out = exec('ssh', args, {
       encoding: 'utf8',
       timeout: timeoutMs,
       maxBuffer: 4 * 1024 * 1024,

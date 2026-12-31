@@ -21,6 +21,15 @@
     "lastChecked": "Last checked: {age}",
     "neverChecked": "Never checked"
   },
+  "freshness": {
+    "checked": "Checked {age}",
+    "stale": "Stale",
+    "staleLabel": "Stale — checked {age}",
+    "justNow": "just now",
+    "minsAgo": "{n} min ago",
+    "hoursAgo": "{n} hour ago | {n} hours ago",
+    "daysAgo": "{n} day ago | {n} days ago"
+  },
   "list": {
     "status": {
       "online": "Online",

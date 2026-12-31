@@ -4,7 +4,7 @@
 // right pane shows the selected one in tabs (ServerDetail). The selection lives
 // in the URL query — `?id=<id>` a server (`&tab=<tab>` past Overview, lib/serverTabs),
 // `?new=1` a blank draft — so a reload reopens it.
-import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onActivated, onDeactivated, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { HardDrive, Plus, RotateCw } from 'lucide-vue-next'
@@ -25,15 +25,22 @@ import { errorText } from '@/lib/featureGate'
 import { invoke } from '@/lib/tauri'
 import { TRASH_COMMANDS } from '@/lib/trashKinds'
 import { DEFAULT_SERVER_TAB, serverTabFromQuery, serverTabQuery, type ServerTabId } from '@/lib/serverTabs'
+import { diagnose } from '@/lib/serverDiagnosis'
 import {
   allServerTags,
   filterServers,
   groupServers,
+  LEGEND_DOTS,
+  needsAutoTest,
+  runLimited,
+  serverCheckAge,
   serverDot,
+  serverStaleAge,
   serverStatus,
   summarizeTests,
-  type ServerStatus,
+  TEST_CONCURRENCY,
 } from '@/lib/serverRows'
+import { useFeaturesStore } from '@/stores/features'
 import { useServersStore, type TestConnectionResult, type VpsServer } from '@/stores/servers'
 
 // Named explicitly: <KeepAlive :include> in App.vue matches on component name,
@@ -43,6 +50,7 @@ defineOptions({ name: 'ServersView' })
 const route = useRoute()
 const router = useRouter()
 const store = useServersStore()
+const features = useFeaturesStore()
 const { confirm } = useConfirm()
 const { toast } = useToast()
 const { toastError } = useFeatureErrorToast()
@@ -220,14 +228,32 @@ async function refresh() {
   loaded.value = true
 }
 
+// Each show of the screen also re-tests what is out of date (no background timer).
+async function load() {
+  await refresh()
+  if (!store.error) await autoTest()
+}
+
+// The automatic test stops starting new tests once the cached screen is hidden.
+let shown = false
 onMounted(() => {
-  void refresh()
+  shown = true
+  void load()
+})
+onActivated(() => {
+  shown = true
+})
+onDeactivated(() => {
+  shown = false
+})
+onUnmounted(() => {
+  shown = false
 })
 
 // Cached by <KeepAlive> (App.vue): onMounted fires once for the app's whole
 // lifetime, so re-show the screen with fresh data instead of whatever it read
 // the very first time.
-useActivatedRefresh(() => refresh())
+useActivatedRefresh(() => load())
 
 // A stale ?id= (deleted here or elsewhere) clears the selection.
 watch([selectedId, selectedServer, loaded], () => {
@@ -246,29 +272,40 @@ const testSeq = new Map<string, number>()
 const inFlight = new Map<string, Promise<TestConnectionResult>>()
 const testingAll = ref(false)
 
-const legendTones: ServerStatus[] = ['online', 'offline', 'unknown']
-
 function dotOf(server: VpsServer) {
-  return serverDot(serverStatus(server), testingIds.has(server.id))
+  return serverDot(serverStatus(server), testingIds.has(server.id), serverStaleAge(server, Date.now(), t))
+}
+
+/**
+ * The row's line under the address: why it is offline, else how old the last
+ * check is. It stays while a test runs (the dot spins), so rows never jump.
+ */
+function rowNote(server: VpsServer): string | null {
+  if (serverStatus(server) === 'offline' && server.last_error_code) {
+    return t(diagnose(server.last_error_code, null, server).titleKey)
+  }
+  const age = serverCheckAge(server, Date.now(), t)
+  return age === null ? null : t('servers.freshness.checked', { age })
 }
 
 // Never rejects: a test that could not run becomes a failed result, so the
 // detail pane's banner (and Test all's summary) reports it like any other failure.
 // A server already being tested (Test all during its own test) shares that test.
-function runTest(id: string): Promise<TestConnectionResult> {
+// `reload: false` (a batch) updates only the tested row; the batch reloads the list once.
+function runTest(id: string, reload = true): Promise<TestConnectionResult> {
   const running = inFlight.get(id)
   if (running) return running
-  const test = probe(id).finally(() => inFlight.delete(id))
+  const test = probe(id, reload).finally(() => inFlight.delete(id))
   inFlight.set(id, test)
   return test
 }
 
-async function probe(id: string): Promise<TestConnectionResult> {
+async function probe(id: string, reload: boolean): Promise<TestConnectionResult> {
   const seq = testSeq.get(id)
   testingIds.add(id)
   let result: TestConnectionResult
   try {
-    result = await store.testConnection(id)
+    result = await store.testConnection(id, { reload })
   } catch (e) {
     // The test did not run, so there is no diagnosis code: the error text is shown as is.
     result = { ok: false, message: errorText(e, t), code: null, detail: null }
@@ -284,18 +321,42 @@ async function testSelected() {
   await runTest(selectedId.value)
 }
 
-async function testAll() {
-  if (testingAll.value || store.items.length === 0) return
+/**
+ * Runs `test` over `servers` a few at a time; the automatic test and "Test all"
+ * share this one batch. Each test updates its own row; the list reloads once at the end.
+ */
+async function testBatch<R>(servers: VpsServer[], test: (server: VpsServer) => Promise<R>) {
   testingAll.value = true
   try {
-    const results = await Promise.allSettled(store.items.map((s) => runTest(s.id)))
-    const { online, offline } = summarizeTests(results)
-    const message = t('servers.list.toast.testAllSummary', { online, offline })
-    if (offline === 0) toast.success(message)
-    else toast.error(message)
+    const results = await runLimited(servers, TEST_CONCURRENCY, test)
+    await store.fetchServers()
+    return results
   } finally {
     testingAll.value = false
   }
+}
+
+// Only while the screen is shown, and only what is unchecked or over 15 minutes
+// old: the outcome shows on the rows, so no toast.
+async function autoTest() {
+  // Checked after the wait: a batch may have started meanwhile.
+  if (!(await features.isOnAfterLoad('infra_access.vps')) || testingAll.value) return
+  const now = Date.now()
+  const due = store.items.filter((s) => !testingIds.has(s.id) && needsAutoTest(s, now))
+  // Hidden mid-batch: the rest of the queue drains without ssh; the next show tests them.
+  if (due.length > 0) await testBatch(due, async (s) => {
+    if (shown) await runTest(s.id, false)
+  })
+}
+
+async function testAll() {
+  if (testingAll.value || store.items.length === 0) return
+  // A user action: it finishes even if the screen is left meanwhile.
+  const results = await testBatch(store.items, (s) => runTest(s.id, false))
+  const { online, offline } = summarizeTests(results)
+  const message = t('servers.list.toast.testAllSummary', { online, offline })
+  if (offline === 0) toast.success(message)
+  else toast.error(message)
 }
 
 // ── Delete ──────────────────────────────────────────────────────────────────
@@ -370,13 +431,14 @@ async function handleDelete(server: VpsServer) {
         <span class="mt-1 truncate pl-4 font-mono text-2xs text-muted-foreground">
           {{ row.username }}@{{ row.host }}:{{ row.port }}
         </span>
+        <span v-if="rowNote(row)" class="truncate pl-4 text-2xs text-muted-foreground">{{ rowNote(row) }}</span>
       </template>
       <template #footer>
         <div class="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-2xs text-muted-foreground">
           <span>{{ t('servers.list.statusLegend') }}</span>
-          <span v-for="tone in legendTones" :key="tone" class="flex items-center gap-1.5">
-            <ServerStatusDot :dot="serverDot(tone, false)" />
-            {{ t(serverDot(tone, false).labelKey) }}
+          <span v-for="dot in LEGEND_DOTS" :key="dot.tone" class="flex items-center gap-1.5">
+            <ServerStatusDot :dot="dot" />
+            {{ t(dot.labelKey) }}
           </span>
         </div>
       </template>

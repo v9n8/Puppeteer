@@ -6,7 +6,8 @@
 //
 // Builds a throwaway DB from every real migration, drives `index.mjs` over stdio,
 // then calls `vpsRun` in-process with a spy in place of ssh to prove a refused
-// call never spawns it. No network.
+// call never spawns it, and that ssh's own exit 255 marks the server offline
+// while a failed remote command does not. No network.
 //
 // Usage: node sidecar-mcp/test-vps-servers.mjs
 
@@ -146,7 +147,8 @@ check(
 process.env.PUPPETEER_DB_PATH = dbPath;
 process.env.PUPPETEER_PROJECT_ID = PROJECT;
 const { db: storeDb } = await import('./lib/store.mjs');
-const { vpsRun } = await import('./lib/vps.mjs');
+const { noteRunExit, vpsRun } = await import('./lib/vps.mjs');
+const { runOnServer } = await import('./lib/ssh.mjs');
 
 /** Calls `vpsRun` under `projectId` (null = unset) with a spy in place of ssh; a refusal is its thrown message. */
 const spyRun = (args, projectId = PROJECT) => {
@@ -208,6 +210,110 @@ try {
   storeDb().prepare("DELETE FROM project_servers WHERE project_id = ? AND server_id = 'shared-1'").run(PROJECT);
   const unlinked = spyRun({ server_id: 'shared-1' });
   check(unlinked.seen.length === 0 && NOT_AVAILABLE.test(unlinked.refused ?? ''), 'spy: a server unlinked from the project is refused');
+
+  // ---- Exit 255 marks the server offline ------------------------------------------
+
+  const CHECKED = '2026-02-01T00:00:00+00:00';
+  const rowOf = (id) => JSON.stringify(storeDb().prepare('SELECT * FROM servers WHERE id = ?').get(id));
+  const seed = () =>
+    storeDb()
+      .prepare("UPDATE servers SET status = 'online', last_checked_at = ?, last_error_code = NULL, last_error_detail = NULL WHERE id IN ('live-1', 'gone-1')")
+      .run(CHECKED);
+  /** `vpsRun` on live-1 with a stub ssh that exits `exitCode`; the reply or the refusal. */
+  const runExit = (exitCode, args = {}) => {
+    try {
+      return vpsRun({ server_id: 'live-1', command: 'x', ...args }, { run: () => ({ ok: exitCode === 0, output: 'out', exitCode }) });
+    } catch (e) {
+      return `refused: ${e.message}`;
+    }
+  };
+  process.env.PUPPETEER_PROJECT_ID = PROJECT;
+  seed();
+  const fresh = rowOf('live-1');
+  for (const code of [0, 1, 2, 254, 256, null, undefined, '255']) {
+    runExit(code);
+    check(rowOf('live-1') === fresh, `exit ${JSON.stringify(code) ?? 'undefined'}: the server row is unchanged`);
+  }
+  const goneBefore = rowOf('gone-1');
+  check(runExit(255, { server_id: 'gone-1' }).startsWith('refused:') && rowOf('gone-1') === goneBefore, 'exit 255: a refused call writes nothing');
+  /** The row's target columns as vps_run reads them before ssh. */
+  const targetOf = (id) =>
+    storeDb().prepare('SELECT id, host, port, username, auth_method, private_key_path FROM servers WHERE id = ?').get(id);
+  check(noteRunExit(targetOf('gone-1'), 255) === false && rowOf('gone-1') === goneBefore, 'exit 255: a server in the Trash is left alone');
+  check(
+    noteRunExit({ ...targetOf('live-1'), id: 'missing-1' }, 255) === false && serverCount() === before,
+    'exit 255: an unknown id inserts nothing',
+  );
+
+  const reply = runExit(255);
+  const marked = storeDb().prepare('SELECT * FROM servers WHERE id = ?').get('live-1');
+  check(reply === '✗ live (live.example.invalid)\n\nout', 'exit 255: the command result still comes back');
+  check(
+    marked.status === 'offline' && marked.last_error_code === 'unknown' && marked.last_error_detail === 'ssh exited 255 during a command',
+    'exit 255: the server is marked offline with the generic reason',
+  );
+  check(marked.last_checked_at !== CHECKED && !Number.isNaN(Date.parse(marked.last_checked_at)), 'exit 255: last_checked_at is now, and parses');
+  check(noteRunExit(targetOf('live-1'), 255) === true, 'exit 255: noteRunExit says it marked a live server');
+  check(noteRunExit(targetOf('shared-1'), 255) === true, 'exit 255: a server with no key path (NULL) still matches');
+
+  // The server is pointed elsewhere while a long command runs: the old connection's 255
+  // must not mark the new target offline.
+  seed();
+  const before255 = targetOf('live-1');
+  for (const [column, value] of [['host', 'new.example.invalid'], ['port', 2222], ['username', 'deploy'], ['auth_method', 'key'], ['private_key_path', null]]) {
+    storeDb().prepare(`UPDATE servers SET ${column} = ? WHERE id = 'live-1'`).run(value);
+    const retargeted = rowOf('live-1');
+    const marked = noteRunExit(before255, 255);
+    check(marked === false && rowOf('live-1') === retargeted, `exit 255: ${column} edited meanwhile, the row is untouched`);
+    storeDb().prepare(`UPDATE servers SET ${column} = ? WHERE id = 'live-1'`).run(before255[column]);
+  }
+  const retargetRun = vpsRun({ server_id: 'live-1', command: 'x' }, {
+    run: () => {
+      storeDb().prepare("UPDATE servers SET host = 'moved.example.invalid' WHERE id = 'live-1'").run();
+      return { ok: false, output: 'out', exitCode: 255 };
+    },
+  });
+  const moved = storeDb().prepare('SELECT * FROM servers WHERE id = ?').get('live-1');
+  check(
+    retargetRun.startsWith('✗ live') && moved.status === 'online' && moved.last_checked_at === CHECKED && moved.last_error_code === null,
+    'exit 255: vps_run against a server retargeted during the command leaves the new target as it was',
+  );
+  storeDb().prepare("UPDATE servers SET host = ? WHERE id = 'live-1'").run(before255.host);
+
+  // A failed write must not turn the command's result into an error.
+  seed();
+  storeDb().exec("CREATE TRIGGER no_server_update BEFORE UPDATE ON servers BEGIN SELECT RAISE(ABORT, 'locked'); END");
+  const realWrite = process.stderr.write;
+  const logged = [];
+  process.stderr.write = (chunk) => logged.push(String(chunk)) > 0;
+  let failedReply;
+  try {
+    failedReply = runExit(255);
+  } finally {
+    process.stderr.write = realWrite;
+    storeDb().exec('DROP TRIGGER no_server_update');
+  }
+  check(failedReply === '✗ live (live.example.invalid)\n\nout' && rowOf('live-1') === fresh, 'write fails: the result still comes back, row unchanged');
+  check(logged.length === 1 && logged[0].startsWith('vps_run: could not mark server live-1 offline: '), 'write fails: one stderr line says why');
+
+  // ---- runOnServer reports ssh's exit code (stub in place of execFileSync) ----------
+
+  const server = { host: 'h.example.invalid', port: 22, username: 'root', auth_method: 'agent' };
+  const execThrowing = (err) => () => {
+    throw err;
+  };
+  const okRun = runOnServer(server, 'uptime', { exec: () => 'up\n' });
+  check(okRun.ok === true && okRun.output === 'up' && okRun.exitCode === 0, 'runOnServer: success is exit 0');
+  const lost = runOnServer(server, 'uptime', { exec: execThrowing(Object.assign(new Error('x'), { status: 255, stderr: 'Connection closed' })) });
+  check(lost.ok === false && lost.exitCode === 255 && lost.output === 'Connection closed', 'runOnServer: ssh failure is exit 255');
+  const failed = runOnServer(server, 'false', { exec: execThrowing(Object.assign(new Error('x'), { status: 1, stdout: 'no' })) });
+  check(failed.ok === false && failed.exitCode === 1 && failed.output === 'no', "runOnServer: the command's own exit code comes back");
+  const slow = runOnServer(server, 'sleep 99', { timeoutMs: 2000, exec: execThrowing(Object.assign(new Error('x'), { code: 'ETIMEDOUT' })) });
+  check(slow.ok === false && slow.exitCode === null && slow.output === 'Timed out after 2s', 'runOnServer: a timeout has no exit code');
+  const noSsh = runOnServer(server, 'uptime', { exec: execThrowing(Object.assign(new Error('spawn ssh ENOENT'), { code: 'ENOENT' })) });
+  check(noSsh.exitCode === null && noSsh.output === 'spawn ssh ENOENT', 'runOnServer: no ssh binary has no exit code');
+  const killed = runOnServer(server, 'uptime', { exec: execThrowing(Object.assign(new Error('killed'), { status: null, signal: 'SIGKILL' })) });
+  check(killed.exitCode === null, 'runOnServer: a killed ssh has no exit code');
 } finally {
   // Windows cannot remove the temp dir while the store's handle is open.
   storeDb().close();

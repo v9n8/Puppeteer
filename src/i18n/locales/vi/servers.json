@@ -21,6 +21,15 @@
     "lastChecked": "Lần kiểm tra cuối: {age}",
     "neverChecked": "Chưa kiểm tra lần nào"
   },
+  "freshness": {
+    "checked": "Kiểm tra {age}",
+    "stale": "Cũ",
+    "staleLabel": "Cũ — kiểm tra {age}",
+    "justNow": "vừa xong",
+    "minsAgo": "{n} phút trước",
+    "hoursAgo": "{n} giờ trước",
+    "daysAgo": "{n} ngày trước"
+  },
   "list": {
     "status": {
       "online": "Trực tuyến",

@@ -6,6 +6,7 @@ import { backendErrorText } from '@/lib/backendError'
 import type { ImpactPlan } from '@/lib/impactPlan'
 import { EVT_TRASH_CHANGED } from '@/lib/trash'
 import { ref } from 'vue'
+import { sameTarget, withTestResult } from '@/lib/serverRows'
 import type { SshAgentStatus } from '@/lib/sshAgentWarning'
 
 export type AuthMethod = 'agent' | 'key'
@@ -128,10 +129,20 @@ export const useServersStore = defineStore('servers', () => {
     await invoke('delete_vps_server', { id, expectedFingerprint })
   }
 
-  async function testConnection(id: string): Promise<TestConnectionResult> {
+  /**
+   * `reload: false` (a batch of tests) only updates the tested row the way the
+   * backend just stored it; the batch reloads the list once when it ends.
+   */
+  async function testConnection(id: string, { reload = true } = {}): Promise<TestConnectionResult> {
+    const tested = items.value.find((s) => s.id === id)
     const result = await invoke<TestConnectionResult>('test_vps_connection', { id })
-    // Reflect the freshly persisted status/last_checked_at in the list.
-    await fetchServers()
+    const i = items.value.findIndex((s) => s.id === id)
+    // An edit while the test ran: the backend kept the result off the row, so does the list.
+    if (i >= 0 && tested && sameTarget(items.value[i], tested)) {
+      items.value[i] = withTestResult(items.value[i], result, new Date().toISOString())
+    }
+    // Reflect the exact persisted status/last_checked_at in the list.
+    if (reload) await fetchServers()
     return result
   }
 

@@ -4,7 +4,7 @@
 // before any ssh process starts. Never exposes secrets. Each call that reached ssh is
 // logged for the server's Activity tab (lib/vps-log.mjs).
 
-import { db } from './store.mjs';
+import { db, nowRfc3339 } from './store.mjs';
 import { runOnServer } from './ssh.mjs';
 import { recordVpsRun } from './vps-log.mjs';
 
@@ -56,6 +56,30 @@ export function vpsList() {
     .join('\n');
 }
 
+// ssh itself exits 255 (connection lost, refused, auth); any other code is the
+// remote command's own result and says nothing about the server. The next test
+// replaces the generic code with the precise one. `server` is the row as read before
+// ssh ran: an edit meanwhile (another host, user, key) leaves the new target alone.
+// True when a live server was marked.
+export function noteRunExit(server, exitCode) {
+  if (exitCode !== 255) return false;
+  try {
+    const { changes } = db()
+      .prepare(
+        `UPDATE servers SET status = 'offline', last_checked_at = ?, last_error_code = 'unknown',
+           last_error_detail = 'ssh exited 255 during a command'
+         WHERE id = ? AND deleted_at IS NULL AND host = ? AND port = ? AND username = ?
+           AND auth_method = ? AND private_key_path IS ?`,
+      )
+      .run(nowRfc3339(), server.id, server.host, server.port, server.username, server.auth_method, server.private_key_path ?? null);
+    return changes > 0;
+  } catch (e) {
+    // The command already ran and its result still goes back; stdout is JSON-RPC only.
+    process.stderr.write(`vps_run: could not mark server ${server.id} offline: ${e.message}\n`);
+    return false;
+  }
+}
+
 /**
  * A refusal throws, so it comes back as a tool error (`isError`), never as a success.
  * `run` is injectable so a test can prove a refused call never spawns ssh.
@@ -74,5 +98,6 @@ export function vpsRun(a, { run = runOnServer } = {}) {
     timeoutMs: Math.max(1000, Math.min(120000, Number(a.timeout_ms) || 30000)),
   });
   recordVpsRun({ serverId: server.id, command: a.command, result: r, durationMs: Date.now() - started });
+  noteRunExit(server, r.exitCode);
   return `${r.ok ? '✓' : '✗'} ${server.label} (${server.host})\n\n${r.output}`;
 }

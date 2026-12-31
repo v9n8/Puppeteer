@@ -13,13 +13,12 @@ import { Copy, CopyPlus, MoreHorizontal, Trash2 } from 'lucide-vue-next'
 import { Button, DropdownItem, DropdownMenu, DropdownSeparator } from '@/components/ui'
 import DetailHeader from '@/components/listDetail/DetailHeader.vue'
 import { useToast } from '@/composables/useToast'
-import { relativeAge } from '@/lib/itemText'
 import ServerConfigForm, { type ServerPrefill } from '@/components/servers/ServerConfigForm.vue'
 import ServerActivity from '@/components/servers/ServerActivity.vue'
 import ServerOverview from '@/components/servers/ServerOverview.vue'
 import ServerProjects from '@/components/servers/ServerProjects.vue'
 import ServerStatusDot from '@/components/servers/ServerStatusDot.vue'
-import { serverDot, serverStatus, sshCommand } from '@/lib/serverRows'
+import { serverCheckAge, serverDot, serverStaleAge, serverStatus, sshCommand } from '@/lib/serverRows'
 import { DEFAULT_SERVER_TAB, serverTabFromQuery, visibleServerTabs, type ServerTabId } from '@/lib/serverTabs'
 import { onTablistKeydown } from '@/lib/tablistKeys'
 import { backendErrorText } from '@/lib/backendError'
@@ -87,12 +86,15 @@ function onKeydown(e: KeyboardEvent) {
 const meta = computed(() => {
   const s = props.server
   if (!s) return t('servers.detail.unsavedMeta')
+  const now = Date.now()
   const status = serverStatus(s)
-  const parts = [
-    `${s.username}@${s.host}:${s.port}`,
-    status === 'unknown' ? t('servers.list.status.notChecked') : t(`servers.list.status.${status}`),
-  ]
-  if (s.last_checked_at) parts.push(t('servers.detail.checked', { age: relativeAge(s.last_checked_at) }))
+  // Like the dot: a check over a day old no longer says how the server is.
+  const statusText = serverStaleAge(s, now, t) !== null
+    ? t('servers.freshness.stale')
+    : status === 'unknown' ? t('servers.list.status.notChecked') : t(`servers.list.status.${status}`)
+  const parts = [`${s.username}@${s.host}:${s.port}`, statusText]
+  const age = serverCheckAge(s, now, t)
+  if (age !== null) parts.push(t('servers.detail.checked', { age }))
   return parts.join(' · ')
 })
 
@@ -111,7 +113,7 @@ async function copySsh() {
   <section class="flex min-h-0 min-w-0 flex-1 flex-col" @keydown="onKeydown">
     <DetailHeader :title="liveLabel" :placeholder="t('servers.detail.newTitle')">
       <template v-if="server" #leading>
-        <ServerStatusDot :dot="serverDot(serverStatus(server), testing)" />
+        <ServerStatusDot :dot="serverDot(serverStatus(server), testing, serverStaleAge(server, Date.now(), t))" />
       </template>
       <template #meta>{{ meta }}</template>
       <template v-if="server" #actions>

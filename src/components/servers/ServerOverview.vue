@@ -11,8 +11,7 @@ import { Button, Spinner } from '@/components/ui'
 import DetailSection from '@/components/listDetail/DetailSection.vue'
 import ServerDiagnosis from '@/components/servers/ServerDiagnosis.vue'
 import ServerStatusDot from '@/components/servers/ServerStatusDot.vue'
-import { relativeAge } from '@/lib/itemText'
-import { serverDot, serverStatus } from '@/lib/serverRows'
+import { serverCheckAge, serverDot, serverStaleAge, serverStatus } from '@/lib/serverRows'
 import type { TestConnectionResult, VpsServer } from '@/stores/servers'
 
 const props = withDefaults(
@@ -33,11 +32,16 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 
-const dot = computed(() => serverDot(serverStatus(props.server), props.testing))
+const dot = computed(() =>
+  serverDot(serverStatus(props.server), props.testing, serverStaleAge(props.server, Date.now(), t)),
+)
+// The age already follows on this line: a stale dot is named just "Stale" here.
+const statusLabel = computed(() => (dot.value.tone === 'stale' ? t('servers.freshness.stale') : t(dot.value.labelKey)))
 // The stored check time, not this session's: a server checked yesterday says so.
-const lastChecked = computed(() => props.server.last_checked_at
-  ? t('servers.overview.lastChecked', { age: relativeAge(props.server.last_checked_at) })
-  : t('servers.overview.neverChecked'))
+const lastChecked = computed(() => {
+  const age = serverCheckAge(props.server, Date.now(), t)
+  return age !== null ? t('servers.overview.lastChecked', { age }) : t('servers.overview.neverChecked')
+})
 </script>
 
 <template>
@@ -52,7 +56,7 @@ const lastChecked = computed(() => props.server.last_checked_at
     <div class="flex items-center gap-3">
       <div class="flex min-w-0 flex-1 items-center gap-2 text-xs">
         <ServerStatusDot :dot="dot" />
-        <span class="shrink-0 font-medium">{{ t(dot.labelKey) }}</span>
+        <span class="shrink-0 font-medium">{{ statusLabel }}</span>
         <span class="min-w-0 truncate text-2xs text-muted-foreground">{{ lastChecked }}</span>
       </div>
       <Button
