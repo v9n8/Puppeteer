@@ -349,9 +349,8 @@ fn stop_gracefully(targets: Vec<StopTarget>, run_groups: &[u32], grace: Duration
 }
 
 /// Kill every registered run sidecar (and its CLI) and the warm translate /
-/// Slack / Skill eval / MCP setup sessions, so no
-/// `claude` / `codex` process lingers burning API tokens. Idempotent; also run
-/// on `RunEvent::Exit`.
+/// Skill eval / MCP setup sessions, so no `claude` / `codex` process lingers
+/// burning API tokens. Idempotent; also run on `RunEvent::Exit`.
 pub fn stop_app_sidecars(app: &AppHandle) {
     kill_runs(take_runs(app));
     stop_plumbing(app);
@@ -381,14 +380,10 @@ fn kill_runs(runs: Vec<RunHandles>) {
     });
 }
 
-/// Shut down the warm translate / Slack / MCP setup / session-title sessions.
+/// Shut down the warm translate / MCP setup / session-title sessions.
 fn stop_plumbing(app: &AppHandle) {
     let translate = app
         .state::<crate::commands::translate::TranslateState>()
-        .inner()
-        .clone();
-    let slack = app
-        .state::<crate::slack_threads::SlackTranslateState>()
         .inner()
         .clone();
     let mcp_setup = app
@@ -399,7 +394,6 @@ fn stop_plumbing(app: &AppHandle) {
         .map(|s| s.inner().clone());
     tauri::async_runtime::block_on(async move {
         translate.shutdown().await;
-        slack.0.shutdown().await;
         if let Some(mcp_setup) = mcp_setup {
             mcp_setup.shutdown().await;
         }

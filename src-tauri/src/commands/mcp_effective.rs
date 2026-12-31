@@ -4,8 +4,8 @@
 //! back on brings the child's own choice back. A child may not be switched on
 //! while its parent is off.
 //!
-//! The project setters (`mcp::set_project_*`), the session menu (`run_mcp`) and
-//! the Slack token lookup read the rule here, so it lives in one place.
+//! The project setters (`mcp::set_project_*`) and the session menu (`run_mcp`)
+//! read the rule here, so it lives in one place.
 
 use crate::commands::mcp::builtin_mcp_globally_enabled;
 use crate::db::Db;
@@ -39,7 +39,9 @@ pub async fn builtin_on_app_wide_now(db: &Db, name: &str) -> bool {
 }
 
 /// Ids of the user servers effectively on: switched on app-wide and, for `Some(project)`,
-/// switched on for that project.
+/// switched on for that project. Only tests read it now (its app caller went with Threads):
+/// they check a server's state through it.
+#[cfg(test)]
 pub async fn servers_on(db: &Db, project: Option<&str>) -> Result<HashSet<String>, sqlx::Error> {
     let ids: Vec<String> = match project {
         None => sqlx::query_scalar("SELECT id FROM mcp_servers WHERE enabled = 1 AND deleted_at IS NULL").fetch_all(db).await?,

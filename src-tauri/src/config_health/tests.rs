@@ -395,7 +395,6 @@ fn shapes_match_the_ui_fixture() {
             HealthEntity::new("project", "old-p", "old-p"),
         )
         .param("notes", "2")
-        .param("threads", "1")
         .fix("clear_dangling_project_refs", "configHealth.fix.clear_dangling_project_refs", false),
     ];
     let report = HealthReport {

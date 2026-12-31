@@ -34,8 +34,6 @@ const USER_TABLES: &[&str] = &[
     "azure_accounts",
     "google_accounts",
     "claude_accounts",
-    "slack_threads",
-    "slack_identities",
 ];
 
 pub async fn seed(db: &Db) -> Result<(), sqlx::Error> {
@@ -179,8 +177,6 @@ mod tests {
             crate::schedules::FEATURE,
             "orchestration.dev_servers",
             "library.skills_global",
-            "integrations.discord",
-            "integrations.telegram",
             crate::github_mentions::MENTIONS_FEATURE,
         ] {
             let (m, p) = crate::features::entry(id).unwrap();
@@ -189,7 +185,7 @@ mod tests {
             assert!(!crate::features::is_on(&db, id).await, "{id}");
         }
         // The off-by-default features users had before the registry still come on.
-        for id in ["productivity.calendar", "productivity.secret_vault", "integrations.slack"] {
+        for id in ["productivity.calendar", "productivity.secret_vault", "integrations.google"] {
             assert!(crate::features::is_on(&db, id).await, "{id}");
         }
     }
@@ -225,7 +221,7 @@ mod tests {
 
         assert_eq!(r.get("mcp_builtin_puppeteer_enabled").map(String::as_str), Some("false"));
         assert_eq!(r.get("feature.productivity.calendar").map(String::as_str), Some("false"));
-        assert_eq!(r.get("feature.integrations.slack").map(String::as_str), Some("true"));
+        assert_eq!(r.get("feature.integrations.google").map(String::as_str), Some("true"));
     }
 
     #[tokio::test]

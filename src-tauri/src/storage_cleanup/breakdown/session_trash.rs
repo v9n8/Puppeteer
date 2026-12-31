@@ -52,7 +52,6 @@ pub async fn trash_storage_sessions(app: AppHandle, db: State<'_, Db>, target: S
     let outcome = trash(&LOCK, &ctx, &target).await?;
     // The same notices a trash from History gives.
     if outcome.moved > 0 {
-        crate::slack_threads::emit_all_changed(&app);
         crate::item_links::emit_changed(&app, None);
         crate::commands::runs::notify_trash_changed(&app);
     }

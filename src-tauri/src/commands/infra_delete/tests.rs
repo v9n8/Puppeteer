@@ -2,7 +2,7 @@ use super::*;
 use crate::impact::{ImpactAction, ImpactKind};
 
 async fn db() -> Db {
-    let db = crate::slack_threads::tests::memory_db().await;
+    let db = crate::db::test_support::memory_db().await;
     sql(&db, "INSERT INTO projects (id, name, path, created_at) VALUES ('p3', 'proj3', '/tmp/p3', 'c')").await;
     db
 }

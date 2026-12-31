@@ -110,7 +110,6 @@ pub(crate) async fn run(app: &AppHandle, db: &Db, days: u32, trigger: &str) -> R
     tracing::info!(event = "storage_cleanup_done", trigger, days, files = outcome.files, bytes = outcome.bytes, errors = outcome.errors);
     // Runs purged from the Trash: the same notices a purge from the Trash gives.
     if outcome.per_category.iter().any(|c| c.id == CAT_TRASH && c.items > 0) {
-        crate::slack_threads::emit_all_changed(app);
         crate::item_links::emit_changed(app, None);
         crate::commands::runs::notify_trash_changed(app);
     }

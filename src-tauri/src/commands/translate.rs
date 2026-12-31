@@ -56,7 +56,7 @@ use tokio::sync::Mutex as TokioMutex;
 mod fallback;
 #[path = "translate_target.rs"]
 mod target;
-use target::{load_settings, read_settings, signature, TranslateSettings};
+use target::{signature, TranslateSettings};
 
 /// Cap on how much text we translate in one call — keeps the turn snappy and
 /// avoids handing the model a whole transcript by accident.
@@ -166,8 +166,8 @@ struct WarmSidecar {
 
 /// Holds the single warm translation sidecar (if any) and hands out turn ids.
 /// Cloning shares the same sidecar (the app's translate callers use one warm
-/// session). Other features may run their own instance (e.g. the Slack thread
-/// translator) so long jobs never block this one's FIFO.
+/// session). Other features run their own instance (MCP setup, session naming)
+/// so their turns never block this one's FIFO.
 #[derive(Clone)]
 pub struct TranslateState {
     inner: Arc<TokioMutex<Option<WarmSidecar>>>,
@@ -418,11 +418,6 @@ pub fn style_instruction(style: &str) -> &'static str {
     }
 }
 
-/// The user's `translate_style` setting (`natural` when unset).
-pub async fn load_style(db: &Db) -> Result<String, String> {
-    Ok(read_settings(db).await?.style)
-}
-
 fn build_prompt(source: &str, target_name: &str, style: &str) -> String {
     format!(
         "You are a professional translator. Translate the text delimited by <<<>>> into {target_name}.\n\
@@ -441,11 +436,11 @@ fn build_prompt(source: &str, target_name: &str, style: &str) -> String {
 const DEFAULT_CLAUDE_MODEL: &str = "haiku";
 
 /// Options that open the warm claude session. Every caller of this engine (UI
-/// translate, Slack thread translate, Skill eval) feeds it
-/// UNTRUSTED text, so the session is tool-less: `noTools` makes the sidecar
-/// strip every tool/MCP source and deny any call — a prompt injection in a Slack
-/// message or GitHub comment must not reach Bash/Write/WebFetch. Never pair it
-/// with `bypassPermissions`, which would auto-approve before any check runs.
+/// translate, Skill eval) feeds it UNTRUSTED text, so the session is tool-less:
+/// `noTools` makes the sidecar strip every tool/MCP source and deny any call — a
+/// prompt injection in a Slack message or GitHub comment must not reach
+/// Bash/Write/WebFetch. Never pair it with `bypassPermissions`, which would
+/// auto-approve before any check runs.
 fn session_options(model: &str, cwd: &str) -> serde_json::Value {
     let model = match model.trim() {
         "" => DEFAULT_CLAUDE_MODEL,
@@ -544,7 +539,6 @@ async fn spawn_warm(
 fn proc_label(kind: crate::procs::ProcKind, is_codex: bool) -> String {
     use crate::procs::ProcKind;
     let what = match kind {
-        ProcKind::SlackTranslate => "Slack translation session",
         ProcKind::McpSetup => "MCP setup session",
         ProcKind::SessionTitle => "Session naming session",
         _ => "Translation session",
@@ -807,22 +801,6 @@ async fn submit_on(
     Ok(turn_id)
 }
 
-/// Submit a ready-made prompt (no wrapping, no target language) as one turn
-/// on `state`'s warm sidecar. Engine/model/account come from settings. Returns
-/// `(turn id, event channel when want_events)`.
-pub async fn submit_prompt(
-    app: &AppHandle,
-    db: &Db,
-    state: &TranslateState,
-    prompt: String,
-    want_events: bool,
-) -> Result<(u64, Option<UnboundedReceiver<TurnEvent>>), String> {
-    if prompt.trim().is_empty() {
-        return Err(ERR_NOTHING_TO_TRANSLATE.to_string());
-    }
-    submit_with(app, db, state, load_settings(db).await?, prompt, want_events, None).await
-}
-
 /// The engine, model and account a caller picks for its side task (MCP "Add with AI"), in place
 /// of the translate settings. An empty model is the engine's own default; no account is the
 /// engine's default account.
@@ -832,7 +810,8 @@ pub struct SideTaskTarget<'a> {
     pub account_id: Option<&'a str>,
 }
 
-/// [`submit_prompt`] on the engine / model / account of `target`.
+/// A ready-made prompt (no wrapping, no target language) as one turn on `state`, on the
+/// engine / model / account of `target`.
 pub async fn submit_prompt_on(
     app: &AppHandle,
     db: &Db,
@@ -849,7 +828,7 @@ pub async fn submit_prompt_on(
     submit_with(app, db, state, settings, prompt, true, None).await
 }
 
-/// Shared body of `submit_on` and the `submit_prompt*` family: a turn id and
+/// Shared body of `submit_on` and [`submit_prompt_on`]: a turn id and
 /// channel, then the turn with its quota fallback (`fallback::start`).
 async fn submit_with(
     app: &AppHandle,

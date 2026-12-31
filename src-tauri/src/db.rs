@@ -192,10 +192,6 @@ mod run_transcript_chain_tests;
 mod note_reminder_switch_tests;
 
 #[cfg(test)]
-#[path = "db_thread_source_tests.rs"]
-mod thread_source_tests;
-
-#[cfg(test)]
 #[path = "db_run_pr_link_tests.rs"]
 mod run_pr_link_tests;
 
@@ -226,6 +222,10 @@ mod side_chat_titles_tests;
 #[cfg(test)]
 #[path = "db_remove_inbox_api_settings_tests.rs"]
 mod remove_inbox_api_settings_tests;
+
+#[cfg(test)]
+#[path = "db_remove_threads_tests.rs"]
+mod remove_threads_tests;
 
 #[cfg(test)]
 #[path = "db_begin_guard_tests.rs"]
@@ -829,40 +829,6 @@ mod tests {
         }
         // start_run_inner, and resume_run_with's two variants.
         assert_eq!(found, 3);
-    }
-
-    #[tokio::test]
-    async fn every_project_starts_with_slack_dms_off_and_opts_in_on_its_own() {
-        let db = db_before("0032").await;
-        // Before 0032 the column meant "follow the setting" and defaulted to 1.
-        sqlx::query("INSERT INTO projects (id, name, path, created_at) VALUES ('p1', 'a', '/a', 'c'), ('p2', 'b', '/b', 'c')")
-            .execute(&db)
-            .await
-            .unwrap();
-        sqlx::query("UPDATE projects SET slack_dm_read = 0 WHERE id = 'p2'").execute(&db).await.unwrap();
-
-        sqlx::migrate!("./migrations").run(&db).await.unwrap();
-
-        let dm = |id: &'static str| {
-            let db = db.clone();
-            async move {
-                sqlx::query_scalar::<_, i64>("SELECT slack_dm_read FROM projects WHERE id = ?")
-                    .bind(id)
-                    .fetch_one(&db)
-                    .await
-                    .unwrap()
-            }
-        };
-        assert_eq!((dm("p1").await, dm("p2").await), (0, 0));
-        // A project inserted without the column is off.
-        sqlx::query("INSERT INTO projects (id, name, path, created_at) VALUES ('p3', 'c', '/c', 'c')")
-            .execute(&db)
-            .await
-            .unwrap();
-        assert_eq!(dm("p3").await, 0);
-        // Opting one project in leaves the others off.
-        crate::slack_threads::dm::set_project(&db, "p1", true).await.unwrap();
-        assert_eq!((dm("p1").await, dm("p2").await, dm("p3").await), (1, 0, 0));
     }
 
     /// QO-08: routing rows recorded before 0055 keep their data and start with

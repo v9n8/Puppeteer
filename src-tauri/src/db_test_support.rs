@@ -1,7 +1,8 @@
 //! The app's own database file and a second connection writing to it, for tests of a
 //! transaction that must wait for another writer instead of failing with "database is locked".
 //! The in-memory test pools cannot show this: they have one connection and no busy wait.
-//! Also the in-memory database at an older schema that migration tests start from.
+//! Also the in-memory database at an older schema that migration tests start from, and the
+//! migrated in-memory database most command tests share.
 
 use super::{init_db, Db};
 use sqlx::sqlite::{SqliteConnectOptions, SqliteConnection, SqlitePoolOptions};
@@ -31,6 +32,28 @@ pub(crate) async fn db_before(cut: &str) -> Db {
     let pool = SqlitePoolOptions::new().max_connections(1).connect("sqlite::memory:").await.unwrap();
     migrate_where(&pool, |name| name < cut).await;
     pool
+}
+
+/// A fully migrated in-memory database with two projects, `p1` and `p2`.
+pub(crate) async fn memory_db() -> Db {
+    // The DB lives only as long as its one connection. With the default `test_before_acquire`,
+    // an acquire cancelled during its liveness ping (a test aborting a task that polls the DB)
+    // drops that connection, and the next query opens a fresh, empty DB ("no such table").
+    let db = SqlitePoolOptions::new()
+        .max_connections(1)
+        .test_before_acquire(false)
+        .connect("sqlite::memory:")
+        .await
+        .unwrap();
+    sqlx::migrate!("./migrations").run(&db).await.unwrap();
+    sqlx::query(
+        "INSERT INTO projects (id, name, path, created_at) VALUES \
+         ('p1', 'proj', '/tmp/p1', '2026-01-01'), ('p2', 'proj2', '/tmp/p2', '2026-01-01')",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    db
 }
 
 pub(crate) struct AppDb {

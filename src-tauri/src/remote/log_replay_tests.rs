@@ -117,7 +117,7 @@ async fn fixture(multi_run: bool, open: &[&str], runs: &[(&str, &str, Option<&st
     let project = TempTree::new("log-replay");
     std::fs::create_dir_all(project.path()).unwrap();
     // One connection holds the whole DB: no liveness ping that an aborted task
-    // could cancel and so drop it (as in `slack_threads` tests' `memory_db`).
+    // could cancel and so drop it (as in `db::test_support::memory_db`).
     let db = sqlx::sqlite::SqlitePoolOptions::new()
         .max_connections(1)
         .test_before_acquire(false)

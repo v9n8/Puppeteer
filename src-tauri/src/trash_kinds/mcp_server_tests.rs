@@ -5,10 +5,11 @@ use crate::commands::run_mcp::{list_run_mcp, run_uses_server, set_override};
 use crate::commands::settings_backup::Upsert;
 use crate::import::apply::{import_server, OnConflict, Pick, Status};
 use crate::secrets;
-use crate::slack_threads::token::{self, AuthCache, SecretLookup};
 use crate::trash_kinds::{list_trash_items_inner, purge_item_inner, restore_item_inner};
 use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
+
+/// The env key the Slack MCP server reads its token from.
+const TOKEN_ENV_KEY: &str = "SLACK_MCP_XOXP_TOKEN";
 
 /// `alpha` (`live`) and `slack` (`gone`, holding a Slack token as secret env) are on app-wide
 /// and for project `p1`, which has session `r1`. Each test sends `gone` to the Trash. The
@@ -30,13 +31,13 @@ async fn fixture() -> Fx {
         format!(
             "INSERT INTO mcp_servers (id, name, transport, command, env_keys, enabled, created_at, source_kind, source_ref, source_name) \
              VALUES ('{gone}', 'slack', 'stdio', 'slack-mcp', '[\"{}\"]', 1, 'c2', 'S2', '/x/.claude.json', 'slack')",
-            token::TOKEN_ENV_KEY
+            TOKEN_ENV_KEY
         ),
         format!("INSERT INTO project_mcp_servers (project_id, server_id, enabled_at) VALUES ('p1', 'live', 'c'), ('p1', '{gone}', 'c')"),
     ] {
         sqlx::query(&sql).execute(&db).await.unwrap();
     }
-    let env = HashMap::from([(token::TOKEN_ENV_KEY.to_string(), "xoxp-test-token".to_string())]);
+    let env = HashMap::from([(TOKEN_ENV_KEY.to_string(), "xoxp-test-token".to_string())]);
     secrets::set_mcp_secrets(&gone, &env, &HashMap::new()).unwrap();
     Fx { db, gone }
 }
@@ -74,7 +75,7 @@ async fn trash_keeps_row_secrets_links_and_overrides() {
     assert_eq!(names(live_servers(&db).await.unwrap()), ["alpha"]);
     assert!(live_server(&db, &gone).await.unwrap_err().starts_with("MCP server not found"));
     assert_eq!(live_server(&db, "live").await.unwrap().name, "alpha");
-    assert_eq!(secrets::get_mcp_secrets(&gone).env[token::TOKEN_ENV_KEY], "xoxp-test-token", "secrets stay until a purge");
+    assert_eq!(secrets::get_mcp_secrets(&gone).env[TOKEN_ENV_KEY], "xoxp-test-token", "secrets stay until a purge");
     assert_eq!(count(&db, "SELECT COUNT(*) FROM project_mcp_servers WHERE server_id = ?", &gone).await, 1);
     let key = format!("server:{gone}");
     assert_eq!(count(&db, "SELECT COUNT(*) FROM run_mcp_overrides WHERE server_key = ?", &key).await, 1);
@@ -191,12 +192,12 @@ async fn remote_toggles_hide_trashed_server() {
 #[tokio::test]
 async fn test_connection_reuses_stored_secrets_of_a_live_server_only() {
     let Fx { db, gone } = fixture().await;
-    let lent = |s: McpSecrets| s.env.get(token::TOKEN_ENV_KEY).cloned();
+    let lent = |s: McpSecrets| s.env.get(TOKEN_ENV_KEY).cloned();
     assert_eq!(lent(stored_secrets_if_live(&db, Some(gone.as_str())).await).as_deref(), Some("xoxp-test-token"));
     assert_eq!(lent(stored_secrets_if_live(&db, None).await), None, "a new server has none");
     // Secrets left in the store under an id with no row (a purge whose secret delete failed).
     let orphan = uuid::Uuid::new_v4().to_string();
-    let env = HashMap::from([(token::TOKEN_ENV_KEY.to_string(), "xoxp-test-token".to_string())]);
+    let env = HashMap::from([(TOKEN_ENV_KEY.to_string(), "xoxp-test-token".to_string())]);
     secrets::set_mcp_secrets(&orphan, &env, &HashMap::new()).unwrap();
     assert_eq!(lent(secrets::get_mcp_secrets(&orphan)).as_deref(), Some("xoxp-test-token"));
     assert_eq!(lent(stored_secrets_if_live(&db, Some(orphan.as_str())).await), None, "no row");
@@ -222,24 +223,6 @@ async fn a_failed_trash_read_lends_no_secrets_and_refuses_the_toggle() {
     db.close().await;
     assert!(stored_secrets_if_live(&db, Some(gone.as_str())).await.env.is_empty());
     assert!(remote_toggle_refused(&db, TABLE, &gone).await);
-}
-
-#[tokio::test]
-async fn slack_token_and_channel_sources_skip_trashed() {
-    let Fx { db, gone } = fixture().await;
-    let lookup: SecretLookup = Arc::new(|_: &str| Some("xoxp-test-token".to_string()));
-    let cache = AuthCache::default();
-    let token_ids = |s: Vec<token::TokenSource>| s.into_iter().map(|t| t.server_id).collect::<Vec<_>>();
-    assert_eq!(token_ids(token::sources(&db, &lookup, Some("p1")).await.unwrap()), [gone.clone()]);
-    let channel_ids = |s: Vec<crate::slack_threads::channel_info::SlackChannelSource>| {
-        s.into_iter().map(|c| c.server_id).collect::<Vec<_>>()
-    };
-    assert_eq!(channel_ids(crate::slack_threads::channel_info::list(&db, &lookup, &cache).await.unwrap()), [gone.clone()]);
-
-    trash(&db, &gone).await.unwrap();
-    assert!(token::sources(&db, &lookup, Some("p1")).await.unwrap().is_empty());
-    assert!(token::sources(&db, &lookup, None).await.unwrap().is_empty());
-    assert!(crate::slack_threads::channel_info::list(&db, &lookup, &cache).await.unwrap().is_empty());
 }
 
 #[tokio::test]

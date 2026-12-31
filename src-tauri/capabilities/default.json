@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Capability for the main window and pop-out (file viewer + permission + note capture + Notes (label secret-notes) + Slack threads + PR inbox + calendar + settings + stats) windows",
+  "description": "Capability for the main window and pop-out (file viewer + permission + note capture + Notes (label secret-notes) + PR inbox + calendar + settings + stats) windows",
   "windows": [
     "main",
     "fileviewer-*",
@@ -9,7 +9,6 @@
     "item-create",
     "secret-notes",
     "session-*",
-    "slack-threads",
     "pr-inbox",
     "calendar",
     "settings",
@@ -46,12 +45,7 @@
     "opener:default",
     {
       "identifier": "opener:allow-open-path",
-      "allow": [{ "path": "$HOME/**" }, { "path": "$HOME/.puppeteer/**" }, { "path": "$HOME/.puppeteer-dev/**" }],
-      "deny": [
-        { "path": "$HOME/.puppeteer/slack-threads/**" },
-        { "path": "$HOME/.puppeteer-dev/slack-threads/**" },
-        { "path": "$APPDATA/slack-threads/**" }
-      ]
+      "allow": [{ "path": "$HOME/**" }, { "path": "$HOME/.puppeteer/**" }, { "path": "$HOME/.puppeteer-dev/**" }]
     },
     {
       "identifier": "opener:allow-reveal-item-in-dir",

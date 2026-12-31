@@ -2,7 +2,7 @@ use super::*;
 
 #[tokio::test]
 async fn only_the_selection_bar_follows_its_switch() {
-    let db = crate::slack_threads::tests::memory_db().await;
+    let db = crate::db::test_support::memory_db().await;
     assert_eq!(require_source(&db, Some(SELECTION_SOURCE)).await, Ok(()), "on by default");
     crate::commands::settings::set_setting(&db, "feature.text_tools.selection.translate", "false")
         .await
@@ -297,10 +297,10 @@ fn recycle_limit_is_per_instance() {
     let shared = TranslateState::default();
     assert_eq!(shared.max_turns(false), MAX_TURNS_BEFORE_RECYCLE);
     assert!(shared.emit_events);
-    let slack = TranslateState::default().with_recycle_after(6).silent();
-    assert_eq!(slack.max_turns(false), 6);
-    assert_eq!(slack.max_turns(true), 1);
-    assert!(!slack.emit_events);
+    let side = TranslateState::default().with_recycle_after(6).silent();
+    assert_eq!(side.max_turns(false), 6);
+    assert_eq!(side.max_turns(true), 1);
+    assert!(!side.emit_events);
 }
 
 #[test]

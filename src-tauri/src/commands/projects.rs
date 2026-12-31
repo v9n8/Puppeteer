@@ -78,10 +78,6 @@ pub struct Project {
     /// Long pastes as a `.txt` attachment (#16, migration 0028).
     #[serde(default)]
     pub paste_as_file: crate::commands::paste_as_file::PasteAsFile,
-    /// Reading Slack DM threads for this project (#9, migration 0032): true opts in while the
-    /// `slack_dm_read` setting is on, false (the default) never reads them.
-    #[serde(default)]
-    pub slack_dm_read: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -778,7 +774,7 @@ pub(crate) async fn list_projects_inner(db: &Db) -> Result<Vec<Project>, String>
                 p.position, p.color, p.icon, p.hidden, \
                 p.default_engine_override, p.default_model_claude, p.default_model_codex, \
                 p.default_permission_mode, p.default_effort, p.default_style, p.enabled_models, \
-                p.paste_as_file, p.paste_as_file_max_chars, p.slack_dm_read, \
+                p.paste_as_file, p.paste_as_file_max_chars, \
                 COUNT(r.id) AS run_count, MAX(r.created_at) AS last_used_at \
          FROM projects p \
          LEFT JOIN runs r ON r.project_id = p.id AND r.deleted_at IS NULL \
@@ -817,7 +813,6 @@ pub(crate) async fn list_projects_inner(db: &Db) -> Result<Vec<Project>, String>
             hidden: row.get("hidden"),
             session_defaults: ProjectSessionDefaults::from_row(row),
             paste_as_file: crate::commands::paste_as_file::PasteAsFile::from_row(row),
-            slack_dm_read: row.get("slack_dm_read"),
         })
         .collect();
 
@@ -921,7 +916,6 @@ pub async fn add_project(webview: tauri::Webview, db: State<'_, Db>, payload: Ad
         hidden: false,
         session_defaults: ProjectSessionDefaults::default(),
         paste_as_file: Default::default(),
-        slack_dm_read: false,
     })
 }
 
@@ -1035,7 +1029,6 @@ pub async fn purge_project(
     let outcome =
         purge_project_inner(db.inner(), registry.inner(), conductor.as_ref().map(|c| c.inner()), &id).await?;
     crate::commands::runs::prune_run_audit(db.inner(), &outcome.deleted_ids).await;
-    crate::slack_threads::emit_all_changed(&app);
     crate::item_links::emit_changed(&app, None);
     if let Ok(app_data_dir) = crate::data_root::root_dir() {
         crate::aws_sandbox::remove_project_aws_config(&app_data_dir, &id);
@@ -1066,11 +1059,7 @@ pub(crate) async fn purge_project_inner(
         Some(true) => {}
     }
     let outcome = crate::commands::runs::purge_project_runs(db, registry, conductor, id).await?;
-    // Links of Slack threads / notes keyed by the project only (the
-    // link tables have no FK to runs).
-    crate::slack_threads::run_links::delete_for_project(db, id)
-        .await
-        .map_err(|e| e.to_string())?;
+    // Note links keyed by the project only (the link table has no FK to runs).
     crate::item_links::delete_for_project(db, id)
         .await
         .map_err(|e| e.to_string())?;
@@ -1156,7 +1145,7 @@ pub(crate) async fn project_by_id(db: &Db, id: &str) -> Result<Project, String> 
                 p.position, p.color, p.icon, p.hidden, \
                 p.default_engine_override, p.default_model_claude, p.default_model_codex, \
                 p.default_permission_mode, p.default_effort, p.default_style, p.enabled_models, \
-                p.paste_as_file, p.paste_as_file_max_chars, p.slack_dm_read, \
+                p.paste_as_file, p.paste_as_file_max_chars, \
                 COUNT(r.id) AS run_count, MAX(r.created_at) AS last_used_at \
          FROM projects p LEFT JOIN runs r ON r.project_id = p.id AND r.deleted_at IS NULL WHERE p.id = ? GROUP BY p.id"
     )
@@ -1190,7 +1179,6 @@ pub(crate) async fn project_by_id(db: &Db, id: &str) -> Result<Project, String> 
         hidden: row.get("hidden"),
         session_defaults: ProjectSessionDefaults::from_row(&row),
         paste_as_file: crate::commands::paste_as_file::PasteAsFile::from_row(&row),
-        slack_dm_read: row.get("slack_dm_read"),
     })
 }
 

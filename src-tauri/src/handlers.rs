@@ -112,27 +112,6 @@ macro_rules! register_commands {
         use crate::trash_kinds::{list_trash_items, purge_item, purge_trash_kind, restore_item};
         use crate::commands::instruction_checks::get_instruction_warnings;
         use crate::commands::memory::{memory_read, memory_write};
-        use crate::commands::slack_threads::{
-            add_slack_thread, check_slack_dm_scopes, delete_slack_threads, get_slack_thread,
-            get_slack_token_status, link_slack_thread_run, list_run_slack_threads, list_slack_channel_sources,
-            list_slack_thread_runs, list_slack_threads, mark_slack_thread_seen, open_slack_file, post_slack_thread_reply, refresh_slack_thread,
-            rename_slack_thread, reorder_slack_threads, retranslate_slack_thread, set_slack_thread_project,
-            translate_slack_reply, unlink_slack_thread_run, validate_slack_channel_source,
-        };
-        use crate::commands::thread_translate::{
-            get_thread_translate_defaults, retry_failed_translations, set_slack_thread_translate,
-            set_thread_translate_default,
-        };
-        use crate::commands::telegram_import::{
-            list_telegram_import_chats, telegram_export_import, telegram_export_inspect,
-        };
-        use crate::commands::discord_bot::{
-            add_discord_thread, delete_discord_bot, list_discord_bots, set_discord_bot_token, validate_discord_bot,
-        };
-        use crate::commands::telegram_bots::{
-            add_telegram_bot, add_telegram_bot_thread, list_telegram_bot_chats, list_telegram_bots,
-            list_telegram_recent_chains, remove_telegram_bot, set_telegram_chat_state, validate_telegram_bot,
-        };
         use crate::commands::item_links::{link_item_run, list_item_runs, list_run_items, unlink_item_run};
         use crate::commands::notes::{
             add_note, delete_note, delete_notes, list_notes, reorder_notes, set_note_fields, set_note_project,
@@ -507,47 +486,6 @@ macro_rules! register_commands {
             secret_note_set_fields,
             secret_note_set_public_reminder,
             secret_note_reminder_target,
-            add_slack_thread,
-            list_slack_threads,
-            get_slack_thread,
-            open_slack_file,
-            refresh_slack_thread,
-            retranslate_slack_thread,
-            translate_slack_reply,
-            post_slack_thread_reply,
-            mark_slack_thread_seen,
-            rename_slack_thread,
-            set_slack_thread_project,
-            reorder_slack_threads,
-            delete_slack_threads,
-            get_slack_token_status,
-            check_slack_dm_scopes,
-            list_slack_channel_sources,
-            validate_slack_channel_source,
-            link_slack_thread_run,
-            unlink_slack_thread_run,
-            list_slack_thread_runs,
-            list_run_slack_threads,
-            set_slack_thread_translate,
-            retry_failed_translations,
-            get_thread_translate_defaults,
-            set_thread_translate_default,
-            telegram_export_inspect,
-            telegram_export_import,
-            list_telegram_import_chats,
-            list_telegram_bots,
-            add_telegram_bot,
-            validate_telegram_bot,
-            remove_telegram_bot,
-            list_telegram_bot_chats,
-            set_telegram_chat_state,
-            list_telegram_recent_chains,
-            add_telegram_bot_thread,
-            list_discord_bots,
-            set_discord_bot_token,
-            validate_discord_bot,
-            delete_discord_bot,
-            add_discord_thread,
             link_item_run,
             unlink_item_run,
             list_item_runs,
@@ -644,9 +582,6 @@ macro_rules! register_commands {
             commands::paste_as_file::save_pasted_text,
             commands::paste_as_file::save_pasted_image,
             commands::run_resync::resync_run,
-            slack_threads::dm::get_slack_dm_read,
-            slack_threads::dm::set_slack_dm_read,
-            slack_threads::dm::set_project_slack_dm_read,
             commands::tool_permissions::list_project_tool_permissions,
             commands::tool_permissions::set_project_tool_permission,
             commands::tool_permissions::import_project_tool_permissions,

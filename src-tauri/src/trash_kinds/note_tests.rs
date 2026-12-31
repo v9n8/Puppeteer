@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::commands::notes::{add_note_inner, get_note, list_notes_inner};
-use crate::slack_threads::tests::memory_db;
+use crate::db::test_support::memory_db;
 use crate::trash_kinds::{list_trash_items_inner, purge_item_inner, restore_item_inner};
 
 async fn insert_run(db: &Db, id: &str) {

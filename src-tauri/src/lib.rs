@@ -39,7 +39,6 @@ mod schedules;
 mod secret_paths;
 mod secret_vault;
 mod secrets;
-mod slack_threads;
 mod startup_error;
 mod startup_timing;
 mod storage_cleanup;
@@ -322,30 +321,6 @@ pub fn run() {
             app.manage(commands::files::range::LargeTextCache::default());
             // One warm translation sidecar, shared by the app's translate callers.
             app.manage(TranslateState::default());
-            // Slack Thread Translate: its own warm translation sidecar (so long
-            // thread jobs never block the popover) and the
-            // fetch/translate job queue. Unfinished jobs resume after restart.
-            let slack_translate = slack_threads::SlackTranslateState::default();
-            app.manage(slack_translate.clone());
-            let slack_state = slack_threads::SlackThreadsState::for_app(
-                app.handle(),
-                app.state::<db::Db>().inner().clone(),
-                app_data_dir.clone(),
-                slack_translate,
-            );
-            app.manage(slack_state.clone());
-            // Telegram bots: one long-poll loop per bot while integrations.telegram is on.
-            app.manage(slack_threads::telegram::bot_poll::TelegramBotsState::for_app());
-            slack_threads::telegram::bot_poll::start(app.handle().clone());
-            {
-                let slack_state = slack_state.clone();
-                tauri::async_runtime::spawn({
-                    let slack_state = slack_state.clone();
-                    async move { slack_state.start_worker() }
-                });
-                // Re-queue threads a previous session left unfinished.
-                tauri::async_runtime::spawn(async move { slack_state.startup_recover().await });
-            }
             // Storage cleanup: an hourly check, cleaning at most once a day.
             storage_cleanup::runner::start(app.handle().clone(), app.state::<db::Db>().inner().clone());
             // Automatic backup (Settings › Devices › Backup): a check 30 s after start, then hourly.
@@ -404,9 +379,9 @@ pub fn run() {
                     conductor::mcp_http::follow(&app_handle, &conductor_state).await;
                 });
             }
-            // Web page captures were removed: drop their leftover files (the
-            // schema, `0001_init.sql`, has no tables for them).
-            startup_timing::phase("legacy_web_pages", || legacy_cleanup::remove_legacy_web_pages(&app_data_dir));
+            // Folders of removed features (web page captures, Threads), off the
+            // startup path: a large Threads download folder can take a while.
+            tauri::async_runtime::spawn_blocking(move || legacy_cleanup::remove_legacy_dirs(&app_data_dir));
             // Keep the broker alive for the whole app lifetime (Drop removes the
             // socket on exit).
             app.manage(broker_handle);

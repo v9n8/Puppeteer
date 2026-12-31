@@ -59,9 +59,9 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, menu: Menu<R>) -> Result<(), Stri
 mod tests {
     use super::*;
 
-    const POP_OUTS: [&str; 12] = [
+    const POP_OUTS: [&str; 11] = [
         "permission", "notes", "file-viewer", "settings", "calendar", "stats", "session",
-        "slack", "pr-inbox", "compact", "secret-notes", "item",
+        "pr-inbox", "compact", "secret-notes", "item",
     ];
 
     #[test]

@@ -1032,7 +1032,7 @@ mod tests {
 
     #[tokio::test]
     async fn trashed_server_is_gone_from_lists_and_by_id() {
-        let db = crate::slack_threads::tests::memory_db().await;
+        let db = crate::db::test_support::memory_db().await;
         for sql in [
             "INSERT INTO servers \
              (id, label, host, port, username, auth_method, created_at, deleted_at) \

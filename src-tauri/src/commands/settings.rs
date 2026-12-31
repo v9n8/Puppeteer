@@ -250,8 +250,6 @@ pub const PORTABLE_SETTING_KEYS: &[&str] = &[
     "enabled_models",
     // Secret notes auto-lock time (V3-41): applied again on the next vault status read.
     "secret_vault.auto_lock_minutes",
-    // Reading Slack DM threads (RT-27, `slack_threads::dm`).
-    "slack_dm_read",
     // Note deadline reminders (NT-07b).
     crate::commands::note_reminders::LEAD_SETTING,
     // PR Inbox poll period (DV-60); its seen set (`pr_inbox.seen`) is machine state and stays.
@@ -267,7 +265,7 @@ pub const PORTABLE_SETTING_KEYS: &[&str] = &[
 
 /// Key prefixes whose every row travels in a settings backup, for UI preferences stored as a
 /// family of keys (`palette.config`, `keymap.config`, …).
-pub const PORTABLE_SETTING_PREFIXES: &[&str] = &["palette.", "keymap.", "threads.translate_default."];
+pub const PORTABLE_SETTING_PREFIXES: &[&str] = &["palette.", "keymap."];
 
 /// Whether a settings backup carries `key`: [`PORTABLE_SETTING_KEYS`], the keys under
 /// [`PORTABLE_SETTING_PREFIXES`] and every key of the feature registry (`feature.*` and the

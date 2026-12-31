@@ -70,7 +70,6 @@ mod tests {
             "azure_sandbox_sync",
             "start_broker",
             "start_proxy",
-            "legacy_web_pages",
             "tray_init",
             "autostart_refresh",
         ] {
@@ -78,7 +77,7 @@ mod tests {
             let found = setup[at..].find(&call).unwrap_or_else(|| panic!("{name} is not timed after the step before it"));
             at += found + call.len();
         }
-        assert_eq!(setup.matches("startup_timing::phase(").count(), 12, "one wrap per step");
+        assert_eq!(setup.matches("startup_timing::phase(").count(), 11, "one wrap per step");
         assert!(setup[at..].contains("startup_timing::done(setup_started);"), "the total comes last");
     }
 }

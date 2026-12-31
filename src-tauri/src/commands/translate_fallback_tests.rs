@@ -73,7 +73,7 @@ async fn until(done: impl Fn() -> bool) {
 /// A database with a default Claude and Codex account of fresh ids (the quota
 /// memory is process-wide), on `engine`. Returns (db, claude id, codex id).
 async fn setup(engine: &str) -> (Db, String, String) {
-    let db = crate::slack_threads::tests::memory_db().await;
+    let db = crate::db::test_support::memory_db().await;
     let tag = uuid::Uuid::new_v4().to_string();
     let dir = std::env::temp_dir().join(format!("puppeteer-ux173-{tag}"));
     let (claude, codex) = (format!("cl-{tag}"), format!("cx-{tag}"));
@@ -96,7 +96,7 @@ async fn setup(engine: &str) -> (Db, String, String) {
 }
 
 async fn settings(db: &Db) -> TranslateSettings {
-    super::super::target::load_settings(db).await.unwrap()
+    super::super::target::for_run(db, None).await.unwrap()
 }
 
 #[tokio::test]

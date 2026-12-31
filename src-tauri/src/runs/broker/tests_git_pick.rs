@@ -89,7 +89,7 @@ fn selection_code_maps_every_prefix() {
 }
 
 async fn cloud_db(table: &str, links: &[&str], default: Option<&str>) -> crate::db::Db {
-    let db = crate::slack_threads::tests::memory_db().await;
+    let db = crate::db::test_support::memory_db().await;
     let (accounts, link, col) = match table {
         "aws" => ("aws_accounts", "project_aws_accounts", "aws_account_id"),
         _ => ("azure_accounts", "project_azure_accounts", "azure_account_id"),

@@ -199,8 +199,7 @@ fn the_sealed_payload_has_no_room_for_the_password() {
         serde_json::Value::Object(map) => map.keys().cloned().collect(),
         other => panic!("{other}"),
     };
-    // `bots` holds chat bot tokens (Telegram, Discord; `channels_backup::Tokens`), never this password.
-    let mut want = ["github", "gitlab", "mcp", "servers", "google_client", "google_accounts", "secret_vault", "bots"];
+    let mut want = ["github", "gitlab", "mcp", "servers", "google_client", "google_accounts", "secret_vault"];
     want.sort();
     assert_eq!(keys, want);
 }

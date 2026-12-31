@@ -176,14 +176,11 @@ fn stores_are_matched_by_identity_too() {
     // Allowed parts win when they are closer.
     assert!(!fx.policy.denies_by_id(&alias.join(".codex/sessions/2026/r.jsonl")));
     assert!(fx.policy.denies_by_id(&alias.join(".codex/auth.json")));
-    // App-data exceptions: Slack downloads stay readable.
+    // App-data exceptions: long pastes stay readable.
     let app = fx.home.join("Library/Application Support/io.github.v9n8.puppeteer");
-    fs::create_dir_all(app.join("slack-threads/t1")).unwrap();
-    fs::write(app.join("slack-threads/t1/a.png"), b"x").unwrap();
     fs::create_dir_all(app.join("pastes/r1")).unwrap();
     fs::write(app.join("pastes/r1/paste-1.txt"), b"x").unwrap();
     let policy = SecretPaths::new(Some(&fx.home), Some(&app));
-    assert!(policy.check(&app.join("slack-threads/t1/a.png").to_string_lossy()).is_ok());
     assert!(policy.check(&app.join("pastes/r1/paste-1.txt").to_string_lossy()).is_ok());
     assert!(policy.check(&app.join("server-keys/k").to_string_lossy()).is_err());
 }
@@ -315,7 +312,7 @@ impl RootsFixture {
         let (home, prod, dev) = crate::data_root::test_support::legacy_fixture(tree.path());
         let fx = RootsFixture { home, prod, dev, _tree: tree };
         for root in fx.all() {
-            for rel in ["data.db", "x", "claude-accounts/a1/.credentials.json", "logs/puppeteer.log", "slack-threads/f", "pastes/f"] {
+            for rel in ["data.db", "x", "claude-accounts/a1/.credentials.json", "logs/puppeteer.log", "pastes/f"] {
                 let file = root.join(rel);
                 fs::create_dir_all(file.parent().unwrap()).unwrap();
                 fs::write(&file, b"x").unwrap();
@@ -349,7 +346,7 @@ impl RootsFixture {
     }
 }
 
-const READABLE_PARTS: [&str; 3] = ["logs/puppeteer.log", "slack-threads/f", "pastes/f"];
+const READABLE_PARTS: [&str; 2] = ["logs/puppeteer.log", "pastes/f"];
 
 #[test]
 fn every_puppeteer_root_is_denied_in_every_layout() {
@@ -368,7 +365,7 @@ fn every_puppeteer_root_is_denied_in_every_layout() {
 }
 
 #[test]
-fn only_the_active_roots_logs_slack_files_and_pastes_are_readable() {
+fn only_the_active_roots_logs_and_pastes_are_readable() {
     let fx = RootsFixture::new();
     for root in fx.layouts() {
         let policy = SecretPaths::with_data_root(Some(&fx.home), &root);

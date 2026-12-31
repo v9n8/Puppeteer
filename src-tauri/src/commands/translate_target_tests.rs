@@ -54,7 +54,7 @@ async fn run(db: &Db, id: &str, engine: &str, claude: Option<&str>, codex: Optio
 
 #[tokio::test]
 async fn a_codex_session_translates_on_its_engine_account_and_translation_model() {
-    let db = crate::slack_threads::tests::memory_db().await;
+    let db = crate::db::test_support::memory_db().await;
     claude_account(&db, "cl-a", true).await;
     codex_account(&db, "cx-a", true).await;
     let b_home = codex_account(&db, "cx-b", false).await;
@@ -73,7 +73,7 @@ async fn a_codex_session_translates_on_its_engine_account_and_translation_model(
 
 #[tokio::test]
 async fn a_claude_session_translates_with_its_account() {
-    let db = crate::slack_threads::tests::memory_db().await;
+    let db = crate::db::test_support::memory_db().await;
     claude_account(&db, "cl-a", true).await;
     let b_dir = claude_account(&db, "cl-b", false).await;
     set_setting(&db, "translate_engine", "codex").await.unwrap();
@@ -89,7 +89,7 @@ async fn a_claude_session_translates_with_its_account() {
 
 #[tokio::test]
 async fn outside_a_session_the_translate_engine_uses_its_default_account() {
-    let db = crate::slack_threads::tests::memory_db().await;
+    let db = crate::db::test_support::memory_db().await;
     let a_dir = claude_account(&db, "cl-a", true).await;
     let a_home = codex_account(&db, "cx-a", true).await;
     set_setting(&db, "translate_engine", "codex").await.unwrap();
@@ -98,14 +98,14 @@ async fn outside_a_session_the_translate_engine_uses_its_default_account() {
     assert_eq!(s.account_id.as_deref(), Some("cx-a"));
 
     set_setting(&db, "translate_engine", "claude").await.unwrap();
-    let s = load_settings(&db).await.unwrap();
+    let s = for_run(&db, None).await.unwrap();
     assert_eq!((s.engine.as_str(), s.claude_config_dir.as_deref()), ("claude", Some(a_dir.as_str())));
     assert_eq!(s.codex_home, None);
 }
 
 #[tokio::test]
 async fn an_unknown_run_or_a_lost_account_falls_back_to_the_settings() {
-    let db = crate::slack_threads::tests::memory_db().await;
+    let db = crate::db::test_support::memory_db().await;
     set_setting(&db, "translate_engine", "codex").await.unwrap();
     let s = for_run(&db, Some("no-such-run")).await.unwrap();
     assert_eq!(s.engine, "codex");
@@ -172,7 +172,7 @@ fn a_codex_translate_model_off_moves_or_goes_empty() {
 
 #[tokio::test]
 async fn a_run_translates_within_its_projects_list() {
-    let db = crate::slack_threads::tests::memory_db().await;
+    let db = crate::db::test_support::memory_db().await;
     scanned_aliases(&db).await;
     set_setting(&db, "translate_engine", "claude").await.unwrap();
     sqlx::query("UPDATE projects SET enabled_models = ? WHERE id = 'p1'").bind(without_haiku_json()).execute(&db).await.unwrap();
@@ -187,19 +187,19 @@ async fn a_run_translates_within_its_projects_list() {
 
 #[tokio::test]
 async fn without_a_project_only_the_global_list_applies() {
-    let db = crate::slack_threads::tests::memory_db().await;
+    let db = crate::db::test_support::memory_db().await;
     scanned_aliases(&db).await;
     set_setting(&db, "translate_engine", "claude").await.unwrap();
     set_setting(&db, crate::model_policy::SETTING, &without_haiku_json()).await.unwrap();
-    assert_eq!(load_settings(&db).await.unwrap().model, "claude-opus-5-5");
+    assert_eq!(for_run(&db, None).await.unwrap().model, "claude-opus-5-5");
     // Nothing on: Claude leaves the model to the CLI.
     set_setting(&db, crate::model_policy::SETTING, r#"{"claude":[],"codex":[]}"#).await.unwrap();
-    let s = load_settings(&db).await.unwrap();
+    let s = for_run(&db, None).await.unwrap();
     assert_eq!((s.model.as_str(), s.cli_default_model), ("", true));
     // A Codex translate model that is off with nothing on: no model is set.
     set_setting(&db, "translate_engine", "codex").await.unwrap();
     set_setting(&db, "translate_codex_model", "gpt-5.4").await.unwrap();
-    assert_eq!(load_settings(&db).await.unwrap().model, "");
+    assert_eq!(for_run(&db, None).await.unwrap().model, "");
 }
 
 /// A session's translation checks its model once, on the settings it runs on (the
@@ -209,7 +209,7 @@ async fn without_a_project_only_the_global_list_applies() {
 async fn the_model_is_resolved_and_logged_once_per_call() {
     let (lines, _guard) = crate::log_capture::at(tracing::Level::INFO).with_second_dispatcher().start();
     let moves = || lines.text().matches("translate_model_off").count();
-    let db = crate::slack_threads::tests::memory_db().await;
+    let db = crate::db::test_support::memory_db().await;
     scanned_aliases(&db).await;
     set_setting(&db, "translate_engine", "claude").await.unwrap();
     // Haiku is off everywhere; the project also turns off the global pick.

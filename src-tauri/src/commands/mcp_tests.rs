@@ -115,18 +115,14 @@ fn gates(pairs: &[(&str, &str)]) -> crate::commands::mcp_tool_groups::BuiltinGat
 
 #[test]
 fn builtin_gates_follow_the_feature_tree() {
-    // Fresh install: notes on; slack (+ discord, telegram), vps, aws, azure, schedules, dev servers
-    // and the Google account off.
+    // Fresh install: notes on; vps, aws, azure, schedules, dev servers and the Google account off.
     let g = gates(&[]);
     assert!(g.puppeteer && !g.google);
-    let fresh = ["slack", "discord_threads", "telegram_threads", "vps", "aws", "azure", "schedules", "dev_servers"];
+    let fresh = ["vps", "aws", "azure", "schedules", "dev_servers"];
     assert_eq!(g.disabled_groups, fresh);
 
     let all_on = [
         ("feature.integrations.google", "true"),
-        ("feature.integrations.slack", "true"),
-        ("feature.integrations.discord", "true"),
-        ("feature.integrations.telegram", "true"),
         ("feature.infra_access.vps", "true"),
         ("feature.infra_access.aws", "true"),
         ("feature.infra_access.azure", "true"),
@@ -143,14 +139,14 @@ fn builtin_gates_follow_the_feature_tree() {
     assert_eq!(gates(&rows).disabled_groups, ["notes"]);
 
     let mut rows = all_on.to_vec();
+    rows.push(("feature.infra_access", "false"));
+    assert_eq!(gates(&rows).disabled_groups, ["vps", "aws", "azure"]);
+
+    let mut rows = all_on.to_vec();
     rows.push(("feature.integrations", "false"));
     let g = gates(&rows);
     assert!(!g.google);
-    assert_eq!(g.disabled_groups, ["slack", "discord_threads", "telegram_threads"]);
-
-    // Thread tools serve all three sources: one on keeps them (DV-91).
-    let g = gates(&[("feature.integrations.telegram", "true")]).disabled_groups;
-    assert!(g.contains(&"slack") && g.contains(&"discord_threads") && !g.contains(&"telegram_threads"));
+    assert!(g.disabled_groups.is_empty());
 
     // The puppeteer prop reads the MCP page's legacy switch.
     let mut rows = all_on.to_vec();
@@ -166,15 +162,15 @@ fn builtin_gates_on_an_unreadable_tree_give_nothing() {
     assert_eq!(
         g.disabled_groups,
         [
-            "notes", "slack", "discord_threads", "telegram_threads", "vps", "aws", "azure", "schedules",
-            "dev_servers", "code_index", "session_history", "github_inbox"
+            "notes", "vps", "aws", "azure", "schedules", "dev_servers", "code_index", "session_history",
+            "github_inbox"
         ]
     );
 }
 
 #[test]
 fn plan_mode_hides_the_dev_server_tools_only() {
-    let rows = [("feature.orchestration.dev_servers", "true"), ("feature.integrations.slack", "true")]
+    let rows = [("feature.orchestration.dev_servers", "true"), ("feature.infra_access.vps", "true")]
         .iter()
         .map(|(k, v)| (k.to_string(), v.to_string()))
         .collect();

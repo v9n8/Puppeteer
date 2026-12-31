@@ -21,7 +21,7 @@ use crate::test_sources::sources;
 use std::path::Path;
 
 /// Helpers whose first statement is a read.
-const READ_FIRST: [&str; 4] = ["plan_delete", "plan_disable", "plan_for", "upsert_chat"];
+const READ_FIRST: [&str; 3] = ["plan_delete", "plan_disable", "plan_for"];
 
 /// Helpers whose first statement is a write (each body checked).
 const WRITE_FIRST: [&str; 5] = ["clear_project_links", "insert_rows", "insert_turn_rows", "put", "save_baseline"];

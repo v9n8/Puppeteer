@@ -4,7 +4,7 @@
 use super::*;
 use crate::commands::vps_servers::list_servers;
 use crate::secrets;
-use crate::slack_threads::tests::memory_db;
+use crate::db::test_support::memory_db;
 use crate::trash_kinds::{list_trash_items_inner, purge_item_inner, restore_item_inner};
 
 /// Two live servers mapped to `memory_db`'s seeded `p1`; unique ids because the

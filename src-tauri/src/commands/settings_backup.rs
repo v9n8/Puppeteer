@@ -3,12 +3,12 @@
 //!
 //! The file is JSON (`*.puppeteer-backup`). It holds the portable app settings, the Skills / Rules
 //! library (file contents included) with their groups, the Agents / Commands library, MCP servers,
-//! VPS servers, account metadata (GitHub, GitLab, AWS, Azure, Google, Claude, Codex), notes and Slack threads (messages and
-//! translations; attachments are re-downloaded) and projects with their repos, enabled
-//! Skills / Rules / groups / Agents / Commands / MCP / VPS servers, account links, defaults for new
-//! sessions, standing tool permissions. Sessions and usage history stay; their bookmarks travel (to
-//! the same session, if the target has it). Response styles travel too (a project's own ones with
-//! their project). Nothing in the trash is exported (nor bookmarks on a trashed session).
+//! VPS servers, account metadata (GitHub, GitLab, AWS, Azure, Google, Claude, Codex), notes and
+//! projects with their repos, enabled Skills / Rules / groups / Agents / Commands / MCP / VPS
+//! servers, account links, defaults for new sessions, standing tool permissions. Sessions and usage
+//! history stay; their bookmarks travel (to the same session, if the target has it). Response
+//! styles travel too (a project's own ones with their project). Nothing in the trash is exported
+//! (nor bookmarks on a trashed session).
 //!
 //! Secrets (PATs, MCP env/header VALUEs, Google OAuth client + refresh tokens, SSH passphrases and
 //! Puppeteer-managed private key files) are only exported when the user gives a password: they are
@@ -18,8 +18,7 @@
 //! Import merges by name: an item whose name/label exists locally is overwritten with the
 //! imported version, a new one is created, and nothing local is ever deleted. Notes
 //! match by id and are overwritten only when the backup's `updated_at` is newer; a note field
-//! absent from the backup keeps its local value. Slack threads by channel + thread ts,
-//! projects by path then name (paths under the
+//! absent from the backup keeps its local value. Projects by path then name (paths under the
 //! exporting machine's home are moved under this one's; a missing project folder is created only
 //! when the user allows it). Library files replaced by an import are moved to the legacy backups
 //! first.
@@ -29,11 +28,9 @@ use crate::commands::library_items::{self, LibraryKind};
 use crate::commands::mcp::McpServer;
 use crate::commands::projects::{check_appearance, PROJECT_COLORS, PROJECT_ICONS};
 use crate::commands::settings::is_portable_setting;
-use crate::commands::settings_backup_threads::{after_thread_import, revive_thread, thread_by_key, trashed_thread_count, ThreadOrigin};
-use crate::commands::{channels_backup as cb, mcp, rules, skills, vps_servers, worktree_scripts_backup as ws};
+use crate::commands::{mcp, rules, skills, vps_servers, worktree_scripts_backup as ws};
 use crate::db::Db;
 use crate::secrets::{self, GoogleClientCreds, McpSecrets};
-use crate::slack_threads::store as slack_store;
 use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine;
 use dryoc::classic::crypto_aead_xchacha20poly1305_ietf::{
@@ -86,6 +83,9 @@ mod tests_more;
 #[cfg(test)]
 #[path = "settings_backup/home_remap_import_tests.rs"]
 mod home_remap_import_tests;
+#[cfg(test)]
+#[path = "settings_backup/old_threads_import_tests.rs"]
+mod old_threads_import_tests;
 
 const FORMAT: &str = "puppeteer-settings-backup";
 const VERSION: u32 = 1;
@@ -155,12 +155,6 @@ struct Bundle {
     #[serde(default)]
     notes: Vec<NoteEntry>,
     #[serde(default)]
-    slack_threads: Vec<SlackThreadEntry>,
-    #[serde(default)]
-    slack_users: Vec<SlackUserEntry>,
-    #[serde(default)]
-    slack_channels: Vec<SlackChannelEntry>,
-    #[serde(default)]
     projects: Vec<ProjectEntry>,
     #[serde(default)]
     bookmarks: Vec<BookmarkEntry>,
@@ -172,8 +166,6 @@ struct Bundle {
     worktree_scripts: ws::WorktreeScriptsBackup,
     #[serde(default)]
     archived_runs: Vec<crate::commands::run_archive_backup::ArchivedRunEntry>,
-    #[serde(default)]
-    bots: cb::Backup,
     /// `$HOME` of the exporting machine: project paths under it are moved under this machine's.
     #[serde(default)]
     home_dir: Option<String>,
@@ -259,10 +251,6 @@ struct ProjectEntry {
     /// Long pastes as a `.txt` (#16). Older backups have none: a matched project keeps its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     paste_as_file: Option<crate::commands::paste_as_file::PasteAsFile>,
-    /// The project's Slack DM opt-in (#9). Older backups have none (their `slack_dm_read` meant
-    /// "follow the setting" and is ignored): kept as is.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    slack_dm_opt_in: Option<bool>,
 }
 
 /// One standing tool decision of a project (`commands::tool_permissions`).
@@ -527,134 +515,6 @@ struct ResponseStyleEntry {
     builtin_key: Option<String>,
 }
 
-/// A fetched Slack thread with its messages (original + Vietnamese) and file metadata. File
-/// contents are not carried: an imported thread is re-fetched, which downloads them again.
-#[derive(Serialize, Deserialize)]
-struct SlackThreadEntry {
-    id: String,
-    title: String,
-    #[serde(default)]
-    title_custom: bool,
-    position: i64,
-    created_at: String,
-    updated_at: String,
-    #[serde(default)]
-    workspace_domain: Option<String>,
-    #[serde(default)]
-    team_id: Option<String>,
-    #[serde(default)]
-    workspace: Option<String>,
-    #[serde(default)]
-    channel_id: Option<String>,
-    #[serde(default)]
-    channel: Option<String>,
-    #[serde(default)]
-    thread_ts: Option<String>,
-    #[serde(default)]
-    thread_url: Option<String>,
-    #[serde(default)]
-    fetched_at: Option<String>,
-    #[serde(default)]
-    reply_count: i64,
-    #[serde(default)]
-    last_reply_ts: Option<String>,
-    #[serde(default)]
-    last_seen_ts: Option<String>,
-    #[serde(default)]
-    search_text: String,
-    #[serde(default)]
-    legacy: bool,
-    #[serde(default)]
-    legacy_content: Option<String>,
-    #[serde(default)]
-    project: Option<ProjectRef>,
-    #[serde(default)]
-    messages: Vec<SlackMessageEntry>,
-    #[serde(default)]
-    files: Vec<SlackFileEntry>,
-    #[serde(flatten)]
-    origin: ThreadOrigin,
-}
-
-#[derive(Serialize, Deserialize)]
-struct SlackMessageEntry {
-    ts: String,
-    seq: i64,
-    #[serde(default)]
-    user_id: Option<String>,
-    #[serde(default)]
-    bot_id: Option<String>,
-    #[serde(default)]
-    author_name: Option<String>,
-    #[serde(default)]
-    author_icon_url: Option<String>,
-    #[serde(default)]
-    subtype: Option<String>,
-    text_raw: String,
-    #[serde(default)]
-    text_vi: Option<String>,
-    src_hash: String,
-    translate_status: String,
-    #[serde(default)]
-    edited_ts: Option<String>,
-    /// JSON, as stored.
-    #[serde(default)]
-    reactions: String,
-    /// JSON array of the EXPORTED `files[].id`.
-    #[serde(default)]
-    file_ids: String,
-}
-
-#[derive(Serialize, Deserialize)]
-struct SlackFileEntry {
-    id: String,
-    slack_file_id: String,
-    #[serde(default)]
-    message_ts: Option<String>,
-    name: String,
-    #[serde(default)]
-    title: Option<String>,
-    #[serde(default)]
-    mime: Option<String>,
-    #[serde(default)]
-    filetype: Option<String>,
-    #[serde(default)]
-    size: i64,
-    #[serde(default)]
-    remote_updated: Option<i64>,
-    #[serde(default)]
-    permalink: Option<String>,
-    #[serde(default)]
-    width: Option<i64>,
-    #[serde(default)]
-    height: Option<i64>,
-}
-
-/// Cached Slack user names, so imported messages show authors before the first re-fetch.
-#[derive(Serialize, Deserialize)]
-struct SlackUserEntry {
-    team_id: String,
-    user_id: String,
-    #[serde(default)]
-    display_name: Option<String>,
-    #[serde(default)]
-    real_name: Option<String>,
-    #[serde(default)]
-    avatar_url: Option<String>,
-    #[serde(default)]
-    is_bot: bool,
-}
-
-#[derive(Serialize, Deserialize)]
-struct SlackChannelEntry {
-    team_id: String,
-    channel_id: String,
-    #[serde(default)]
-    name: Option<String>,
-    #[serde(default)]
-    kind: Option<String>,
-}
-
 #[derive(Clone, Serialize, Deserialize)]
 struct SealedSecrets {
     kdf: String,
@@ -684,8 +544,6 @@ struct SecretPayload {
     /// password, so it needs that password too once imported.
     #[serde(default)]
     secret_vault: Option<crate::secret_vault::VaultData>,
-    #[serde(default)]
-    bots: cb::Tokens,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -774,14 +632,12 @@ impl Bundle {
             ("claudeAccounts", self.claude_accounts.len()),
             ("codexAccounts", self.codex_accounts.len()),
             ("notes", self.notes.len()),
-            ("slackThreads", self.slack_threads.len()),
             ("projects", self.projects.len()),
             ("bookmarks", self.bookmarks.len()),
             ("responseStyles", self.response_styles.len()),
             ("sessionFlags", self.session_flags.flags.len()),
             ("archivedSessions", self.archived_runs.len()),
             ("worktreeScripts", self.worktree_scripts.scripts.len()),
-            ("channelBots", self.bots.count()),
         ]
         .into_iter()
         .map(|(k, v)| (k.to_string(), v))
@@ -1164,7 +1020,7 @@ async fn collect(
             is_default: row.get::<i64, _>("is_default") != 0,
         });
     }
-    let mut secret = match with_secrets {
+    let secret = match with_secrets {
         true => secret_reads::read(ids).await?,
         false => SecretPayload::default(),
     };
@@ -1192,7 +1048,6 @@ async fn collect(
 
     let notes = notes_backup::collect(db).await?;
 
-    let (slack_threads, slack_users, slack_channels) = collect_slack(db).await?;
     let projects = collect_projects(db).await?;
     let bookmarks = sqlx::query(
         "SELECT b.run_id, r.session_id, b.log_offset, b.side, b.label, b.created_at \
@@ -1239,16 +1094,12 @@ async fn collect(
         claude_accounts,
         codex_accounts,
         notes,
-        slack_threads,
-        slack_users,
-        slack_channels,
         projects,
         bookmarks,
         response_styles,
         session_flags: crate::commands::session_flags_backup::collect(db).await?,
         worktree_scripts: ws::collect(db).await?,
         archived_runs: crate::commands::run_archive_backup::collect(db).await?,
-        bots: cb::collect(db, with_secrets, &mut secret.bots).await?,
         home_dir: items::local_home(),
         secrets: None,
     };
@@ -1345,7 +1196,7 @@ async fn collect_projects(db: &Db) -> Result<Vec<ProjectEntry>, String> {
     let mut out = Vec::new();
     for row in sqlx::query(
         "SELECT p.id, p.name, p.path, p.github_owner, p.github_repo, p.default_engine, p.created_at, \
-                p.position, p.color, p.icon, p.hidden, p.paste_as_file, p.paste_as_file_max_chars, p.slack_dm_read, \
+                p.position, p.color, p.icon, p.hidden, p.paste_as_file, p.paste_as_file_max_chars, \
                 gh.label AS github_account, gl.label AS gitlab_account, aws.label AS aws_account, az.label AS azure_account, \
                 cl.label AS claude_account, cx.label AS codex_account \
          FROM projects p \
@@ -1511,153 +1362,9 @@ async fn collect_projects(db: &Db) -> Result<Vec<ProjectEntry>, String> {
             session_defaults,
             tool_permissions,
             paste_as_file: Some(crate::commands::paste_as_file::PasteAsFile::from_row(&row)),
-            slack_dm_opt_in: Some(row.get("slack_dm_read")),
         });
     }
     Ok(out)
-}
-
-async fn collect_slack(
-    db: &Db,
-) -> Result<
-    (
-        Vec<SlackThreadEntry>,
-        Vec<SlackUserEntry>,
-        Vec<SlackChannelEntry>,
-    ),
-    String,
-> {
-    let err = |e: sqlx::Error| e.to_string();
-    let mut threads = Vec::new();
-    for row in sqlx::query(
-        "SELECT t.id, t.title, t.title_custom, t.position, t.created_at, t.updated_at, \
-                t.workspace_domain, t.team_id, t.workspace, t.channel_id, t.channel, t.thread_ts, \
-                t.thread_url, t.fetched_at, t.reply_count, t.last_reply_ts, t.last_seen_ts, \
-                t.search_text, t.legacy, t.legacy_content, \
-                p.name AS project_name, p.path AS project_path \
-         FROM slack_threads t LEFT JOIN projects p ON p.id = t.project_id \
-         WHERE t.deleted_at IS NULL ORDER BY t.position",
-    )
-    .fetch_all(db)
-    .await
-    .map_err(err)?
-    {
-        let id: String = row.get("id");
-        let messages = sqlx::query(
-            "SELECT ts, seq, user_id, bot_id, author_name, author_icon_url, subtype, text_raw, \
-                    text_vi, src_hash, translate_status, edited_ts, reactions, file_ids \
-             FROM slack_messages WHERE thread_id = ? ORDER BY seq",
-        )
-        .bind(&id)
-        .fetch_all(db)
-        .await
-        .map_err(err)?
-        .iter()
-        .map(|m| SlackMessageEntry {
-            ts: m.get("ts"),
-            seq: m.get("seq"),
-            user_id: m.get("user_id"),
-            bot_id: m.get("bot_id"),
-            author_name: m.get("author_name"),
-            author_icon_url: m.get("author_icon_url"),
-            subtype: m.get("subtype"),
-            text_raw: m.get("text_raw"),
-            text_vi: m.get("text_vi"),
-            src_hash: m.get("src_hash"),
-            translate_status: m.get("translate_status"),
-            edited_ts: m.get("edited_ts"),
-            reactions: m.get("reactions"),
-            file_ids: m.get("file_ids"),
-        })
-        .collect();
-        // Legacy zip files (no Slack file id) can't be fetched again, so they are left out.
-        let files = sqlx::query(
-            "SELECT id, slack_file_id, message_ts, name, title, mime, filetype, size, \
-                    remote_updated, permalink, width, height \
-             FROM slack_files WHERE thread_id = ? AND slack_file_id IS NOT NULL ORDER BY created_at",
-        )
-        .bind(&id)
-        .fetch_all(db)
-        .await
-        .map_err(err)?
-        .iter()
-        .map(|f| SlackFileEntry {
-            id: f.get("id"),
-            slack_file_id: f.get("slack_file_id"),
-            message_ts: f.get("message_ts"),
-            name: f.get("name"),
-            title: f.get("title"),
-            mime: f.get("mime"),
-            filetype: f.get("filetype"),
-            size: f.get("size"),
-            remote_updated: f.get("remote_updated"),
-            permalink: f.get("permalink"),
-            width: f.get("width"),
-            height: f.get("height"),
-        })
-        .collect();
-        let name: Option<String> = row.get("project_name");
-        let path: Option<String> = row.get("project_path");
-        threads.push(SlackThreadEntry {
-            origin: ThreadOrigin::load(db, &id).await.map_err(err)?,
-            id,
-            title: row.get("title"),
-            title_custom: row.get::<i64, _>("title_custom") != 0,
-            position: row.get("position"),
-            created_at: row.get("created_at"),
-            updated_at: row.get("updated_at"),
-            workspace_domain: row.get("workspace_domain"),
-            team_id: row.get("team_id"),
-            workspace: row.get("workspace"),
-            channel_id: row.get("channel_id"),
-            channel: row.get("channel"),
-            thread_ts: row.get("thread_ts"),
-            thread_url: row.get("thread_url"),
-            fetched_at: row.get("fetched_at"),
-            reply_count: row.get("reply_count"),
-            last_reply_ts: row.get("last_reply_ts"),
-            last_seen_ts: row.get("last_seen_ts"),
-            search_text: row.get("search_text"),
-            legacy: row.get::<i64, _>("legacy") != 0,
-            legacy_content: row.get("legacy_content"),
-            project: name.zip(path).map(|(name, path)| ProjectRef { name, path }),
-            messages,
-            files,
-        });
-    }
-
-    let users = sqlx::query(
-        "SELECT team_id, user_id, display_name, real_name, avatar_url, is_bot FROM slack_users \
-         ORDER BY team_id, user_id",
-    )
-    .fetch_all(db)
-    .await
-    .map_err(err)?
-    .iter()
-    .map(|row| SlackUserEntry {
-        team_id: row.get("team_id"),
-        user_id: row.get("user_id"),
-        display_name: row.get("display_name"),
-        real_name: row.get("real_name"),
-        avatar_url: row.get("avatar_url"),
-        is_bot: row.get::<i64, _>("is_bot") != 0,
-    })
-    .collect();
-    let channels = sqlx::query(
-        "SELECT team_id, channel_id, name, kind FROM slack_channels ORDER BY team_id, channel_id",
-    )
-    .fetch_all(db)
-    .await
-    .map_err(err)?
-    .iter()
-    .map(|row| SlackChannelEntry {
-        team_id: row.get("team_id"),
-        channel_id: row.get("channel_id"),
-        name: row.get("name"),
-        kind: row.get("kind"),
-    })
-    .collect();
-    Ok((threads, users, channels))
 }
 
 /// Table / column names are literals from the callers, never user input.
@@ -1870,7 +1577,7 @@ async fn apply_bundle(
         let result = import_codex(app, db, entry).await;
         report.record("codexAccounts", &entry.label, result);
     }
-    // Projects before notes / threads so those can re-link to them.
+    // Projects before notes so those can re-link to them.
     let app_data = crate::data_root::root_dir().ok();
     let mut project_ids: Vec<(usize, String)> = Vec::new();
     for (index, entry) in bundle.projects.iter().enumerate() {
@@ -1918,7 +1625,6 @@ async fn apply_bundle(
     crate::commands::session_flags_backup::import(db, &bundle.session_flags, &mut report).await;
     ws::import(db, &bundle.worktree_scripts, &mut report).await;
     crate::commands::run_archive_backup::import(db, &bundle.archived_runs, &mut report).await;
-    cb::import(db, &bundle.bots, &secret.bots, &mut report).await;
     for entry in &bundle.response_styles {
         let result = import_response_style(db, entry).await;
         report.record("responseStyles", &entry.name, result);
@@ -1943,22 +1649,6 @@ async fn apply_bundle(
         if let Err(e) = sd_backup::follow_globals(db, id, d).await {
             report.warnings.push(format!("projects '{}': defaults: {e}", bundle.projects[*index].name));
         }
-    }
-
-    if !bundle.slack_threads.is_empty() {
-        import_slack_caches(db, &bundle, &mut report).await;
-        let trashed = trashed_thread_count(db).await;
-        let mut created = Vec::new();
-        for entry in &bundle.slack_threads {
-            let result = import_slack_thread(db, entry).await.map(|(outcome, id)| {
-                if outcome == Upsert::Created {
-                    created.push(id);
-                }
-                outcome
-            });
-            report.record("slackThreads", &entry.title, result);
-        }
-        after_thread_import(app, db, &created, trashed).await;
     }
 
     // Last, so a service a switch turns on finds everything else imported.
@@ -1989,12 +1679,6 @@ fn remap_bundle_paths(bundle: &mut Bundle, local_home: Option<&str>) {
         .filter_map(|n| n.project.as_mut())
         .chain(bundle.response_styles.iter_mut().filter_map(|s| s.project.as_mut()))
         .chain(bundle.session_flags.project_refs_mut())
-        .chain(
-            bundle
-                .slack_threads
-                .iter_mut()
-                .filter_map(|t| t.project.as_mut()),
-        )
         .chain(bundle.worktree_scripts.scripts.iter_mut().map(|s| &mut s.project));
     for project in refs {
         remap(&mut project.path);
@@ -2802,236 +2486,6 @@ async fn import_bookmark(db: &Db, entry: &BookmarkEntry) -> Result<Option<Upsert
     Ok(Some(outcome))
 }
 
-/// Slack user / channel name caches; local rows win. Imported users are marked stale so the
-/// next fetch refreshes them (and downloads their avatars).
-async fn import_slack_caches(db: &Db, bundle: &Bundle, report: &mut ImportReport) {
-    const STALE: &str = "1970-01-01T00:00:00Z";
-    for user in &bundle.slack_users {
-        if let Err(e) = sqlx::query(
-            "INSERT INTO slack_users (team_id, user_id, display_name, real_name, avatar_url, \
-             avatar_path, is_bot, fetched_at) VALUES (?, ?, ?, ?, ?, NULL, ?, ?) \
-             ON CONFLICT(team_id, user_id) DO NOTHING",
-        )
-        .bind(&user.team_id)
-        .bind(&user.user_id)
-        .bind(&user.display_name)
-        .bind(&user.real_name)
-        .bind(&user.avatar_url)
-        .bind(user.is_bot as i64)
-        .bind(STALE)
-        .execute(db)
-        .await
-        {
-            report
-                .warnings
-                .push(format!("slackUsers '{}': {e}", user.user_id));
-        }
-    }
-    for channel in &bundle.slack_channels {
-        if let Err(e) = sqlx::query(
-            "INSERT INTO slack_channels (team_id, channel_id, name, kind, fetched_at) \
-             VALUES (?, ?, ?, ?, ?) ON CONFLICT(team_id, channel_id) DO NOTHING",
-        )
-        .bind(&channel.team_id)
-        .bind(&channel.channel_id)
-        .bind(&channel.name)
-        .bind(&channel.kind)
-        .bind(STALE)
-        .execute(db)
-        .await
-        {
-            report
-                .warnings
-                .push(format!("slackChannels '{}': {e}", channel.channel_id));
-        }
-    }
-}
-
-/// Match by Slack key (channel + thread ts), else by id. An existing thread keeps its own
-/// messages (the local fetch is newer); it only gains the project link, a custom title and
-/// translations it is missing. A new thread is inserted `pending` with its file rows
-/// undownloaded. Returns the local thread id.
-async fn import_slack_thread(
-    db: &Db,
-    entry: &SlackThreadEntry,
-) -> Result<(Upsert, String), String> {
-    let err = |e: sqlx::Error| e.to_string();
-    let local: Option<String> = match (&entry.channel_id, &entry.thread_ts) {
-        (Some(channel), Some(ts)) => thread_by_key(db, channel, ts).await.map_err(err)?,
-        _ => id_by(db, "slack_threads", "id", &entry.id).await?,
-    };
-    let project_id = resolve_project(db, &entry.project).await;
-
-    if let Some(id) = local {
-        let mut changed = sqlx::query(
-            "UPDATE slack_threads SET project_id = ? WHERE id = ? AND ? IS NOT NULL AND project_id IS NOT ?",
-        )
-        .bind(&project_id)
-        .bind(&id)
-        .bind(&project_id)
-        .bind(&project_id)
-        .execute(db)
-        .await
-        .map_err(err)?
-        .rows_affected()
-            > 0;
-        changed |= revive_thread(db, &id).await.map_err(err)?;
-        if entry.title_custom {
-            changed |= sqlx::query(
-                "UPDATE slack_threads SET title = ?, title_custom = 1 \
-                 WHERE id = ? AND (title IS NOT ? OR title_custom = 0)",
-            )
-            .bind(&entry.title)
-            .bind(&id)
-            .bind(&entry.title)
-            .execute(db)
-            .await
-            .map_err(err)?
-            .rows_affected()
-                > 0;
-        }
-        for m in &entry.messages {
-            let Some(vi) = m.text_vi.as_deref() else {
-                continue;
-            };
-            changed |= sqlx::query(
-                "UPDATE slack_messages SET text_vi = ?, translate_status = ?, translate_error = NULL \
-                 WHERE thread_id = ? AND ts = ? AND src_hash = ? AND text_vi IS NULL",
-            )
-            .bind(vi)
-            .bind(&m.translate_status)
-            .bind(&id)
-            .bind(&m.ts)
-            .bind(&m.src_hash)
-            .execute(db)
-            .await
-            .map_err(err)?
-            .rows_affected()
-                > 0;
-        }
-        let outcome = if changed {
-            Upsert::Updated
-        } else {
-            Upsert::Unchanged
-        };
-        return Ok((outcome, id));
-    }
-
-    // Ids end up in filesystem paths: only reuse safe ones.
-    let hint = if slack_store::is_safe_id(&entry.id) {
-        entry.id.as_str()
-    } else {
-        ""
-    };
-    let id = free_id(db, "slack_threads", hint).await;
-    let mut file_ids: BTreeMap<&str, String> = BTreeMap::new();
-    for f in &entry.files {
-        if crate::slack_threads::files::is_safe_file_id(&f.slack_file_id) {
-            file_ids.insert(f.id.as_str(), free_id(db, "slack_files", &f.id).await);
-        }
-    }
-
-    let now = chrono::Utc::now().to_rfc3339();
-    let mut tx = db.begin().await.map_err(err)?;
-    sqlx::query(
-        "INSERT INTO slack_threads (id, title, title_custom, project_id, position, created_at, \
-         updated_at, workspace_domain, team_id, workspace, channel_id, channel, thread_ts, \
-         thread_url, fetch_status, fetched_at, reply_count, last_reply_ts, last_seen_ts, \
-         warnings, search_text, legacy, legacy_content) \
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, '[]', ?, ?, ?)",
-    )
-    .bind(&id)
-    .bind(&entry.title)
-    .bind(entry.title_custom as i64)
-    .bind(&project_id)
-    .bind(entry.position)
-    .bind(&entry.created_at)
-    .bind(&entry.updated_at)
-    .bind(&entry.workspace_domain)
-    .bind(&entry.team_id)
-    .bind(&entry.workspace)
-    .bind(&entry.channel_id)
-    .bind(&entry.channel)
-    .bind(&entry.thread_ts)
-    .bind(&entry.thread_url)
-    .bind(&entry.fetched_at)
-    .bind(entry.reply_count)
-    .bind(&entry.last_reply_ts)
-    .bind(&entry.last_seen_ts)
-    .bind(&entry.search_text)
-    .bind(entry.legacy as i64)
-    .bind(&entry.legacy_content)
-    .execute(&mut *tx)
-    .await
-    .map_err(err)?;
-    entry.origin.apply(&mut tx, &id).await.map_err(err)?;
-    for f in &entry.files {
-        let Some(file_id) = file_ids.get(f.id.as_str()) else {
-            continue;
-        };
-        sqlx::query(
-            "INSERT INTO slack_files (id, thread_id, slack_file_id, message_ts, name, title, mime, \
-             filetype, size, file_path, remote_updated, permalink, width, height, download_status, \
-             created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, 'pending', ?)",
-        )
-        .bind(file_id)
-        .bind(&id)
-        .bind(&f.slack_file_id)
-        .bind(&f.message_ts)
-        .bind(&f.name)
-        .bind(&f.title)
-        .bind(&f.mime)
-        .bind(&f.filetype)
-        .bind(f.size)
-        .bind(f.remote_updated)
-        .bind(&f.permalink)
-        .bind(f.width)
-        .bind(f.height)
-        .bind(&now)
-        .execute(&mut *tx)
-        .await
-        .map_err(err)?;
-    }
-    for m in &entry.messages {
-        let mapped: Vec<&str> = serde_json::from_str::<Vec<String>>(&m.file_ids)
-            .unwrap_or_default()
-            .iter()
-            .filter_map(|old| file_ids.get(old.as_str()).map(String::as_str))
-            .collect();
-        let reactions = if m.reactions.is_empty() {
-            "[]"
-        } else {
-            m.reactions.as_str()
-        };
-        sqlx::query(
-            "INSERT INTO slack_messages (thread_id, ts, seq, user_id, bot_id, author_name, \
-             author_icon_url, subtype, text_raw, text_vi, src_hash, translate_status, \
-             translate_error, edited_ts, reactions, file_ids) \
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)",
-        )
-        .bind(&id)
-        .bind(&m.ts)
-        .bind(m.seq)
-        .bind(&m.user_id)
-        .bind(&m.bot_id)
-        .bind(&m.author_name)
-        .bind(&m.author_icon_url)
-        .bind(&m.subtype)
-        .bind(&m.text_raw)
-        .bind(&m.text_vi)
-        .bind(&m.src_hash)
-        .bind(&m.translate_status)
-        .bind(&m.edited_ts)
-        .bind(reactions)
-        .bind(serde_json::to_string(&mapped).unwrap_or_else(|_| "[]".into()))
-        .execute(&mut *tx)
-        .await
-        .map_err(err)?;
-    }
-    tx.commit().await.map_err(err)?;
-    Ok((Upsert::Created, id))
-}
-
 /// Projects, repos and MCP servers in the Trash; an import that matches one brings it back.
 async fn trashed_count(db: &Db) -> i64 {
     sqlx::query_scalar(crate::trash_kinds::mcp_server::BACKUP_REVIVABLE_COUNT)
@@ -3463,7 +2917,6 @@ async fn import_project(
     }
     touched |= import_tool_permissions(db, &id, &entry.tool_permissions, &mut warnings).await?;
     touched |= crate::commands::paste_as_file::import(db, &id, entry.paste_as_file, &mut warnings).await?;
-    touched |= crate::slack_threads::dm::import_project(db, &id, entry.slack_dm_opt_in).await?;
 
     if touched && outcome == Upsert::Unchanged {
         outcome = Upsert::Updated;

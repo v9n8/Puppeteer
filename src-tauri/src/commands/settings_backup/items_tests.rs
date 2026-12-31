@@ -36,8 +36,6 @@ fn sample(home: &str, tag: &str) -> Value {
         "notes": [{ "id": "n1", "title": "Todo", "content": "body", "position": 0,
             "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-05T00:00:00Z",
             "project": { "name": "app", "path": app } }],
-        "slack_threads": [{ "id": id("t"), "title": "Thread", "position": 0, "created_at": at, "updated_at": at,
-            "channel_id": "C1", "thread_ts": "1.0", "project": { "name": "app", "path": app } }],
         "projects": [{ "id": id("p"), "name": "app", "path": app, "default_engine": "claude", "created_at": at,
             "skills": [{ "name": "Writer", "manual": true }], "rules": [{ "name": "style", "manual": true }],
             "repos": [{ "name": "app", "path": app, "created_at": at }],
@@ -119,7 +117,7 @@ fn classify_note_keeps_newer_local() {
 fn round_trip_bundle_is_all_identical() {
     // Another machine's ids, timestamps and home: still the same items.
     let items = preview(sample("/Users/a", "X"), sample(HERE, "L"));
-    assert_eq!(items.len(), 20, "one item per selectable section");
+    assert_eq!(items.len(), 19, "one item per selectable section");
     for item in &items {
         // This machine's "app" has its own setup command: the import keeps it.
         let want = if item.section == "worktreeScripts" { ItemState::KeepLocal } else { ItemState::Identical };
@@ -280,18 +278,6 @@ fn claude_and_codex_sections_both_listed() {
 }
 
 #[test]
-fn slack_thread_matches_channel_and_ts_else_id() {
-    let items = preview(sample(HERE, "X"), sample(HERE, "L"));
-    assert_eq!(state_of(&items, "slackThreads:C1/1.0"), ItemState::Identical);
-    // No channel / ts in the file: found by id, which the local one keeps besides its pair.
-    let incoming = edit(sample(HERE, "L"), |v| {
-        v["slack_threads"][0]["channel_id"] = Value::Null;
-        v["slack_threads"][0]["thread_ts"] = Value::Null;
-    });
-    assert_eq!(state_of(&preview(incoming, sample(HERE, "L")), "slackThreads:id/t-L"), ItemState::Overwrite);
-}
-
-#[test]
 fn gated_and_widening_settings_are_not_items() {
     let incoming = edit(empty(), |v| {
         v["settings"] = json!({
@@ -414,8 +400,8 @@ fn skipped_project_drops_its_links_styles_and_scripts() {
     assert_eq!(flags.flags.iter().map(|f| f.id.as_str()).collect::<Vec<_>>(), ["shared"]);
     assert!(flags.hidden.is_empty());
     assert_eq!(flags.runs.iter().map(|r| r.flag_id.as_str()).collect::<Vec<_>>(), ["shared"]);
-    // Notes / threads of the project are their own items.
-    assert_eq!((b.notes.len(), b.slack_threads.len()), (1, 1));
+    // Notes of the project are their own items.
+    assert_eq!(b.notes.len(), 1);
 }
 
 #[test]
@@ -479,7 +465,7 @@ fn skipped_codex_account_not_in_labels() {
 fn skip_keys_equal_preview_keys() {
     let incoming = sample("/Users/a", "X");
     let items = build(&bundle(incoming.clone()), &bundle(empty()), &Unexported::default(), &[], Some(HERE), Os::Mac);
-    assert_eq!(items.len(), 20);
+    assert_eq!(items.len(), 19);
     for item in items {
         let mut b = bundle(incoming.clone());
         let before = total(&b);

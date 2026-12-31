@@ -1,11 +1,10 @@
-//! Tauri commands linking notes to sessions (runs) — the sibling of
-//! the Slack thread link commands. Errors are `"<code>: <detail>"` strings.
-//! Writes broadcast `item:changed` so the list windows resync. A kind whose
-//! switch is off is refused, and left out of a session's items.
+//! Tauri commands linking notes to sessions (runs). Errors are
+//! `"<code>: <detail>"` strings. Writes broadcast `item:changed` so the list
+//! windows resync. A kind whose switch is off is refused, and left out of a
+//! session's items.
 
 use crate::db::Db;
-use crate::item_links::{self, ItemKind, ItemRunLink, RunLinkedItem};
-use crate::slack_threads::run_links::LinkRunResult;
+use crate::item_links::{self, ItemKind, ItemRunLink, LinkRunResult, RunLinkedItem};
 use tauri::{AppHandle, State};
 
 type CmdResult<T> = Result<T, String>;
@@ -96,7 +95,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_session_lists_only_the_kinds_switched_on() {
-        let db = crate::slack_threads::tests::memory_db().await;
+        let db = crate::db::test_support::memory_db().await;
         for sql in [
             "INSERT INTO runs (id, project_id, type, status, engine, created_at) \
              VALUES ('r1', 'p1', 'session', 'done', 'claude', '2026-01-01')",

@@ -20,7 +20,6 @@ use crate::db::Db;
 use crate::runs::bin_locations::{current_os, Os};
 use crate::runs::broker::policy::terraform_providers::is_invisible;
 use crate::runs::transcript::redact;
-use crate::slack_threads::untrusted::one_line;
 use serde::Serialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -160,6 +159,20 @@ fn visible(s: &str) -> String {
     s.chars().map(|c| if is_invisible(c) && !glue(c) { '\u{FFFD}' } else { c }).collect()
 }
 
+/// `s` as one line: line breaks and other control characters become spaces, runs of spaces
+/// collapse, and it is cut at `max` characters with `…`. A line break inside text from the file
+/// could otherwise forge a row of its own.
+fn one_line(s: &str, max: usize) -> String {
+    let spaced: String = s.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+    let words = spaced.split_whitespace().collect::<Vec<_>>().join(" ");
+    if words.chars().count() <= max {
+        return words;
+    }
+    let mut cut: String = words.chars().take(max.saturating_sub(1)).collect();
+    cut.push('…');
+    cut
+}
+
 /// `text` on one line with invisible characters marked, then redacted, then capped. One line
 /// first: a line break inside `--token\nvalue` would hide the flag from `redact` and then fold
 /// into `--token value`, and a crafted break cannot push a second command out of the row. The cut
@@ -240,7 +253,7 @@ pub(super) struct Entry {
     pub(super) id: String,
     /// How the importer finds the local counterpart, tried in order.
     lookup: Vec<String>,
-    /// The keys a LOCAL entry is found by (a superset of `lookup` for Slack threads).
+    /// The keys a LOCAL entry is found by.
     index: Vec<String>,
     pub(super) label: String,
     /// Hash input: the exported entry without its machine-only fields.
@@ -409,34 +422,6 @@ pub(super) fn entries(bundle: &Bundle, local_home: Option<&str>) -> Vec<Entry> {
             label: e.title.clone(),
             value: v,
             updated_at: Some(e.updated_at.clone()),
-            has_secret: false,
-            path: None,
-            detail: None,
-        });
-    }
-    for (pos, e) in bundle.slack_threads.iter().enumerate() {
-        let mut v = to_value(e, &["id", "position", "created_at", "updated_at", "fetched_at"]);
-        drop_in_list(&mut v, "files", "id");
-        drop_in_list(&mut v, "messages", "file_ids");
-        remap_str(v.get_mut("project").and_then(|p| p.get_mut("path")), from, local_home);
-        // `import_slack_thread`: channel + thread ts when the entry has both, else its id.
-        let by_id = format!("id/{}", e.id);
-        let (id, lookup, index) = match (&e.channel_id, &e.thread_ts) {
-            (Some(c), Some(ts)) => {
-                let pair = format!("{c}/{ts}");
-                (pair.clone(), vec![pair.clone()], vec![pair, by_id])
-            }
-            _ => (by_id.clone(), vec![by_id.clone()], vec![by_id]),
-        };
-        out.push(Entry {
-            section: "slackThreads",
-            pos,
-            id,
-            lookup,
-            index,
-            label: e.title.clone(),
-            value: v,
-            updated_at: None,
             has_secret: false,
             path: None,
             detail: None,
@@ -649,7 +634,6 @@ pub(super) fn skip(
     count += take(&mut bundle.claude_accounts, at("claudeAccounts")).len();
     count += take(&mut bundle.codex_accounts, at("codexAccounts")).len();
     count += take(&mut bundle.notes, at("notes")).len();
-    count += take(&mut bundle.slack_threads, at("slackThreads")).len();
     // Before the project `retain` below: `pos` counts the scripts as read.
     count += take(&mut bundle.worktree_scripts.scripts, at("worktreeScripts")).len();
 

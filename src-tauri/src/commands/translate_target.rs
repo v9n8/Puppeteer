@@ -42,14 +42,6 @@ pub(super) struct TranslateSettings {
     pub(super) cli_default_model: bool,
 }
 
-/// The translate settings a turn runs on: [`read_settings`] with the model moved
-/// off one that is turned off (Settings › Model).
-pub(super) async fn load_settings(db: &Db) -> Result<TranslateSettings, String> {
-    let mut s = read_settings(db).await?;
-    allow_model(db, &mut s, None).await;
-    Ok(s)
-}
-
 /// The translate settings as stored, on the `translate_engine` with its default
 /// account. The model is not checked: for callers that read another field, or
 /// set their own model or a run's engine on top.

@@ -1,13 +1,13 @@
-//! Migration `*_trash_kinds`: eight more tables get `deleted_at`, the rows a database
-//! already holds stay live, and the UNIQUE name / key indexes ignore trashed rows.
+//! Migration `*_trash_kinds`: eight more tables get `deleted_at` (seven still exist; the
+//! Threads one went later), the rows a database already holds stay live, and the UNIQUE
+//! name / key indexes ignore trashed rows.
 
 use crate::db::test_support::db_before;
 use sqlx::Row;
 use std::path::Path;
 
-const TABLES: [&str; 8] = [
+const TABLES: [&str; 7] = [
     "notes",
-    "slack_threads",
     "schedules",
     "mcp_servers",
     "servers",
@@ -29,7 +29,7 @@ fn trash_kinds_migration() -> String {
         .expect("no *_trash_kinds.sql in src-tauri/migrations")
 }
 
-/// A database right before the migration, with one live row in each of the eight
+/// A database right before the migration, with one live row in each of the seven
 /// tables, then migrated to the end.
 async fn migrated_with_old_rows() -> super::Db {
     let cutoff = trash_kinds_migration();
@@ -37,7 +37,6 @@ async fn migrated_with_old_rows() -> super::Db {
     for sql in [
         "INSERT INTO projects (id, name, path, created_at) VALUES ('p1', 'shop', '/w/shop', 'c')",
         "INSERT INTO notes (id, title, position, created_at, updated_at) VALUES ('old', 'Note', 0, 'c', 'u')",
-        "INSERT INTO slack_threads (id, created_at, updated_at, channel_id, thread_ts) VALUES ('old', 'c', 'u', 'C1', '1.0')",
         "INSERT INTO schedules (id, project_id, name, prompt, timing, created_at, updated_at) \
          VALUES ('old', 'p1', 'Nightly', 'go', '{}', 'c', 'u')",
         "INSERT INTO mcp_servers (id, name, transport, created_at) VALUES ('old', 'github', 'stdio', 'c')",
@@ -108,10 +107,6 @@ async fn unique_indexes_ignore_trashed_rows() {
             "INSERT INTO session_flags (id, name, color, created_at, updated_at) VALUES ('new', 'mine', 'info', 'c', 'u')",
             "session_flags",
         ),
-        (
-            "INSERT INTO slack_threads (id, created_at, updated_at, channel_id, thread_ts) VALUES ('new', 'c', 'u', 'C1', '1.0')",
-            "slack_threads",
-        ),
     ];
     for (insert, table) in cases {
         assert!(!inserts(&db, insert).await, "{table}: two live rows still collide");
@@ -133,8 +128,6 @@ async fn unique_indexes_ignore_trashed_rows() {
     for sql in [
         "INSERT INTO session_flags (id, name, color, created_at, updated_at) VALUES ('k1', 'No key 1', 'info', 'c', 'u')",
         "INSERT INTO session_flags (id, name, color, created_at, updated_at) VALUES ('k2', 'No key 2', 'info', 'c', 'u')",
-        "INSERT INTO slack_threads (id, created_at, updated_at) VALUES ('legacy1', 'c', 'u')",
-        "INSERT INTO slack_threads (id, created_at, updated_at) VALUES ('legacy2', 'c', 'u')",
     ] {
         assert!(inserts(&db, sql).await, "{sql}");
     }

@@ -1,5 +1,5 @@
 use super::*;
-use crate::slack_threads::tests::memory_db;
+use crate::db::test_support::memory_db;
 
 /// `memory_db`'s seeded project `p1` linked to every server; `(id, label, trashed)`.
 async fn db_with(servers: &[(&str, &str, bool)]) -> Db {

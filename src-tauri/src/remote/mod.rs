@@ -547,7 +547,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_keep_awake_switch_is_off_by_default_and_holds_only_while_the_agent_runs() {
-        let db = crate::slack_threads::tests::memory_db().await;
+        let db = crate::db::test_support::memory_db().await;
         let state = RemoteState::new();
         assert!(!keep_awake_on(&db).await, "no row means off");
         set_setting(&db, KEY_KEEP_AWAKE, "true").await.unwrap();

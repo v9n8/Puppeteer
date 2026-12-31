@@ -104,10 +104,10 @@ const APP_DATA_BASES: &[&str] = &["Library/Application Support"];
 #[cfg(not(target_os = "macos"))]
 const APP_DATA_BASES: &[&str] = &["Library/Application Support", ".local/share", "AppData/Roaming", "AppData/Local"];
 
-/// Readable parts of this app's data dir: Slack thread downloads (previews),
-/// the log folder (`app_log_dir`) and long pastes saved as `.txt` or queued
-/// images (`commands::paste_as_file`; `save_pasted_image` is allowed). Never credentials.
-pub(crate) const ALLOWED_APP_DIRS: &[&str] = &["slack-threads", "logs", "pastes"];
+/// Readable parts of this app's data dir: the log folder (`app_log_dir`) and
+/// long pastes saved as `.txt` or queued images (`commands::paste_as_file`;
+/// `save_pasted_image` is allowed). Never credentials.
+pub(crate) const ALLOWED_APP_DIRS: &[&str] = &["logs", "pastes"];
 
 /// Backup stores, anywhere (a Time Machine disk holds copies of every
 /// credential store above): folder names, and bundle extensions.

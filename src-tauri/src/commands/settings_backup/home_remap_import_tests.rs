@@ -68,8 +68,6 @@ fn windows_bundle_refs_follow_the_project_path() {
         "session_flags": {
             "flags": [{ "id": "f", "project": r, "name": "F", "color": "red" }],
             "hidden": [{ "project": r, "flag_id": "f" }] },
-        "slack_threads": [{ "id": "t", "title": "T", "position": 0, "created_at": at, "updated_at": at,
-            "channel_id": "C1", "thread_ts": "1.0", "project": r }],
         "worktree_scripts": { "scripts": [{ "project": r, "phase": "setup", "program": "npm" }] },
         "mcp_sources": [
             { "server": "web", "kind": "url", "reference": "https://x/y" },
@@ -81,7 +79,7 @@ fn windows_bundle_refs_follow_the_project_path() {
     let v = serde_json::to_value(&bundle).unwrap();
     assert_eq!(v["projects"][0]["path"], "/Users/b/p");
     assert_eq!(v["projects"][0]["repos"][0]["path"], "/Users/b/p/r");
-    for at in ["/notes/0", "/response_styles/0", "/session_flags/flags/0", "/session_flags/hidden/0", "/slack_threads/0", "/worktree_scripts/scripts/0"] {
+    for at in ["/notes/0", "/response_styles/0", "/session_flags/flags/0", "/session_flags/hidden/0", "/worktree_scripts/scripts/0"] {
         let got = v.pointer(&format!("{at}/project/path"));
         assert_eq!(got, Some(&json!("/Users/b/p")), "{at}");
     }

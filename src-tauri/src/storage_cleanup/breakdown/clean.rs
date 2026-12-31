@@ -78,7 +78,6 @@ pub async fn clean_storage_selection(app: AppHandle, db: State<'_, Db>, filter: 
     let (outcome, last) = run(&LOCK, &ctx, &filter, &row_ids).await?;
     // The same notices a trash and a purge from the Trash give.
     if outcome.trashed_sessions > 0 || outcome.purged_sessions > 0 {
-        crate::slack_threads::emit_all_changed(&app);
         crate::item_links::emit_changed(&app, None);
         crate::commands::runs::notify_trash_changed(&app);
     }

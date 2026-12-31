@@ -49,7 +49,7 @@
         "project_id": null,
         "entity": { "kind": "project", "id": "old-p", "label": "old-p" },
         "message_key": "configHealth.issue.dangling_project_ref",
-        "params": { "notes": "2", "threads": "1" },
+        "params": { "notes": "2" },
         "fix": {
           "kind": "clear_dangling_project_refs",
           "label_key": "configHealth.fix.clear_dangling_project_refs",

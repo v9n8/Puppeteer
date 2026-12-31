@@ -28,7 +28,7 @@ pub(crate) struct MergeReport {
     pub quotes_moved: u64,
     /// Moved quotes of a prompt (`prompt_offset` set), at their offsets in card B's log.
     pub prompt_quotes: Vec<String>,
-    /// Link rows (notes, Slack threads) and references now naming the kept run.
+    /// Link rows (notes) and references now naming the kept run.
     pub links_repointed: u64,
 }
 
@@ -72,12 +72,9 @@ pub(crate) async fn merge_into(conn: &mut SqliteConnection, keep: &str, drop: &s
     report.prompt_quotes = quotes.into_iter().filter(|id| !left.contains(id)).collect();
     exec(conn, "UPDATE OR IGNORE run_mcp_overrides SET run_id = ?1 WHERE run_id = ?2", keep, drop).await?;
 
-    for table in ["note_runs", "slack_thread_runs"] {
-        report.links_repointed +=
-            exec(conn, &format!("UPDATE OR IGNORE {table} SET run_id = ?1 WHERE run_id = ?2"), keep, drop).await?;
-        // Already linked to the kept run: B's duplicate link just goes.
-        exec(conn, &format!("DELETE FROM {table} WHERE run_id = ?2"), keep, drop).await?;
-    }
+    report.links_repointed += exec(conn, "UPDATE OR IGNORE note_runs SET run_id = ?1 WHERE run_id = ?2", keep, drop).await?;
+    // Already linked to the kept run: B's duplicate link just goes.
+    exec(conn, "DELETE FROM note_runs WHERE run_id = ?2", keep, drop).await?;
     report.links_repointed += repoint(conn, keep, drop).await?;
 
     // The kept run's re-tally covers the whole chain; B's rows would count its turns twice.

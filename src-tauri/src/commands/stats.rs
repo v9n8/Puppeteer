@@ -474,7 +474,6 @@ pub async fn reset_usage_stats(
     let usage_cleared = clear_usage_ledger(db.inner()).await?;
 
     if runs_deleted > 0 {
-        crate::slack_threads::emit_all_changed(&app);
         crate::item_links::emit_changed(&app, None);
     }
     Ok(ResetResult { runs_deleted, usage_cleared })

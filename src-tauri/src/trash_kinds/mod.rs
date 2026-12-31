@@ -1,5 +1,5 @@
 //! The Trash for the kinds that are not sessions or projects (those are
-//! `commands/trash.rs`): notes, threads, schedules, MCP servers, VPS servers,
+//! `commands/trash.rs`): notes, schedules, MCP servers, VPS servers,
 //! response styles, session flags and repositories.
 //!
 //! Each kind has its own file with `list` / `trash` / `restore` / `purge` /
@@ -22,7 +22,6 @@ pub(crate) mod response_style;
 pub(crate) mod schedule;
 pub(crate) mod session_flag;
 pub(crate) mod shared;
-pub(crate) mod thread;
 pub(crate) mod vps_server;
 
 /// What a Trash item is. `src/lib/trashKinds.ts` mirrors the strings.
@@ -30,7 +29,6 @@ pub(crate) mod vps_server;
 #[serde(rename_all = "snake_case")]
 pub enum TrashKind {
     Note,
-    Thread,
     Schedule,
     McpServer,
     VpsServer,
@@ -41,9 +39,8 @@ pub enum TrashKind {
 
 impl TrashKind {
     /// Every kind, in the order the Trash lists them.
-    pub const ALL: [TrashKind; 8] = [
+    pub const ALL: [TrashKind; 7] = [
         TrashKind::Note,
-        TrashKind::Thread,
         TrashKind::Schedule,
         TrashKind::McpServer,
         TrashKind::VpsServer,
@@ -100,7 +97,6 @@ impl PurgeKindOutcome {
 async fn list_kind(db: &Db, kind: TrashKind) -> Result<Vec<TrashItem>, String> {
     match kind {
         TrashKind::Note => note::list(db).await,
-        TrashKind::Thread => thread::list(db).await,
         TrashKind::Schedule => schedule::list(db).await,
         TrashKind::McpServer => mcp_server::list(db).await,
         TrashKind::VpsServer => vps_server::list(db).await,
@@ -113,7 +109,6 @@ async fn list_kind(db: &Db, kind: TrashKind) -> Result<Vec<TrashItem>, String> {
 async fn restore_kind(db: &Db, kind: TrashKind, id: &str) -> Result<(), String> {
     match kind {
         TrashKind::Note => note::restore(db, id).await,
-        TrashKind::Thread => thread::restore(db, id).await,
         TrashKind::Schedule => schedule::restore(db, id).await,
         TrashKind::McpServer => mcp_server::restore(db, id).await,
         TrashKind::VpsServer => vps_server::restore(db, id).await,
@@ -126,7 +121,6 @@ async fn restore_kind(db: &Db, kind: TrashKind, id: &str) -> Result<(), String> 
 async fn purge_kind(db: &Db, app_data: &Path, kind: TrashKind, id: &str) -> Result<PurgeOutcome, String> {
     match kind {
         TrashKind::Note => note::purge(db, app_data, id).await,
-        TrashKind::Thread => thread::purge(db, app_data, id).await,
         TrashKind::Schedule => schedule::purge(db, app_data, id).await,
         TrashKind::McpServer => mcp_server::purge(db, app_data, id).await,
         TrashKind::VpsServer => vps_server::purge(db, app_data, id).await,
@@ -140,7 +134,6 @@ async fn purge_kind(db: &Db, app_data: &Path, kind: TrashKind, id: &str) -> Resu
 fn kind_changed(app: &AppHandle, kind: TrashKind) {
     match kind {
         TrashKind::Note => note::changed(app),
-        TrashKind::Thread => thread::changed(app),
         TrashKind::Schedule => schedule::changed(app),
         TrashKind::McpServer => mcp_server::changed(app),
         TrashKind::VpsServer => vps_server::changed(app),
@@ -228,9 +221,8 @@ pub async fn purge_trash_kind(app: AppHandle, db: State<'_, Db>, kind: TrashKind
 mod tests {
     use super::*;
 
-    const STRINGS: [(TrashKind, &str); 8] = [
+    const STRINGS: [(TrashKind, &str); 7] = [
         (TrashKind::Note, "note"),
-        (TrashKind::Thread, "thread"),
         (TrashKind::Schedule, "schedule"),
         (TrashKind::McpServer, "mcp_server"),
         (TrashKind::VpsServer, "vps_server"),
@@ -241,7 +233,7 @@ mod tests {
 
     #[test]
     fn kind_strings_round_trip() {
-        assert_eq!(TrashKind::ALL.len(), 8);
+        assert_eq!(TrashKind::ALL.len(), 7);
         for (i, (kind, s)) in STRINGS.into_iter().enumerate() {
             assert_eq!(TrashKind::ALL[i], kind, "ALL keeps the order of trashKinds.ts");
             assert_eq!(serde_json::to_value(kind).unwrap(), serde_json::json!(s));
@@ -287,14 +279,14 @@ mod tests {
     #[test]
     fn a_failed_item_keeps_what_the_others_purged() {
         let mut outcome = PurgeKindOutcome::default();
-        outcome.add(Ok(PurgeOutcome { leftovers: vec!["/data/slack_threads/t1".into()] }));
+        outcome.add(Ok(PurgeOutcome { leftovers: vec!["/data/worktrees/w1".into()] }));
         outcome.add(Err("database is locked".into()));
         outcome.add(Ok(PurgeOutcome::default()));
         assert_eq!(
             outcome,
             PurgeKindOutcome {
                 count: 2,
-                leftovers: vec!["/data/slack_threads/t1".into()],
+                leftovers: vec!["/data/worktrees/w1".into()],
                 errors: vec!["database is locked".into()],
             }
         );

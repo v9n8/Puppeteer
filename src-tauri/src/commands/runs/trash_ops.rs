@@ -419,12 +419,8 @@ async fn delete_single_run(
         .await
         .map_err(|e| e.to_string())?;
     }
-    // Slack threads linked to this session (no FK to runs in this DB) and its note
-    // links: in the transaction, so a failed clean-up keeps the run instead of
-    // leaving links to a run that no longer exists.
-    crate::slack_threads::run_links::delete_for_run(&mut *tx, run_id)
-        .await
-        .map_err(|e| e.to_string())?;
+    // Its note links (no FK to runs in this DB): in the transaction, so a failed
+    // clean-up keeps the run instead of leaving links to a run that no longer exists.
     crate::item_links::delete_for_run(&mut tx, run_id).await.map_err(|e| e.to_string())?;
 
     // Usage rows are an independent ledger: keep them, just flag that their
@@ -636,7 +632,6 @@ pub async fn purge_run(
     )
     .await?;
     prune_run_audit(db.inner(), &outcome.deleted_ids).await;
-    crate::slack_threads::emit_all_changed(&app);
     crate::item_links::emit_changed(&app, None);
     crate::commands::trash::emit_changed(&app);
     Ok(outcome.leftover_files)

@@ -100,10 +100,10 @@ impl DataRoot {
         &self.legacy_app_data
     }
 
-    /// The root's folders the webview may load media from (`asset:`): Slack downloads and
-    /// conductor worktrees. Never the root itself: it holds `data.db` and the accounts.
-    pub fn asset_dirs(&self) -> [PathBuf; 3] {
-        ["slack-threads", "slack-cache", "worktrees"].map(|d| self.root.join(d))
+    /// The root's folders the webview may load media from (`asset:`): conductor worktrees.
+    /// Never the root itself: it holds `data.db` and the accounts.
+    pub fn asset_dirs(&self) -> [PathBuf; 1] {
+        ["worktrees"].map(|d| self.root.join(d))
     }
 
     /// Both builds' legacy app data dirs (siblings of this build's), active or not: the remote

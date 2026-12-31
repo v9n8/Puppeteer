@@ -7,11 +7,6 @@
 /// this table (`test-feature-live.mjs` checks it).
 const PUPPETEER_TOOL_GROUPS: &[(&str, &str)] = &[
     ("notes", "productivity.notes"),
-    ("slack", "integrations.slack"),
-    // `slack_threads_*` serve all three sources: hidden once all three are off;
-    // rows of an off source are left out (`sidecar-mcp/lib/slack-store.mjs`).
-    ("discord_threads", "integrations.discord"),
-    ("telegram_threads", "integrations.telegram"),
     ("vps", "infra_access.vps"),
     // `cloud_accounts_list` serves both: hidden once both are off, and it
     // leaves out the accounts of the one that is off.

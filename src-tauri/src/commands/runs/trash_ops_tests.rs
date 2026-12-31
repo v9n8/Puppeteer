@@ -388,54 +388,25 @@ async fn a_refused_tombstone_keeps_the_run_and_returns_the_error() {
     assert!(fx.log("other").exists(), "nothing after the transaction ran");
 }
 
-/// Session `other` linked to a Slack thread.
-async fn link_other_to_a_thread(fx: &Fx) {
-    fx.exec("INSERT INTO slack_threads (id, created_at, updated_at) VALUES ('t1', 'c', 'c')").await;
-    fx.exec(
-        "INSERT INTO slack_thread_runs (thread_id, run_id, project_id, source, linked_at) \
-         VALUES ('t1', 'other', 'p1', 'manual', 'c')",
-    )
-    .await;
-}
-
-/// The link clean-up fails (e.g. the DB is busy past the timeout): the whole delete rolls
-/// back, so the run is never gone while its links and usage rows still point at it.
-#[tokio::test]
-async fn a_refused_link_clean_up_keeps_the_run_and_writes_no_tombstone() {
-    let fx = fx().await;
-    fx.exec("UPDATE runs SET session_id = 'sid-other' WHERE id = 'other'").await;
-    link_other_to_a_thread(&fx).await;
-    fx.exec("CREATE TRIGGER refuse_unlink BEFORE DELETE ON slack_thread_runs BEGIN SELECT RAISE(ABORT, 'refused'); END").await;
-
-    let err = delete_run_inner(&fx.db, &fx.registry, "other").await.unwrap_err();
-    assert!(err.contains("refused"), "{err}");
-    assert_eq!(fx.count("SELECT COUNT(*) FROM runs WHERE id = 'other'").await, 1);
-    assert_eq!(fx.count("SELECT COUNT(*) FROM deleted_sessions").await, 0, "no tombstone");
-    assert_eq!(fx.count("SELECT COUNT(*) FROM slack_thread_runs").await, 1);
-    assert!(fx.log("other").exists(), "nothing after the transaction ran");
-}
-
 /// The clean-up runs on the transaction (a pool call would dead-lock this 1-connection pool).
 #[tokio::test]
 async fn a_delete_drops_links_and_flags_usage_in_its_transaction() {
     let fx = fx().await;
-    link_other_to_a_thread(&fx).await;
     fx.exec("INSERT INTO note_runs (note_id, run_id, project_id, source, linked_at) VALUES ('n1', 'other', 'p1', 'manual', 'c')").await;
     fx.exec("INSERT INTO run_usage (id, run_id, engine, created_at) VALUES ('u1', 'other', 'claude', 'c')").await;
 
     delete_run_inner(&fx.db, &fx.registry, "other").await.unwrap();
-    assert_eq!(fx.count("SELECT COUNT(*) FROM slack_thread_runs WHERE run_id = 'other'").await, 0);
     assert_eq!(fx.count("SELECT COUNT(*) FROM note_runs WHERE run_id = 'other'").await, 0);
     assert_eq!(fx.count("SELECT COUNT(*) FROM note_runs").await, 2, "links of other runs stay");
     assert_eq!(fx.count("SELECT deleted_run FROM run_usage WHERE id = 'u1'").await, 1);
 }
 
-/// The note-link clean-up fails: the delete rolls back like a failed Slack clean-up.
+/// The note-link clean-up fails (e.g. the DB is busy past the timeout): the whole delete rolls
+/// back, so the run is never gone while its links and usage rows still point at it.
 #[tokio::test]
 async fn a_refused_note_link_clean_up_keeps_the_run_and_writes_no_tombstone() {
     let fx = fx().await;
     fx.exec("UPDATE runs SET session_id = 'sid-other' WHERE id = 'other'").await;
-    link_other_to_a_thread(&fx).await;
     fx.exec("INSERT INTO note_runs (note_id, run_id, project_id, source, linked_at) VALUES ('n1', 'other', 'p1', 'manual', 'c')").await;
     fx.exec("CREATE TRIGGER refuse_note_unlink BEFORE DELETE ON note_runs BEGIN SELECT RAISE(ABORT, 'refused'); END").await;
 
@@ -444,7 +415,6 @@ async fn a_refused_note_link_clean_up_keeps_the_run_and_writes_no_tombstone() {
     assert_eq!(fx.count("SELECT COUNT(*) FROM runs WHERE id = 'other'").await, 1);
     assert_eq!(fx.count("SELECT COUNT(*) FROM deleted_sessions").await, 0, "no tombstone");
     assert_eq!(fx.count("SELECT COUNT(*) FROM note_runs WHERE run_id = 'other'").await, 1);
-    assert_eq!(fx.count("SELECT COUNT(*) FROM slack_thread_runs WHERE run_id = 'other'").await, 1);
 }
 
 /// The usage flag cannot be set: the delete rolls back, so usage never points at a gone run.
@@ -452,7 +422,7 @@ async fn a_refused_note_link_clean_up_keeps_the_run_and_writes_no_tombstone() {
 async fn a_refused_usage_flag_keeps_the_run_and_writes_no_tombstone() {
     let fx = fx().await;
     fx.exec("UPDATE runs SET session_id = 'sid-other' WHERE id = 'other'").await;
-    link_other_to_a_thread(&fx).await;
+    fx.exec("INSERT INTO note_runs (note_id, run_id, project_id, source, linked_at) VALUES ('n1', 'other', 'p1', 'manual', 'c')").await;
     fx.exec("INSERT INTO run_usage (id, run_id, engine, created_at) VALUES ('u1', 'other', 'claude', 'c')").await;
     fx.exec("CREATE TRIGGER refuse_usage_flag BEFORE UPDATE ON run_usage BEGIN SELECT RAISE(ABORT, 'refused'); END").await;
 
@@ -461,5 +431,5 @@ async fn a_refused_usage_flag_keeps_the_run_and_writes_no_tombstone() {
     assert_eq!(fx.count("SELECT COUNT(*) FROM runs WHERE id = 'other'").await, 1);
     assert_eq!(fx.count("SELECT COUNT(*) FROM deleted_sessions").await, 0, "no tombstone");
     assert_eq!(fx.count("SELECT deleted_run FROM run_usage WHERE id = 'u1'").await, 0);
-    assert_eq!(fx.count("SELECT COUNT(*) FROM slack_thread_runs WHERE run_id = 'other'").await, 1);
+    assert_eq!(fx.count("SELECT COUNT(*) FROM note_runs WHERE run_id = 'other'").await, 1, "the link clean-up rolled back");
 }

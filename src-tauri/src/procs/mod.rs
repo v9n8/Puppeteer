@@ -50,7 +50,6 @@ pub const CHANGED_EVENT: &str = "procs:changed";
 pub enum ProcKind {
     Run,
     Translate,
-    SlackTranslate,
     /// One-shot "Add with AI" engine of the MCP screen (`commands::mcp_setup`).
     McpSetup,
     /// One-shot naming engine of slash-command sessions (`runs::slash_title`).

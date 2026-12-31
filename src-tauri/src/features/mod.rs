@@ -177,10 +177,6 @@ pub static MODULES: &[Module] = &[
             // The `google` MCP also needs `mcp_builtin_google_enabled` (MCP page
             // switch); pointing the prop at it would drop the account with the MCP.
             off("google"),
-            off("slack"),
-            // Chat sources of the Threads screen (DV-92..94 add the code behind them).
-            opt_in("discord"),
-            opt_in("telegram"),
         ],
     },
     Module {
@@ -827,7 +823,6 @@ mod tests {
             secret_vault::FEATURE,
             instruction_checks::FEATURE,
             groups::FEATURE,
-            crate::slack_threads::FEATURE,
             crate::commands::google::FEATURE,
             crate::commands::gcalendar::FEATURE,
             crate::commands::stats::STATS_FEATURE,

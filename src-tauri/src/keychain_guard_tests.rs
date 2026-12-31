@@ -243,7 +243,7 @@ fn hidden_imports(files: &[(String, String)]) -> Vec<String> {
             let items = match stmt.strip_prefix("::") {
                 Some(items) => items.trim_start_matches('{').trim_end_matches('}'),
                 None if stmt.starts_with(" as ") => stmt,
-                None => continue, // `use crate::secrets;` or another module (`secrets_channels`)
+                None => continue, // `use crate::secrets;` or another module (`secrets_x`)
             };
             for item in items.split(',').map(str::trim).filter(|i| !i.is_empty()) {
                 let last = item.rsplit("::").next().unwrap_or(item);
@@ -380,8 +380,8 @@ fn a_fn_imported_from_secrets_by_name_is_reported() {
     let n = |body: &str| hidden_imports(&[("src/a.rs".to_string(), body.to_string())]).len();
     assert_eq!(n("use crate::secrets;\nuse crate::secrets::{self, McpSecrets};\nuse crate::secrets::with_vault;"), 0);
     assert_eq!(n("use crate::secrets::get_account_pat;"), 1);
-    assert_eq!(n("use crate::secrets::{self, get_account_pat, channels};"), 2);
-    assert_eq!(n("use crate::secrets::channels::get_discord_bot_token;"), 1);
+    assert_eq!(n("use crate::secrets::{self, get_account_pat, reload};"), 2);
+    assert_eq!(n("use crate::secrets::reload::load;"), 1);
     assert_eq!(n("use crate::secrets as s;"), 1);
     assert_eq!(n("use crate::secrets::{self as s};"), 1);
     assert_eq!(hidden_imports(&[("src/secrets_x.rs".to_string(), "use crate::secrets::get;".to_string())]).len(), 0);

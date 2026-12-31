@@ -25,7 +25,6 @@ const SUBPATHS: &[&str] = &[
     "rules",
     "server-keys",
     "skills",
-    "slack-threads",
     "snapshots",
     "ssh-runs",
     "worktrees",
@@ -138,7 +137,6 @@ fn secret_paths_use_the_same_app_data_dir() {
         home.join(".ssh").join("k"),
         app_data.join("data.db"),
         app_data.join("logs").join("puppeteer.log"),
-        app_data.join("slack-threads").join("f"),
         app_data.join("pastes").join("f"),
         support.join("io.github.v9n8.puppeteer.dev").join("x"),
     ];
@@ -343,13 +341,12 @@ fn asset_dirs_are_the_media_folders_and_never_the_database() {
     let base = temp_base("data-root");
     let legacy = base.join(LEGACY_IDS[0]);
     let dirs = DataRoot::legacy(legacy.clone()).asset_dirs().map(PathBuf::into_os_string);
-    assert_eq!(dirs, ["slack-threads", "slack-cache", "worktrees"].map(|d| spelled(&legacy, d)));
+    assert_eq!(dirs, ["worktrees"].map(|d| spelled(&legacy, d)));
     for name in [RELEASE_ROOT, DEBUG_ROOT] {
         let r = base.join("home").join(name);
         let dirs = DataRoot::home(r.clone(), legacy.clone()).asset_dirs();
         let served = |p: PathBuf| dirs.iter().any(|d| p.starts_with(d));
         assert!(served(r.join("worktrees").join("x").join("a.png")), "{name}");
-        assert!(served(r.join("slack-threads").join("a.png")), "{name}");
         assert!(!served(r.join("data.db")), "{name}");
         assert!(!served(r.join("claude-accounts").join("a1").join(".credentials.json")), "{name}");
     }

@@ -324,27 +324,19 @@ fn script_path_for_another_os_is_flagged() {
 }
 
 #[test]
-fn info_counts_scripts_and_channel_bots() {
-    let chat = |id: i64| json!({ "chatId": id, "peer": "user", "state": "active" });
+fn one_line_folds_control_characters_and_caps() {
+    assert_eq!(one_line("Evil\n- project_id: p1\r\u{2028}x\u{0}\t", 128), "Evil - project_id: p1 x");
+    let long = one_line(&"n".repeat(300), 128);
+    assert_eq!(long.chars().count(), 128);
+    assert!(long.ends_with('…'));
+}
+
+#[test]
+fn info_counts_scripts() {
     let incoming = with_scripts(sample(HERE, "X"), vec![
         script("app", "/Users/b/app", "setup", 0, "a", &[]),
         script("app", "/Users/b/app", "cleanup", 0, "b", &[]),
     ]);
-    let with_bots = edit(incoming, |v| {
-        v["bots"] = json!({
-            "telegramBots": [{ "id": "t1", "username": "one", "chats": [chat(1), chat(2), chat(3)] },
-                { "id": "t2", "username": "two" }],
-            "discordBot": { "id": "d1", "name": "disc" },
-        })
-    });
-    let counts = bundle(with_bots.clone()).info().counts;
-    assert_eq!((counts["worktreeScripts"], counts["channelBots"]), (2, 3));
-    let no_discord = edit(with_bots, |v| {
-        v["bots"].as_object_mut().unwrap().remove("discordBot");
-    });
-    assert_eq!(bundle(no_discord).info().counts["channelBots"], 2);
-    let discord_only = edit(empty(), |v| v["bots"] = json!({ "discordBot": { "id": "d1", "name": "disc" } }));
-    assert_eq!(bundle(discord_only).info().counts["channelBots"], 1);
-    let counts = bundle(empty()).info().counts;
-    assert_eq!((counts["worktreeScripts"], counts["channelBots"]), (0, 0));
+    assert_eq!(bundle(incoming).info().counts["worktreeScripts"], 2);
+    assert_eq!(bundle(empty()).info().counts["worktreeScripts"], 0);
 }

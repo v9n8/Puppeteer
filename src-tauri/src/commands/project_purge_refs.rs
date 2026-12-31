@@ -1,29 +1,19 @@
-//! Rows that name a project without a foreign key (`notes.project_id`,
-//! `slack_threads.project_id`, see `0001_init.sql`). Purging the project would
-//! leave them pointing at an id that no longer exists, so the purge moves them
-//! to "no project" first: they stay in the general lists.
+//! Rows that name a project without a foreign key (`notes.project_id`, see
+//! `0001_init.sql`). Purging the project would leave them pointing at an id
+//! that no longer exists, so the purge moves them to "no project" first: they
+//! stay in the general lists.
 
 use crate::db::Db;
 
-/// Detach notes and threads from project `id` (`project_id = NULL`).
+/// Detach notes from project `id` (`project_id = NULL`).
 pub(crate) async fn detach_project_refs(db: &Db, id: &str) -> Result<(), sqlx::Error> {
     let notes = sqlx::query("UPDATE notes SET project_id = NULL WHERE project_id = ?")
         .bind(id)
         .execute(db)
         .await?
         .rows_affected();
-    let threads = sqlx::query("UPDATE slack_threads SET project_id = NULL WHERE project_id = ?")
-        .bind(id)
-        .execute(db)
-        .await?
-        .rows_affected();
-    if notes + threads > 0 {
-        tracing::info!(
-            event = "project_purge_detached",
-            project_id = id,
-            notes,
-            threads
-        );
+    if notes > 0 {
+        tracing::info!(event = "project_purge_detached", project_id = id, notes);
     }
     Ok(())
 }
@@ -54,13 +44,10 @@ mod tests {
         // Rows already in the Trash point at the project too; a purge detaches them as well.
         "INSERT INTO notes (id, title, project_id, position, created_at, updated_at, deleted_at) VALUES \
          ('n5', 'e', 'p1', 4, 'c', 'c', 'd')",
-        "INSERT INTO slack_threads (id, project_id, created_at, updated_at, deleted_at) VALUES ('t3', 'p1', 'c', 'c', 'd')",
-        "INSERT INTO slack_threads (id, project_id, created_at, updated_at) VALUES \
-         ('t1', 'p1', 'c', 'c'), ('t2', 'p2', 'c', 'c')",
     ];
 
     #[tokio::test]
-    async fn purge_moves_the_projects_notes_and_threads_to_no_project() {
+    async fn purge_moves_the_projects_notes_to_no_project() {
         let db = db_with(ROWS).await;
         crate::commands::projects::purge_project_inner(
             &db,
@@ -70,24 +57,16 @@ mod tests {
         )
         .await
         .unwrap();
-        let dangling: i64 = sqlx::query_scalar(
-            "SELECT (SELECT COUNT(*) FROM notes WHERE project_id = 'p1') \
-             + (SELECT COUNT(*) FROM slack_threads WHERE project_id = 'p1')",
-        )
-        .fetch_one(&db)
-        .await
-        .unwrap();
-        assert_eq!(dangling, 0, "no note / thread points at the purged project");
-        let trashed: Vec<Option<String>> =
-            sqlx::query_scalar("SELECT project_id FROM notes WHERE id = 'n5' UNION ALL SELECT project_id FROM slack_threads WHERE id = 't3'")
-                .fetch_all(&db)
-                .await
-                .unwrap();
-        assert_eq!(
-            trashed,
-            [None, None],
-            "trashed note / thread are detached too"
-        );
+        let dangling: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM notes WHERE project_id = 'p1'")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+        assert_eq!(dangling, 0, "no note points at the purged project");
+        let trashed: Option<String> = sqlx::query_scalar("SELECT project_id FROM notes WHERE id = 'n5'")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+        assert_eq!(trashed, None, "a trashed note is detached too");
 
         // "No project" rows show in the general lists; other projects keep theirs.
         let notes = crate::commands::notes::list_notes_inner(&db, None, None)
@@ -106,19 +85,9 @@ mod tests {
                 ("n1".into(), None),
                 ("n2".into(), None),
                 ("n3".into(), None),
-                ("n4".into(), p2.clone())
+                ("n4".into(), p2)
             ]
         );
-        let threads = crate::slack_threads::store::list(&db, None, None)
-            .await
-            .unwrap();
-        let mut by_id: Vec<(String, Option<String>)> = threads
-            .into_iter()
-            .filter(|t| t.id != "t3")
-            .map(|t| (t.id, t.project_id))
-            .collect();
-        by_id.sort();
-        assert_eq!(by_id, [("t1".into(), None), ("t2".into(), p2)]);
     }
 
     #[tokio::test]
@@ -137,22 +106,5 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(kept, 1);
-    }
-
-    #[tokio::test]
-    async fn a_thread_cannot_be_linked_to_a_trashed_project() {
-        let db = db_with(ROWS).await;
-        let err = crate::slack_threads::store::check_project(&db, "p1")
-            .await
-            .unwrap_err();
-        assert_eq!(err.code, "project_trashed");
-        assert!(err.detail.contains("shop"), "{}", err.detail);
-        assert!(crate::slack_threads::store::check_project(&db, "p2")
-            .await
-            .is_ok());
-        let err = crate::slack_threads::store::check_project(&db, "nope")
-            .await
-            .unwrap_err();
-        assert_eq!(err.code, "invalid_project");
     }
 }

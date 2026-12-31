@@ -382,7 +382,7 @@ mod mirror_tests {
 
     #[tokio::test]
     async fn the_log_reads_a_shared_transcript_only_while_its_mirror_is_on() {
-        let db = crate::slack_threads::tests::memory_db().await;
+        let db = crate::db::test_support::memory_db().await;
         assert!(mirror_on(&db, Some("claude")).await && mirror_on(&db, Some("codex")).await);
         assert!(!mirror_on(&db, None).await && !mirror_on(&db, Some("other")).await);
         crate::commands::settings::set_setting(&db, "feature.sessions.mirror_claude", "false").await.unwrap();

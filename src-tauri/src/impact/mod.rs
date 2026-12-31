@@ -31,7 +31,6 @@ pub enum ImpactKind {
     Schedule,
     Worker,
     Setting,
-    Thread,
     Account,
     McpServer,
 }

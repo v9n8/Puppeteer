@@ -1,16 +1,51 @@
-//! Notes ↔ sessions (runs), the `note_runs` table — the sibling of
-//! `slack_threads::run_links`: link (idempotent, the first source wins; an
-//! item without a project takes the run's), unlink, the sessions of an item,
-//! the items of a session, and the clean-ups on run / project / item delete.
+//! Notes ↔ sessions (runs), the `note_runs` table: link (idempotent, the
+//! first source wins; an item without a project takes the run's), unlink,
+//! the sessions of an item, the items of a session, and the clean-ups on
+//! run / project / item delete.
 //! Readers join `runs`, so a link whose run is gone is never listed.
 
 use crate::clock::now_rfc3339 as now;
 use crate::db::Db;
-use crate::slack_threads::run_links::LinkRunResult;
-use crate::slack_threads::CodedError;
 use serde::{Deserialize, Serialize};
 use sqlx::Row;
 use tauri::{AppHandle, Emitter};
+
+/// Error carried to the FE as `"<code>: <detail>"`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CodedError {
+    pub code: String,
+    pub detail: String,
+}
+
+impl CodedError {
+    pub fn new(code: impl Into<String>, detail: impl Into<String>) -> Self {
+        CodedError {
+            code: code.into(),
+            detail: detail.into(),
+        }
+    }
+}
+
+impl std::fmt::Display for CodedError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}: {}", self.code, self.detail)
+    }
+}
+
+impl From<CodedError> for String {
+    fn from(e: CodedError) -> Self {
+        e.to_string()
+    }
+}
+
+#[derive(Debug, Serialize, Clone, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkRunResult {
+    /// false = the link already existed (kept as is).
+    pub created: bool,
+    /// The item had no project and took the run's.
+    pub project_set: bool,
+}
 
 /// Broadcast after any write to notes (same event the windows emit);
 /// payload `{ kind }`, `kind` omitted = every kind.
@@ -73,7 +108,7 @@ pub fn linked_count_sql(kind: ItemKind, alias: &str) -> String {
     )
 }
 
-/// A session linked to a note (same fields as a Slack thread's).
+/// A session linked to a note.
 #[derive(Debug, Serialize, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ItemRunLink {
@@ -362,7 +397,7 @@ pub async fn project_of(db: &Db, kind: ItemKind, item_id: &str) -> Option<String
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::slack_threads::tests::memory_db;
+    use crate::db::test_support::memory_db;
 
     async fn insert_run(db: &Db, id: &str, project_id: &str, activity: &str) {
         sqlx::query(

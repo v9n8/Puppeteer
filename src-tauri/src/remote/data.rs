@@ -717,7 +717,7 @@ mod tests {
 
     #[tokio::test]
     async fn project_toggles_skip_trashed_servers() {
-        let db = crate::slack_threads::tests::memory_db().await;
+        let db = crate::db::test_support::memory_db().await;
         for sql in [
             "INSERT INTO servers \
              (id, label, host, port, username, auth_method, created_at, deleted_at) \
@@ -737,7 +737,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_trashed_server_toggle_is_not_found() {
-        let db = crate::slack_threads::tests::memory_db().await;
+        let db = crate::db::test_support::memory_db().await;
         sqlx::query(
             "INSERT INTO servers \
              (id, label, host, port, username, auth_method, created_at, deleted_at) \
