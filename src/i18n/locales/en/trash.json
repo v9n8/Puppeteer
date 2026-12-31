@@ -72,7 +72,7 @@
     "emptySkipped": "Trash emptied, except {tabs}: they could not be loaded and stay in the Trash.",
     "skipped": "{tabs} could not be loaded and stay in the Trash.",
     "moved": "Moved \"{name}\" to the Trash",
-    "movedMany": "Moved {count} items to the Trash",
+    "movedMany": "Moved {count} item to the Trash | Moved {count} items to the Trash",
     "actionFailed": "Couldn't finish that in the Trash."
   },
   "sortLabel": "Sort: {sort}",

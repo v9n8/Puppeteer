@@ -162,7 +162,7 @@ export function popupSummary(
 
 // --- Strings ---
 
-export interface TextKey { key: string; params: Record<string, string> }
+export interface TextKey { key: string; params: Record<string, string | number> }
 
 // Engine / provider ids the checks put in params, as the UI names them.
 const DISPLAY_NAMES: Record<string, string> = {
@@ -180,7 +180,9 @@ export function issueKeys(issue: HealthIssue, has: (key: string) => boolean): { 
   for (const k of ['engine', 'provider']) if (params[k]) params[k] = DISPLAY_NAMES[params[k]] ?? params[k]
   // A missing default style still in the Trash can be restored there instead of cleared.
   const inTrash = issue.params.in_trash === 'true' && has(`${base}.impactInTrash`)
-  return { title: { key: `${base}.title`, params }, impact: { key: `${base}.${inTrash ? 'impactInTrash' : 'impact'}`, params } }
+  // vue-i18n picks the singular or plural form only from a numeric count; the backend sends every param as a string.
+  const shown = /^\d+$/.test(params.count ?? '') ? { ...params, count: Number(params.count) } : params
+  return { title: { key: `${base}.title`, params: shown }, impact: { key: `${base}.${inTrash ? 'impactInTrash' : 'impact'}`, params: shown } }
 }
 
 // --- Fix flow ---

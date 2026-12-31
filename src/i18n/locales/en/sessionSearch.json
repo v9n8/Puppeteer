@@ -5,7 +5,7 @@
   "hint": "Finds a word in the prompts and replies of every session, sessions mirrored from the CLI included. Paste a session ID or run ID to find that session.",
   "searching": "Searching…",
   "noMatches": "No session contains “{query}”",
-  "truncated": "Showing the first {count} matching messages. Narrow the search to see the rest.",
+  "truncated": "Showing the first {count} matching message. Narrow the search to see the rest. | Showing the first {count} matching messages. Narrow the search to see the rest.",
   "openHit": "Open the session at this message",
   "openSession": "Open this session",
   "idMatches": "Matches session ID",

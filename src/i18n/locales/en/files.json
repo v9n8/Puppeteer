@@ -100,7 +100,7 @@
     "toastFolderCreated": "Folder created",
     "toastMovedToTrash": "Moved to Trash",
     "toastPasted": "Pasted",
-    "toastImported": "Added {count} item(s)",
+    "toastImported": "Added {count} item | Added {count} items",
     "toastDuplicated": "Duplicated",
     "toastPathCopied": "Path copied",
     "toastRelativePathCopied": "Relative path copied",

@@ -1,6 +1,6 @@
 {
   "session": "session",
-  "tools": "{count} tools",
+  "tools": "{count} tool | {count} tools",
   "hideSummary": "Hide summary",
   "showSummary": "Show summary",
   "contextCompacted": "Context compacted",
@@ -90,7 +90,7 @@
   "mcpRequest": "MCP request",
   "denied": "denied",
   "status": "Status",
-  "turns": "{count} turns",
+  "turns": "{count} turn | {count} turns",
   "tokensSuffix": "{tokens} tok",
   "estimatedCost": "Estimated (subscription run)",
   "quotes": {

@@ -1,6 +1,6 @@
 {
   "diff": {
-    "unchangedLines": "⋯ {count} unchanged lines",
+    "unchangedLines": "⋯ {count} unchanged line | ⋯ {count} unchanged lines",
     "commentTip": "Comment on this line: adds a quote to the composer"
   },
   "budget": {
@@ -67,7 +67,7 @@
     "copy": "Copy translation"
   },
   "mentionedFiles": {
-    "countTitle": "{count} files changed in this session",
+    "countTitle": "{count} file changed in this session | {count} files changed in this session",
     "button": "Files changed · {count}"
   },
   "activeRuns": {

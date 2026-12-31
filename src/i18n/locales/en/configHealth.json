@@ -72,11 +72,11 @@
       "impact": "Every run that uses the default account fails until you sign in again or pick another default."
     },
     "git_project_default_ambiguous": {
-      "title": "{count} {provider} accounts, none is the default",
+      "title": "{count} {provider} account, none is the default | {count} {provider} accounts, none is the default",
       "impact": "Git actions cannot tell which {provider} identity to use. Pick a default."
     },
     "cloud_project_unbound": {
-      "title": "{count} {provider} accounts on, none is the default",
+      "title": "{count} {provider} account on, none is the default | {count} {provider} accounts on, none is the default",
       "impact": "Its sessions get no {provider} identity. Pick a default."
     },
     "model_project_default_unlisted": {

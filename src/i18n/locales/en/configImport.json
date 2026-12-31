@@ -12,7 +12,7 @@
   "tool": "Tool",
   "from": "From",
   "scopeHome": "Home folder (global)",
-  "problems": "{count} item(s) could not be read and were left out:",
+  "problems": "{count} item could not be read and was left out: | {count} items could not be read and were left out:",
   "scanning": "Reading the config…",
   "noCandidates": "Nothing left to import here.",
   "pickAll": "Tick or untick all",

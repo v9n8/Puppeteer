@@ -80,7 +80,7 @@
     "home": "Global (HOME)",
     "loading": "Looking for links…",
     "nothing": "Nothing to change: no link into Puppeteer's old library is left.",
-    "inGitWarning": "{count} of these are tracked by git: the change shows up in the repo and goes into your next commit.",
+    "inGitWarning": "{count} of these is tracked by git: the change shows up in the repo and goes into your next commit. | {count} of these are tracked by git: the change shows up in the repo and goes into your next commit.",
     "copiedFrom": "Copied from {target}",
     "blocks": "Block markers removed, text kept: {names}",
     "leftAsIs": "Left as is: {error}",
