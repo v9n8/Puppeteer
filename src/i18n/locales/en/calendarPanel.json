@@ -1,0 +1,44 @@
+{
+  "backTip": "Back to today's list (Esc)",
+  "close": "Close panel",
+  "toggle": "Show/hide the right panel",
+  "declined": "Declined",
+  "day": "{dow}, {date}",
+  "when": "{day} · {start} – {end}",
+  "whenAllDay": "{day} · All day",
+  "dayTime": "{day} {time}",
+  "span": "{from} – {to}",
+  "originalTime": "{start} – {end} original time ({offset})",
+  "guests": {
+    "title": "Guests ({n})",
+    "accepted": "{n} accepted",
+    "tentative": "{n} maybe",
+    "needsAction": "{n} not answered",
+    "declined": "{n} declined",
+    "you": "You",
+    "organizer": "(organizer)"
+  },
+  "status": {
+    "accepted": "Accepted",
+    "tentative": "Maybe",
+    "needsAction": "Not answered",
+    "declined": "Declined"
+  },
+  "more": "Show more",
+  "less": "Show less",
+  "moreActions": "More actions",
+  "delete": "Delete…",
+  "copyLink": "Copy link",
+  "copyFailed": "Couldn't copy the link",
+  "next": {
+    "inMinutes": "Next · in {n} min",
+    "at": "Next · at {time}"
+  },
+  "joinMeet": "Join Meet",
+  "emptyToday": "No events today",
+  "menu": {
+    "more": "More",
+    "pin": "Pin on top",
+    "unpin": "Unpin"
+  }
+}

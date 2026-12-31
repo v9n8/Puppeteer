@@ -69,17 +69,6 @@ export function highlightRange(anchor: Date, mode: DisplayMode, ws: WeekStart): 
   return { start: new Date(anchor.getFullYear(), anchor.getMonth(), 1), end: new Date(anchor.getFullYear(), anchor.getMonth() + 1, 1) }
 }
 
-/** What the header's period label names: the anchor's month (Week and Month), or the list's first and last day. */
-export type PeriodLabel =
-  | { kind: 'month'; year: number; month: number }
-  | { kind: 'range'; start: Date; last: Date }
-
-export function periodLabel(anchor: Date, mode: DisplayMode, ws: WeekStart): PeriodLabel {
-  if (mode !== 'agenda') return { kind: 'month', year: anchor.getFullYear(), month: anchor.getMonth() + 1 }
-  const { start, end } = periodBounds(anchor, mode, ws)
-  return { kind: 'range', start, last: addDays(end, -1) }
-}
-
 const two = (n: number) => String(n).padStart(2, '0')
 
 /** `{ d, m }` for the `calendarViews.dayMonth` message ("30/12"): Intl's 2-digit vi date is "30-12". */

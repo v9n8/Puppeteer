@@ -35,6 +35,9 @@ async function merge() {
   }
 }
 
+// A narrow Calendar window runs it from its ⋯ menu, the button hidden.
+defineExpose({ merge })
+
 // The "Open windows" overlay of another window asks this window to run the same move.
 let unregister: (() => void) | null = null
 onMounted(() => {

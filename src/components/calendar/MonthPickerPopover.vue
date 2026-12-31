@@ -15,7 +15,7 @@ import { usePopoverFocus } from '@/composables/usePopoverFocus'
 import { useWeekStart } from '@/composables/useWeekStart'
 import { WEEKDAY_KEYS, monthGrid, shiftMonth, todayYmd, weekdayOrder, type YearMonth } from '@/lib/calendarGrid'
 import { fmtLocal } from '@/lib/calendar'
-import { dayMonthParams, highlightRange, moveSlot, periodLabel } from '@/lib/calendarViews'
+import { highlightRange, moveSlot } from '@/lib/calendarViews'
 import { intlLocale } from '@/lib/dateValue'
 import { useGoogleCalendarStore } from '@/stores/googleCalendar'
 import * as s from '@/components/ui/calendarStyles'
@@ -36,14 +36,8 @@ function monthText(year: number, month: number): string {
   return t('calendarViews.periodMonth', { month: name, year })
 }
 
-const label = computed(() => {
-  const p = periodLabel(store.anchorDate, store.displayMode, weekStart.value)
-  if (p.kind === 'month') return monthText(p.year, p.month)
-  return t('calendarViews.periodRange', {
-    start: t('calendarViews.dayMonth', dayMonthParams(p.start)),
-    end: t('calendarViews.dayMonth', dayMonthParams(p.last)),
-  })
-})
+// Week and Month name the anchor's month; a narrow window's short header has no label.
+const label = computed(() => monthText(store.anchorDate.getFullYear(), store.anchorDate.getMonth() + 1))
 
 // The small month on show; set to the anchor's month each time it opens.
 const month = ref<YearMonth>({ year: 2000, month: 1 })

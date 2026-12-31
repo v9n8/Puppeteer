@@ -57,8 +57,9 @@ test('Drawer: the overlay click is on a scrim and still honours dismissOnOverlay
 })
 
 test('Calendar event drawer: the drawer is named "Event details"; the Video icon has one scoped lint exception', () => {
-  const raw = read('../../components/calendar/EventDetailDrawer.vue')
-  assert.match(tag(code(raw), /<Drawer\s[^>]*>/, 'Drawer'), /\s:aria-label="t\('calendar\.view\.eventDetails'\)"/)
+  const view = read('../../views/CalendarView.vue')
+  assert.match(tag(code(view), /<Drawer\s[^>]*>/, 'Drawer'), /\s:aria-label="t\('calendar\.view\.eventDetails'\)"/)
+  const raw = read('../../components/calendar/EventPanel.vue')
   // The lucide icon is an <svg>, not a media element: the rule misreads its name.
   const disables = [...raw.matchAll(/eslint-disable[^\n]*/g)].map((m) => m[0])
   assert.equal(disables.length, 1, disables.join('\n'))

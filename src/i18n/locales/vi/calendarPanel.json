@@ -1,0 +1,44 @@
+{
+  "backTip": "Quay lại danh sách hôm nay (Esc)",
+  "close": "Đóng panel",
+  "toggle": "Ẩn/hiện panel bên phải",
+  "declined": "Đã từ chối",
+  "day": "{dow}, {date}",
+  "when": "{day} · {start} – {end}",
+  "whenAllDay": "{day} · Cả ngày",
+  "dayTime": "{day} {time}",
+  "span": "{from} – {to}",
+  "originalTime": "{start} – {end} giờ gốc ({offset})",
+  "guests": {
+    "title": "Khách ({n})",
+    "accepted": "{n} đồng ý",
+    "tentative": "{n} có thể",
+    "needsAction": "{n} chưa trả lời",
+    "declined": "{n} từ chối",
+    "you": "Bạn",
+    "organizer": "(người tổ chức)"
+  },
+  "status": {
+    "accepted": "Đồng ý",
+    "tentative": "Có thể",
+    "needsAction": "Chưa trả lời",
+    "declined": "Từ chối"
+  },
+  "more": "Xem thêm",
+  "less": "Thu gọn",
+  "moreActions": "Thêm thao tác",
+  "delete": "Xoá…",
+  "copyLink": "Sao chép link",
+  "copyFailed": "Không chép được link",
+  "next": {
+    "inMinutes": "Tiếp theo · sau {n} phút",
+    "at": "Tiếp theo · lúc {time}"
+  },
+  "joinMeet": "Tham gia Meet",
+  "emptyToday": "Hôm nay không có sự kiện",
+  "menu": {
+    "more": "Thêm",
+    "pin": "Ghim trên cùng",
+    "unpin": "Bỏ ghim"
+  }
+}

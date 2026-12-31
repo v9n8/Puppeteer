@@ -22,7 +22,8 @@ export function minutesLeft(ev: TimedLike, now: Date): number {
   return Math.ceil((parseEventTime(ev).end.getTime() - now.getTime()) / 60000)
 }
 
-export type CalendarKeyAction = 'prev' | 'next' | 'today' | 'week' | 'month' | 'create'
+/** `back`: Esc, from an event's detail to Today (the view decides whether there is anything to go back from). */
+export type CalendarKeyAction = 'prev' | 'next' | 'today' | 'week' | 'month' | 'create' | 'back'
 
 const KEY_ACTIONS: Record<string, CalendarKeyAction> = {
   ArrowLeft: 'prev',
@@ -31,6 +32,7 @@ const KEY_ACTIONS: Record<string, CalendarKeyAction> = {
   w: 'week',
   m: 'month',
   n: 'create',
+  Escape: 'back',
 }
 
 // Anything the user types into, plus dialogs and menus that own the keyboard.

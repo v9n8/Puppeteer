@@ -77,19 +77,23 @@ defineExpose({ openPopover })
 
 <template>
   <div ref="wrap" class="relative shrink-0">
-    <Button
-      variant="outline"
-      size="icon"
-      :class="open ? 'bg-accent text-foreground' : ''"
-      aria-haspopup="dialog"
-      :aria-expanded="open"
-      :aria-label="t('calendarReminders.bell')"
-      :title="tooltip"
-      @click="open = !open"
-    >
-      <Bell v-if="settings.enabled" class="h-3.5 w-3.5" aria-hidden="true" />
-      <BellOff v-else class="h-3.5 w-3.5" aria-hidden="true" />
-    </Button>
+    <!-- A narrow window opens it from its ⋯ menu (openPopover), which takes the bell's place:
+         the panel still drops below it and focus comes back to it on close. -->
+    <slot name="trigger">
+      <Button
+        variant="outline"
+        size="icon"
+        :class="open ? 'bg-accent text-foreground' : ''"
+        aria-haspopup="dialog"
+        :aria-expanded="open"
+        :aria-label="t('calendarReminders.bell')"
+        :title="tooltip"
+        @click="open = !open"
+      >
+        <Bell v-if="settings.enabled" class="h-3.5 w-3.5" aria-hidden="true" />
+        <BellOff v-else class="h-3.5 w-3.5" aria-hidden="true" />
+      </Button>
+    </slot>
 
     <div
       v-if="open"

@@ -8,7 +8,7 @@ const { test } = await import('node:test')
 const assert = (await import('node:assert/strict')).default
 const {
   AGENDA_DAYS, VIEW_MODE_KEY, dayCoverage, dayMonthParams, highlightRange, hhmm, loadViewMode, moveSlot, parseViewMode,
-  periodBounds, periodLabel, saveViewMode, stepAnchor, timedSegments,
+  periodBounds, saveViewMode, stepAnchor, timedSegments,
 } = await import('../calendarViews.ts')
 
 const d = (y, m, day, h = 0, min = 0) => new Date(y, m - 1, day, h, min, 0, 0)
@@ -91,15 +91,6 @@ test('a day picked in the month picker lands in the period that contains it, and
   assert.equal(ymd(month.start), '2027-2-1 0:00')
   assert.equal(ymd(month.end), '2027-3-1 0:00')
   assert.equal(ymd(highlightRange(d(2027, 1, 3), 'week', 0).start), '2027-1-3 0:00')
-})
-
-test('periodLabel names the anchor month for week and month, the first and last day for the list', () => {
-  assert.deepEqual(periodLabel(d(2027, 1, 1), 'week', 1), { kind: 'month', year: 2027, month: 1 })
-  assert.deepEqual(periodLabel(d(2026, 12, 30), 'month', 0), { kind: 'month', year: 2026, month: 12 })
-  const list = periodLabel(d(2026, 12, 30, 14), 'agenda', 1)
-  assert.equal(list.kind, 'range')
-  assert.equal(ymd(list.start), '2026-12-30 0:00')
-  assert.equal(ymd(list.last), '2027-1-12 0:00')
 })
 
 const days = (from, n) => Array.from({ length: n }, (_, i) => d(from.getFullYear(), from.getMonth() + 1, from.getDate() + i))

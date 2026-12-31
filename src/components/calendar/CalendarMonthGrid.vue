@@ -10,6 +10,7 @@ import { moreShowsDayList, type CalendarOverlayItem } from '@/lib/calendarOverla
 import { useWeekStart } from '@/composables/useWeekStart'
 import { lunarInfo } from '@/lib/lunar'
 import { isDeclined } from '@/lib/calendarRsvp'
+import { eventKey } from '@/lib/calendarPanel'
 
 const props = defineProps<{
   anchorDate: Date
@@ -20,6 +21,8 @@ const props = defineProps<{
   canCreate: boolean
   /** Read-only "From Puppeteer" items (schedule runs, note due dates), never events. */
   overlay?: CalendarOverlayItem[]
+  /** `eventKey` of the event the right panel shows: outlined. */
+  selectedKey?: string | null
 }>()
 
 const emit = defineEmits<{
@@ -192,7 +195,7 @@ function onSlotKey(index: number, d: Date, e: KeyboardEvent) {
               v-if="c.ev"
               type="button"
               class="pointer-events-auto flex items-center gap-1 rounded px-1 py-0.5 text-left text-2xs leading-tight hover:bg-accent transition-colors"
-              :class="isDeclined(c.ev) && 'opacity-60 line-through'"
+              :class="[isDeclined(c.ev) && 'opacity-60 line-through', eventKey(c.ev) === selectedKey && 'ring-2 ring-inset ring-primary']"
               :title="c.ev.title || t('calendar.noTitle')"
               @click="emit('select', c.ev)"
             >

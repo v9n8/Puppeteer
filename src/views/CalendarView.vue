@@ -1,15 +1,15 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useActivatedRefresh } from '@/composables/useActivatedRefresh'
 import { useRouter } from 'vue-router'
 import { useEventListener } from '@vueuse/core'
-import { CalendarDays, Pin, PinOff, Plus } from 'lucide-vue-next'
+import { CalendarDays, PanelRight, Pin, PinOff, Plus } from 'lucide-vue-next'
 import { emit as emitEvent } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { useFloatingWindow } from '@/composables/useFloatingWindow'
 import { CALENDAR_PATH, CALENDAR_WINDOW_OPEN_ROUTE, calendarTarget, type CalendarWindowOpenRoute } from '@/lib/calendarWindow'
-import { Button, BetaBadge, PageHeader, Skeleton } from '@/components/ui'
+import { Button, BetaBadge, Drawer, PageHeader, Skeleton } from '@/components/ui'
 import { useGoogleCalendarStore, type CalEvent } from '@/stores/googleCalendar'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useToast } from '@/composables/useToast'
@@ -26,13 +26,21 @@ import CalendarPicker from '@/components/calendar/CalendarPicker.vue'
 import CalendarErrorBanner from '@/components/calendar/CalendarErrorBanner.vue'
 import CalendarLoadBanner from '@/components/calendar/CalendarLoadBanner.vue'
 import CalendarReminderPopover from '@/components/calendar/CalendarReminderPopover.vue'
-import EventDetailDrawer from '@/components/calendar/EventDetailDrawer.vue'
+import EventPanel from '@/components/calendar/EventPanel.vue'
+import TodayPanel from '@/components/calendar/TodayPanel.vue'
+import CalendarNextCard from '@/components/calendar/CalendarNextCard.vue'
+import CalendarMoreMenu from '@/components/calendar/CalendarMoreMenu.vue'
 import EventScopeDialog from '@/components/calendar/EventScopeDialog.vue'
 import DayEventsModal from '@/components/calendar/DayEventsModal.vue'
 import DetachButton from '@/components/app/DetachButton.vue'
 import MergeBackButton from '@/components/app/MergeBackButton.vue'
 import { useCalendarKeys } from '@/composables/useCalendarKeys'
 import { useCalendarOverlay } from '@/composables/useCalendarOverlay'
+import { useCalendarToday } from '@/composables/useCalendarToday'
+import { useMinuteClock } from '@/composables/useMinuteClock'
+import { viewStorage } from '@/composables/useNoteListView'
+import { hasOpenModal } from '@/lib/modalStack'
+import { escapeGoesBack, eventKey, panelView, readPanelOpen, reselect, writePanelOpen } from '@/lib/calendarPanel'
 import { calendarDisplayState } from '@/lib/calendarSync'
 import { deleteOptions, scopeDialogModel, type ScopeChoice } from '@/lib/calendarRecurrence'
 
@@ -127,8 +135,9 @@ function openCreate(defaultStart?: Date, fromQuickCreate?: { title: string; cale
 }
 
 useCalendarKeys(action => {
-  // The event detail drawer is open: ←/→/N must not move the week or open a form behind it.
-  if (!store.accounts.length || detailOpen.value) return
+  // A narrow window's event drawer is open: ←/→/N must not move the list or open a form behind it.
+  if (!store.accounts.length || detailOpen.value) return action === 'back' ? false : undefined
+  if (action === 'back') return goBack()
   if (action === 'prev') store.step(-1)
   else if (action === 'next') store.step(1)
   else if (action === 'today') store.today()
@@ -163,7 +172,8 @@ function openEdit() {
   editorDefaultStart.value = null
   editorDefaultTitle.value = ''
   editorDefaultCalendar.value = ''
-  detailOpen.value = false
+  // The narrow drawer would sit under the editor; the docked panel stays and shows the saved copy.
+  if (store.narrow) selected.value = null
   editorOpen.value = true
 }
 
@@ -184,7 +194,7 @@ async function confirmDelete() {
     const accountEmail = store.accounts.find(a => a.id === ev.account_id)?.email ?? null
     await store.deleteEvent(ev.account_id, ev.calendar_id, ev.id, deleteOptions(scopeDialogModel(ev, accountEmail), choice))
     toast.success(t('calendar.view.deleteSuccess'))
-    detailOpen.value = false
+    selected.value = null
   } catch (e) {
     // A coded error reads as a sentence; its raw detail goes to the second line.
     const msg = backendErrorText(e, t)
@@ -227,13 +237,69 @@ const SKELETON_BLOCKS = [
   [[6, 8], [36, 10], [62, 8]], [[18, 12]], [[44, 10]],
 ]
 
-// ── Event detail drawer ──
+// ── Right panel: Today, or the picked event (a drawer in a narrow window) ──
+const root = ref<HTMLElement | null>(null)
 const selected = ref<CalEvent | null>(null)
-const detailOpen = ref(false)
-function openEvent(ev: CalEvent) {
-  selected.value = ev
-  detailOpen.value = true
+/** Remembered per window (lib/calendarPanel); a narrow window has no panel. */
+const panelOpen = ref(readPanelOpen(viewStorage()))
+const shown = computed(() => panelView(!!selected.value, store.narrow, panelOpen.value))
+/** The narrow window's drawer: modal, so the keys stay quiet behind it. */
+const detailOpen = computed(() => shown.value === 'drawer')
+
+function setPanelOpen(open: boolean) {
+  panelOpen.value = open
+  if (!writePanelOpen(viewStorage(), open)) console.warn('[calendar] panel state not saved; it resets in a new window')
 }
+
+/** `fromReminder`: a reminder click, whose panel offers "Snooze 5 min"; any other open drops that offer. */
+function openEvent(ev: CalEvent, fromReminder = false) {
+  if (!fromReminder) store.clearReminderOpened()
+  selected.value = ev
+  if (!store.narrow && !panelOpen.value) setPanelOpen(true)
+}
+
+function backToToday() {
+  selected.value = null
+}
+
+/** Closing the panel drops the pick too: it never holds a hidden event. */
+function togglePanel() {
+  if (panelOpen.value) selected.value = null
+  setPanelOpen(!panelOpen.value)
+}
+
+/** Esc: from the docked detail back to Today; false leaves the key alone. */
+function goBack(): boolean {
+  if (!escapeGoesBack({ hasSelection: !!selected.value, narrow: store.narrow, modalOpen: hasOpenModal() })) return false
+  backToToday()
+  return true
+}
+
+// "Today" and "Next" follow today, whatever period the grid shows.
+const clock = useMinuteClock()
+const { events: todayEvents } = useCalendarToday(clock)
+
+// A reload (an answer sent, an edit saved, another week) brings fresh copies: show the new one,
+// also for an event picked from Today while the grid shows another period.
+watch([() => store.events, todayEvents], ([events, today]) => {
+  selected.value = reselect(selected.value, [...events, ...today])
+})
+// Widened from a narrow window with its drawer open while the panel is closed.
+watch(shown, (v) => { if (v === 'hidden') selected.value = null })
+// The focused control can leave with the panel's content (a row of Today, "‹ Today", ›):
+// focus then goes to the new content's heading, or to the header toggle once it closed.
+watch(shown, async () => {
+  await nextTick()
+  const active = document.activeElement
+  if (active && active !== document.body) return
+  const target = root.value?.querySelector<HTMLElement>('aside [data-panel-heading]')
+    ?? root.value?.querySelector<HTMLElement>('[data-panel-toggle]')
+  target?.focus()
+})
+
+// The narrow ⋯ menu runs these hidden controls.
+const reminders = ref<InstanceType<typeof CalendarReminderPopover> | null>(null)
+const mergeBack = ref<InstanceType<typeof MergeBackButton> | null>(null)
 
 // ── "All events for a day" modal (month view "+N more") ──
 const dayModalOpen = ref(false)
@@ -251,13 +317,13 @@ function pickDayEvent(ev: CalEvent) {
   openEvent(ev)
 }
 
-// A reminder click asks us to open a specific event's detail drawer. `immediate`
+// A reminder click asks us to open a specific event's detail (panel, or drawer when narrow). `immediate`
 // covers the case where the click routed here and this view is mounting fresh.
 watch(
   () => store.requestedEvent,
   (ev) => {
     if (!ev) return
-    openEvent(ev)
+    openEvent(ev, true)
     void store.fetchEvents() // refresh the grid for the event's period
     store.clearRequestedEvent()
   },
@@ -282,27 +348,50 @@ function goSettings() {
 </script>
 
 <template>
-  <div class="flex flex-col h-full">
-    <!-- Header: title · ‹ Today › · period (left); calendars · Week/Month · refresh · Create (right) -->
+  <div ref="root" class="flex flex-col h-full">
+    <!-- Header: title · ‹ Today › · period (left); calendars · Week/Month · refresh · bell · panel · Create (right).
+         Narrow: title · Today (left); calendars · refresh · ⋯ · + (right). -->
     <PageHeader :title="t('calendar.title')">
       <template #meta>
         <BetaBadge />
         <template v-if="store.accounts.length">
-          <CalendarNavControls />
-          <MonthPickerPopover />
+          <CalendarNavControls :compact="store.narrow" />
+          <MonthPickerPopover v-if="!store.narrow" />
         </template>
       </template>
       <template #actions>
         <template v-if="store.accounts.length">
           <CalendarPicker ref="picker" :target-lang="targetLang" />
           <CalendarHeaderControls :can-create="hasWritableCalendar" @create="openCreate()">
-            <CalendarReminderPopover />
+            <CalendarReminderPopover ref="reminders">
+              <template v-if="store.narrow" #trigger>
+                <CalendarMoreMenu
+                  :pinned="floating ? floating.pinned.value : null"
+                  :can-merge="standalone"
+                  @pin="floating?.togglePin()"
+                  @merge="mergeBack?.merge()"
+                  @reminders="reminders?.openPopover()"
+                />
+              </template>
+            </CalendarReminderPopover>
+            <Button
+              v-if="!store.narrow"
+              data-panel-toggle
+              :variant="panelOpen ? 'primary' : 'outline'"
+              size="icon"
+              :aria-pressed="panelOpen"
+              :aria-label="t('calendarPanel.toggle')"
+              :title="t('calendarPanel.toggle')"
+              @click="togglePanel"
+            >
+              <PanelRight class="h-3.5 w-3.5" aria-hidden="true" />
+            </Button>
           </CalendarHeaderControls>
         </template>
 
         <!-- Standalone window: pin on top (same control as the PR Inbox window) -->
         <Button
-          v-if="floating"
+          v-if="floating && !store.narrow"
           :variant="floating.pinned.value ? 'primary' : 'outline'"
           size="icon"
           :aria-pressed="floating.pinned.value"
@@ -313,7 +402,7 @@ function goSettings() {
           <component :is="floating.pinned.value ? Pin : PinOff" class="h-3.5 w-3.5" />
         </Button>
 
-        <MergeBackButton v-if="standalone" screen="calendar" :path="CALENDAR_PATH" />
+        <MergeBackButton v-if="standalone" v-show="!store.narrow" ref="mergeBack" screen="calendar" :path="CALENDAR_PATH" />
         <DetachButton v-else :target="calendarTarget" />
       </template>
     </PageHeader>
@@ -331,7 +420,7 @@ function goSettings() {
       <Button size="sm" @click="goSettings">{{ t('calendar.connectInSettings') }}</Button>
     </div>
 
-    <!-- Two columns: the grid, then the right panel (not rendered yet; the drawer below opens events) -->
+    <!-- Two columns: the grid, then the right panel (a narrow window lists, and opens events in a drawer) -->
     <div v-else class="flex flex-1 min-h-0">
       <!-- First load of a range: placeholder columns instead of an empty grid -->
       <div
@@ -378,13 +467,16 @@ function goSettings() {
             </p>
           </div>
         </div>
-        <CalendarAgenda
-          v-if="store.displayMode === 'agenda'"
-          :events="store.displayEvents"
-          :bounds="store.rangeBounds"
-          :color-for="store.colorFor"
-          @select="openEvent"
-        />
+        <div v-if="store.displayMode === 'agenda'" class="flex h-full flex-col">
+          <CalendarNextCard class="mx-3 mt-2 shrink-0" :events="todayEvents" show-calendar @select="openEvent" />
+          <CalendarAgenda
+            class="min-h-0 flex-1"
+            :events="store.displayEvents"
+            :bounds="store.rangeBounds"
+            :color-for="store.colorFor"
+            @select="openEvent"
+          />
+        </div>
         <CalendarWeekGrid
           v-else-if="store.displayMode === 'week'"
           :anchor-date="store.anchorDate"
@@ -392,6 +484,7 @@ function goSettings() {
           :color-for="store.colorFor"
           :can-create="hasWritableCalendar"
           :overlay="overlay.items.value"
+          :selected-key="selected ? eventKey(selected) : null"
           @select="openEvent"
           @quick-create="onGridQuickCreate"
           @open-overlay="overlay.open"
@@ -404,6 +497,7 @@ function goSettings() {
           :show-lunar="store.lunarEnabled"
           :can-create="hasWritableCalendar"
           :overlay="overlay.items.value"
+          :selected-key="selected ? eventKey(selected) : null"
           @select="openEvent"
           @more-click="onMoreClick"
           @quick-create="onGridQuickCreate"
@@ -411,18 +505,39 @@ function goSettings() {
           @open-overlay="overlay.open"
         />
       </div>
+
+      <aside
+        v-if="shown === 'today' || shown === 'event'"
+        class="flex w-[340px] shrink-0 flex-col min-h-0 border-l border-border bg-card"
+        :aria-label="selected ? t('calendar.view.eventDetails') : t('calendar.view.reltoday')"
+      >
+        <EventPanel
+          v-if="selected"
+          :event="selected"
+          :can-edit="canEditSelected"
+          :target-lang="targetLang"
+          docked
+          @back="backToToday"
+          @close="togglePanel"
+          @edit="openEdit"
+          @delete="confirmDelete"
+        />
+        <TodayPanel v-else :events="todayEvents" :color-for="store.colorFor" @select="openEvent" @close="togglePanel" />
+      </aside>
     </div>
 
-    <!-- Detail drawer -->
-    <EventDetailDrawer
-      :event="selected"
-      :open="detailOpen"
-      :can-edit="canEditSelected"
-      :target-lang="targetLang"
-      @close="detailOpen = false"
-      @edit="openEdit"
-      @delete="confirmDelete"
-    />
+    <!-- A narrow window: the picked event slides in from the right -->
+    <Drawer :open="detailOpen" size="sm" :aria-label="t('calendar.view.eventDetails')" @close="backToToday">
+      <EventPanel
+        v-if="selected"
+        :event="selected"
+        :can-edit="canEditSelected"
+        :target-lang="targetLang"
+        :docked="false"
+        @edit="openEdit"
+        @delete="confirmDelete"
+      />
+    </Drawer>
     <EventScopeDialog mode="delete" :open="!!deleteAsk" :event="deleteAsk?.event ?? null" @confirm="answerDelete" @cancel="answerDelete(null)" />
 
     <!-- All events for a day (month view "+N more") -->

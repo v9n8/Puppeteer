@@ -11,6 +11,7 @@ import type { CalendarOverlayItem } from '@/lib/calendarOverlay'
 import { useWeekStart } from '@/composables/useWeekStart'
 import { useMinuteClock } from '@/composables/useMinuteClock'
 import { isDeclined } from '@/lib/calendarRsvp'
+import { eventKey } from '@/lib/calendarPanel'
 
 const props = defineProps<{
   anchorDate: Date
@@ -20,6 +21,8 @@ const props = defineProps<{
   canCreate: boolean
   /** Read-only "From Puppeteer" items (schedule runs, note due dates), never events. */
   overlay?: CalendarOverlayItem[]
+  /** `eventKey` of the event the right panel shows: outlined. */
+  selectedKey?: string | null
 }>()
 
 const emit = defineEmits<{
@@ -231,7 +234,7 @@ onMounted(() => {
               v-if="p.ev"
               type="button"
               class="truncate rounded px-1 py-0.5 text-left text-2xs"
-              :class="isDeclined(p.ev) && 'opacity-60 line-through'"
+              :class="[isDeclined(p.ev) && 'opacity-60 line-through', eventKey(p.ev) === selectedKey && 'ring-2 ring-primary']"
               :style="{ backgroundColor: colorFor(p.ev.account_id), color: readableTextOn(colorFor(p.ev.account_id)) }"
               :title="titleOf(p.ev)"
               @click="emit('select', p.ev)"
@@ -319,7 +322,10 @@ onMounted(() => {
                 v-if="b.it.ev"
                 type="button"
                 class="absolute overflow-hidden rounded px-1 py-0.5 text-left text-2xs leading-tight hover:brightness-110 transition"
-                :class="[isOngoing(b.it.ev, today) ? 'ring-[1.5px] ring-info' : 'ring-1 ring-black/10', isDeclined(b.it.ev) && 'opacity-60 line-through']"
+                :class="[
+                  eventKey(b.it.ev) === selectedKey ? 'ring-2 ring-primary' : isOngoing(b.it.ev, today) ? 'ring-[1.5px] ring-info' : 'ring-1 ring-black/10',
+                  isDeclined(b.it.ev) && 'opacity-60 line-through',
+                ]"
                 :style="{
                   top: `${b.top}px`,
                   height: `${b.height}px`,

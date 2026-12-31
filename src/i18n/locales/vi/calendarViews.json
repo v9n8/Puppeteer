@@ -4,7 +4,6 @@
   "quickCreateHint": "Nhấp đúp vào chỗ trống để tạo nhanh",
   "dayMonth": "{d}/{m}",
   "periodMonth": "{month}, {year}",
-  "periodRange": "{start} – {end}",
   "monthPicker": {
     "label": "Chọn tháng",
     "shown": "{date}, đang xem"

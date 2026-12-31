@@ -4,7 +4,6 @@
   "quickCreateHint": "Double-click an empty spot to create quickly",
   "dayMonth": "{m}/{d}",
   "periodMonth": "{month} {year}",
-  "periodRange": "{start} – {end}",
   "monthPicker": {
     "label": "Pick a month",
     "shown": "{date}, on screen"

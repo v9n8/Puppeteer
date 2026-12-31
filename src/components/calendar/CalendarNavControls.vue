@@ -1,11 +1,13 @@
 <script setup lang="ts">
-// Calendar header navigation: ‹ Today ›, right after the title. Every button drives
-// the store directly; the keys named in the tooltips are wired by useCalendarKeys in
-// CalendarView.
+// Calendar header navigation: ‹ Today ›, right after the title (only "Today" in a narrow
+// window's short header). Every button drives the store directly; the keys named in the
+// tooltips are wired by useCalendarKeys in CalendarView.
 import { useI18n } from 'vue-i18n'
 import { ChevronLeft, ChevronRight } from 'lucide-vue-next'
 import { Button } from '@/components/ui'
 import { useGoogleCalendarStore } from '@/stores/googleCalendar'
+
+defineProps<{ compact?: boolean }>()
 
 const { t } = useI18n()
 const store = useGoogleCalendarStore()
@@ -14,6 +16,7 @@ const store = useGoogleCalendarStore()
 <template>
   <div class="flex items-center gap-1">
     <Button
+      v-if="!compact"
       variant="outline"
       size="icon-sm"
       :aria-label="t('calendar.view.previousKey')"
@@ -26,6 +29,7 @@ const store = useGoogleCalendarStore()
       {{ t('calendar.view.today') }}
     </Button>
     <Button
+      v-if="!compact"
       variant="outline"
       size="icon-sm"
       :aria-label="t('calendar.view.nextKey')"

@@ -41,6 +41,7 @@ test('calendarKeyAction maps the Calendar keys', () => {
   assert.equal(k('w'), 'week')
   assert.equal(k('m'), 'month')
   assert.equal(k('n'), 'create')
+  assert.equal(k('Escape'), 'back')
   assert.equal(k('x'), null)
   assert.equal(k('Enter'), null)
 })
@@ -53,6 +54,10 @@ test('calendarKeyAction ignores modifiers, IME, inputs and dialogs', () => {
   assert.equal(calendarKeyAction({ key: 't', target: { closest: () => ({}) } }), null)
   assert.equal(calendarKeyAction({ key: 't', target: { isContentEditable: true } }), null)
   assert.equal(calendarKeyAction({ key: 't', target: null }), 'today')
+  // Esc in a field, a dialog or a menu, or already taken by a popover, is not "back".
+  assert.equal(calendarKeyAction({ key: 'Escape', target: { closest: () => ({}) } }), null)
+  assert.equal(calendarKeyAction({ key: 'Escape', defaultPrevented: true, target: free }), null)
+  assert.equal(calendarKeyAction({ key: 'Escape', isComposing: true, target: free }), null)
 })
 
 test('mergeAccountEvents replaces only the retried account', () => {

@@ -13,5 +13,6 @@ test('Calendar key handler returns first while the detail drawer is open', () =>
   const body = src.match(/useCalendarKeys\(action => \{([\s\S]*?)\n\}\)/)
   assert.ok(body, 'useCalendarKeys callback not found')
   const firstStatement = body[1].split('\n').map((l) => l.trim()).find((l) => l && !l.startsWith('//'))
-  assert.match(firstStatement, /^if \(.*\bdetailOpen\.value\b.*\) return$/)
+  // An unused Esc returns false, so its default is kept (useCalendarKeys).
+  assert.match(firstStatement, /^if \(.*\bdetailOpen\.value\b.*\) return( action === 'back' \? false : undefined)?$/)
 })

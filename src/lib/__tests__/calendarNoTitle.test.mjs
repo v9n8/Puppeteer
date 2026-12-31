@@ -36,7 +36,9 @@ test('every place that shows an event title falls back to calendar.noTitle', () 
     'components/calendar/CalendarMonthGrid.vue',
     'components/calendar/CalendarWeekGrid.vue',
     'components/calendar/EventScopeDialog.vue',
-    'components/calendar/EventDetailDrawer.vue',
+    'components/calendar/EventPanel.vue',
+    'components/calendar/TodayPanel.vue',
+    'components/calendar/CalendarNextCard.vue',
     'components/calendar/DayEventsModal.vue',
     'components/CalendarReminder.vue',
   ]) {
@@ -46,7 +48,7 @@ test('every place that shows an event title falls back to calendar.noTitle', () 
     read('components/calendar/EventScopeDialog.vue'),
     /deleteTitle', \{ name: props\.event\?\.title \|\| t\('calendar\.noTitle'\) \}/,
   )
-  assert.match(read('components/calendar/EventDetailDrawer.vue'), /store\.translated\(selected\.title\) \|\| t\('calendar\.noTitle'\)/)
+  assert.match(read('components/calendar/EventPanel.vue'), /store\.translated\(event\.title\) \|\| t\('calendar\.noTitle'\)/)
   assert.match(read('components/calendar/DayEventsModal.vue'), /store\.translated\(ev\.title\) \|\| t\('calendar\.noTitle'\)/)
 })
 
