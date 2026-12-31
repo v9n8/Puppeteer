@@ -36,6 +36,7 @@ import {
   formPayload,
   formSnapshot,
   isRemote,
+  markBlankRows,
   serverLine,
   validateForm,
   validateHintedValues,
@@ -111,7 +112,25 @@ const transportOptions = [
 function seedFrom(server: FormMcpServer) {
   form.value = formFromServer(server)
   baseline.value = formSnapshot(form.value, false)
+  void unmarkBlankKeys(server.id)
 }
+
+// A key saved without a value (a catalog stub) asks for one instead of showing "stored". Applied to
+// the untouched form only, with its baseline, so it never marks the form dirty or drops typing. Only
+// the latest ask counts: an older answer can predate a save that filled a key, and unmarking that key
+// would send its blank field as an empty value on the next save.
+let blankAsk = 0
+async function unmarkBlankKeys(id: string) {
+  const ask = ++blankAsk
+  const blank = await store.blankSecretKeys(id).catch((e: unknown) => {
+    console.warn('[mcp] blank secret keys failed', e)
+    return null
+  })
+  if (!blank || ask !== blankAsk || dirty.value) return
+  form.value = markBlankRows(form.value, blank)
+  baseline.value = formSnapshot(form.value, false)
+}
+if (props.server) void unmarkBlankKeys(props.server.id)
 
 // The store refetched (a sidebar toggle, a save, a refresh): follow it unless
 // the user is mid-edit — then only the enabled state, which isn't theirs.

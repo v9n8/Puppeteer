@@ -17,6 +17,7 @@ import {
   formFromServer,
   formPayload,
   formSnapshot,
+  markBlankRows,
   groupMcpRows,
   mcpRowType,
   matchesMcpRow,
@@ -162,6 +163,19 @@ test('formFromServer marks stored secrets as existing with no value', () => {
   assert.equal(form.argsText, '-y\n@modelcontextprotocol/server-filesystem')
   assert.deepEqual(form.envRows, [{ key: 'ROOT', value: '', existing: true }])
   assert.deepEqual(formFromServer(remote).headerRows, [{ key: 'Authorization', value: '', existing: true }])
+})
+
+test('markBlankRows unmarks only the keys saved without a value', () => {
+  const form = formFromServer({ ...fs, env_keys: ['EMPTY', 'FILLED'], header_keys: ['Authorization'] })
+  const marked = markBlankRows(form, { env: ['EMPTY'], headers: ['Authorization'] })
+  assert.deepEqual(marked.envRows, [
+    { key: 'EMPTY', value: '', existing: false },
+    { key: 'FILLED', value: '', existing: true },
+  ])
+  assert.deepEqual(marked.headerRows, [{ key: 'Authorization', value: '', existing: false }])
+  // A blank key left blank is sent with an empty value, a stored one is kept.
+  assert.deepEqual(toSecretEntries(marked.envRows), [{ key: 'EMPTY', value: '' }, { key: 'FILLED' }])
+  assert.deepEqual(markBlankRows(form, { env: [], headers: [] }), form)
 })
 
 test('toSecretEntries keeps stored values when left blank', () => {

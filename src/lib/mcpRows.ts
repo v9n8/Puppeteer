@@ -273,6 +273,22 @@ export function formFromServer(
   }
 }
 
+/** Mirrors the store's BlankSecretKeys: a saved server's keys that hold no value. */
+export interface BlankSecretKeysLike {
+  env: string[]
+  headers: string[]
+}
+
+/**
+ * A saved server's form with its blank keys no longer `existing`, so they ask
+ * for a value instead of showing "stored" (a catalog stub saves keys empty).
+ */
+export function markBlankRows(form: McpForm, blank: BlankSecretKeysLike): McpForm {
+  const mark = (rows: SecretRow[], keys: readonly string[]) =>
+    rows.map((r) => (r.existing && keys.includes(r.key) ? { ...r, existing: false } : r))
+  return { ...form, envRows: mark(form.envRows, blank.env), headerRows: mark(form.headerRows, blank.headers) }
+}
+
 /**
  * A new draft copied from a saved server. Stored secret VALUEs can't be read
  * back, so the keys come over with empty values for the user to fill in.

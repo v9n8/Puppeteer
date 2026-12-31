@@ -1,5 +1,6 @@
 //! A store written by an older build keeps reading after a field is dropped from
-//! `SecretStore`, and the next whole-store write leaves that field out.
+//! `SecretStore`, and the next whole-store write leaves that field out. Also what the in-memory
+//! cache answers for MCP secrets.
 
 use super::*;
 
@@ -22,4 +23,19 @@ fn an_old_store_with_chat_tokens_reads_and_drops_them_on_write() {
         // Everything else is written back as it was read.
         assert_eq!(written(&old), written(&current), "channels: {channels}");
     }
+}
+
+/// The MCP editor reads secrets from the cache only: before the first load, and for the empty
+/// stand-in of an unreadable store, it must answer "unknown", not "every key is blank".
+#[test]
+fn the_cache_answers_mcp_secrets_only_for_a_loaded_readable_store() {
+    let mut loaded = SecretStore::default();
+    let env = HashMap::from([("API_KEY".to_string(), "test-value".to_string())]);
+    loaded.mcp.insert("s1".into(), McpSecrets { env, headers: HashMap::new() });
+    let stand_in = SecretStore { unreadable: Some("denied".into()), ..Default::default() };
+
+    assert!(mcp_in_cache(None, "s1").is_none());
+    assert!(mcp_in_cache(Some(&stand_in), "s1").is_none());
+    assert_eq!(mcp_in_cache(Some(&loaded), "s1").expect("loaded").env["API_KEY"], "test-value");
+    assert!(mcp_in_cache(Some(&loaded), "s2").expect("loaded").env.is_empty());
 }

@@ -206,6 +206,7 @@ macro_rules! register_commands {
             create_mcp_server,
             update_mcp_server,
             delete_mcp_server,
+            commands::mcp_secret_reads::mcp_blank_secret_keys,
             commands::mcp_impact::preview_delete_mcp_server,
             commands::mcp_impact::preview_disable_mcp_server,
             commands::mcp_impact::disable_mcp_server,

@@ -5,7 +5,7 @@
 use super::mcp::{row_to_server, McpServer};
 use crate::secrets::{self, McpSecrets};
 use sqlx::sqlite::SqliteRow;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 /// The servers of `rows` whose id is in `wanted`, in row order, each with its stored secrets. Empty
 /// when the read task failed (logged): the run then starts without them, as when the server list
@@ -59,6 +59,38 @@ fn token_flags(ids: &[String]) -> Vec<bool> {
     ids.iter().map(|id| secrets::get_google_account_token(id).is_some()).collect()
 }
 
+/// The secret keys of a saved server that hold no value, per kind. The editor marks only the other
+/// keys as stored, so a key saved blank (a catalog stub, pasted setup text) still asks for its value.
+#[derive(Debug, PartialEq, serde::Serialize)]
+pub struct BlankSecretKeys {
+    pub env: Vec<String>,
+    pub headers: Vec<String>,
+}
+
+/// `None` while the secret store is not in memory (or unreadable): answered without a Keychain read,
+/// so opening a server never prompts, and the editor then shows every key as stored, as before.
+#[tauri::command]
+pub async fn mcp_blank_secret_keys(
+    db: tauri::State<'_, crate::db::Db>,
+    id: String,
+) -> Result<Option<BlankSecretKeys>, String> {
+    let server = crate::trash_kinds::mcp_server::live_server(db.inner(), &id).await?;
+    // The cache lock is held while another thread reads the Keychain, which can wait on a prompt.
+    let cached = tokio::task::spawn_blocking(move || secrets::cached_mcp_secrets(&id)).await.map_err(|e| {
+        tracing::warn!(event = "mcp_blank_keys_task_failed", error = %e);
+        "MCP server secrets could not be read".to_string()
+    })?;
+    Ok(cached.map(|s| BlankSecretKeys {
+        env: blank_keys(&server.env_keys, &s.env),
+        headers: blank_keys(&server.header_keys, &s.headers),
+    }))
+}
+
+/// `keys` whose stored value is empty or missing, in order.
+fn blank_keys(keys: &[String], stored: &HashMap<String, String>) -> Vec<String> {
+    keys.iter().filter(|k| stored.get(*k).is_none_or(|v| v.is_empty())).cloned().collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -95,6 +127,24 @@ mod tests {
 
     fn forget(id: &str) {
         secrets::delete_mcp_secrets(id).unwrap();
+    }
+
+    #[test]
+    fn a_key_saved_empty_or_never_saved_is_blank_and_a_filled_one_is_not() {
+        let stored = HashMap::from([("FILLED".to_string(), "test-value".to_string()), ("EMPTY".to_string(), String::new())]);
+        let keys = ["EMPTY", "FILLED", "MISSING"].map(String::from);
+        assert_eq!(blank_keys(&keys, &stored), ["EMPTY", "MISSING"]);
+    }
+
+    /// Writing loads the store, so the cache answers for this server; another server reads as empty.
+    #[test]
+    fn the_cache_answers_once_the_store_is_loaded() {
+        let (id, other) = (uuid::Uuid::new_v4().to_string(), uuid::Uuid::new_v4().to_string());
+        store_env(&id);
+        let (mine, theirs) = (secrets::cached_mcp_secrets(&id), secrets::cached_mcp_secrets(&other));
+        forget(&id);
+        assert_eq!(mine.expect("store loaded").env["API_KEY"], "test-value");
+        assert!(theirs.expect("store loaded").env.is_empty());
     }
 
     /// `with_builtin_google` pairs these flags with its rows by position.

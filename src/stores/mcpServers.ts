@@ -8,6 +8,7 @@ import { ref } from 'vue'
 import { isConnectorServer, type ConnectorAccess } from '@/lib/mcpDiscovery'
 import { TRASH_COMMANDS } from '@/lib/trashKinds'
 import type { ImpactPlan } from '@/lib/impactPlan'
+import type { BlankSecretKeysLike } from '@/lib/mcpRows'
 
 export type McpTransport = 'stdio' | 'http' | 'sse'
 /** `claudeai`: a managed claude.ai connector — no command / url, its description is the
@@ -187,6 +188,11 @@ export const useMcpServersStore = defineStore('mcpServers', () => {
     return invoke<McpServer>('get_mcp_server', { id })
   }
 
+  /** Keys of a saved server that hold no value; null until the secret store is in memory. */
+  async function blankSecretKeys(id: string): Promise<BlankSecretKeysLike | null> {
+    return invoke<BlankSecretKeysLike | null>('mcp_blank_secret_keys', { id })
+  }
+
   async function createServer(payload: CreateMcpServerPayload): Promise<McpServer> {
     const server = await invoke<McpServer>('create_mcp_server', { payload })
     await fetchServers()
@@ -294,6 +300,7 @@ export const useMcpServersStore = defineStore('mcpServers', () => {
     revision,
     fetchServers,
     getServer,
+    blankSecretKeys,
     createServer,
     updateServer,
     previewDelete,

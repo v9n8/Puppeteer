@@ -453,6 +453,17 @@ pub fn get_mcp_secrets(server_id: &str) -> McpSecrets {
     store.mcp.get(server_id).cloned().unwrap_or_default()
 }
 
+/// A server's secrets only if the store is already in memory, so it never prompts. `None` when it is
+/// not loaded yet or unreadable: the empty stand-in of an unreadable store would look all blank.
+pub fn cached_mcp_secrets(server_id: &str) -> Option<McpSecrets> {
+    mcp_in_cache(CACHE.lock().ok()?.as_ref(), server_id)
+}
+
+fn mcp_in_cache(cached: Option<&SecretStore>, server_id: &str) -> Option<McpSecrets> {
+    let store = cached.filter(|s| s.unreadable.is_none())?;
+    Some(store.mcp.get(server_id).cloned().unwrap_or_default())
+}
+
 /// Delete a server's secrets from the consolidated store (no-op if absent).
 pub fn delete_mcp_secrets(server_id: &str) -> Result<()> {
     let mut guard = CACHE.lock().map_err(|_| anyhow!("secret cache poisoned"))?;
