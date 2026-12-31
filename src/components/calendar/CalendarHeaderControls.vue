@@ -1,12 +1,13 @@
 <script setup lang="ts">
-// Calendar header controls: ‹ Today › · Week / Month · Create event. Every
-// button drives the store directly; the keys named in the tooltips are wired by
-// useCalendarKeys in CalendarView.
+// Calendar header controls: ‹ Today › · Week / Month · refresh · Create event.
+// Every button drives the store directly; the keys named in the tooltips are
+// wired by useCalendarKeys in CalendarView.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-vue-next'
 import { Button, SegmentedControl } from '@/components/ui'
 import { useGoogleCalendarStore, type ViewMode } from '@/stores/googleCalendar'
+import CalendarSyncStatus from '@/components/calendar/CalendarSyncStatus.vue'
 
 defineProps<{ canCreate: boolean }>()
 const emit = defineEmits<{ create: [] }>()
@@ -52,6 +53,8 @@ const viewModeOptions = computed<{ value: ViewMode, label: string, title: string
     :aria-label="t('calendar.view.viewMode')"
     @update:model-value="store.setViewMode"
   />
+
+  <CalendarSyncStatus />
 
   <Button
     v-if="canCreate"

@@ -4,12 +4,13 @@ import { useI18n } from 'vue-i18n'
 import { intlLocale } from '@/lib/dateValue'
 import { useActivatedRefresh } from '@/composables/useActivatedRefresh'
 import { useRouter } from 'vue-router'
-import { CalendarDays, Pin, PinOff } from 'lucide-vue-next'
+import { useEventListener } from '@vueuse/core'
+import { CalendarDays, Pin, PinOff, Plus } from 'lucide-vue-next'
 import { emit as emitEvent } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { useFloatingWindow } from '@/composables/useFloatingWindow'
 import { CALENDAR_PATH, CALENDAR_WINDOW_OPEN_ROUTE, calendarTarget, type CalendarWindowOpenRoute } from '@/lib/calendarWindow'
-import { Button, BetaBadge, PageHeader, Spinner } from '@/components/ui'
+import { Button, BetaBadge, PageHeader, Skeleton } from '@/components/ui'
 import { useGoogleCalendarStore, type CalEvent } from '@/stores/googleCalendar'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useConfirm } from '@/composables/useConfirm'
@@ -20,12 +21,14 @@ import CalendarMonthGrid from '@/components/calendar/CalendarMonthGrid.vue'
 import EventEditorModal from '@/components/calendar/EventEditorModal.vue'
 import CalendarHeaderControls from '@/components/calendar/CalendarHeaderControls.vue'
 import CalendarErrorBanner from '@/components/calendar/CalendarErrorBanner.vue'
+import CalendarLoadBanner from '@/components/calendar/CalendarLoadBanner.vue'
 import CalendarOptionsPopover from '@/components/calendar/CalendarOptionsPopover.vue'
 import EventDetailDrawer from '@/components/calendar/EventDetailDrawer.vue'
 import DayEventsModal from '@/components/calendar/DayEventsModal.vue'
 import DetachButton from '@/components/app/DetachButton.vue'
 import MergeBackButton from '@/components/app/MergeBackButton.vue'
 import { useCalendarKeys } from '@/composables/useCalendarKeys'
+import { calendarDisplayState } from '@/lib/calendarSync'
 
 // Named explicitly: <KeepAlive :include> in App.vue matches on component name,
 // and an inferred name is a build detail that minification can change.
@@ -65,6 +68,11 @@ useActivatedRefresh(async () => {
   if (!store.accounts.length) return
   await store.fetchEvents()
   void store.fetchCalendars()
+})
+
+// Back online: reload at once instead of waiting for a focus or a click.
+useEventListener(window, 'online', () => {
+  if (store.accounts.length) void store.fetchEvents(true)
 })
 
 // Standalone window: same window-priority behaviour as the other pop-outs
@@ -183,6 +191,28 @@ const rangeLabel = computed(() => {
 
 const visibleCount = computed(() => store.visibleEvents.length)
 
+const displayState = computed(() =>
+  calendarDisplayState({
+    hasData: store.answeredAt !== null,
+    error: store.error !== null,
+    stale: store.staleAt !== null,
+    accountCount: store.accounts.length,
+    accountErrorCount: store.errors.length,
+    eventCount: store.visibleEvents.length,
+  }),
+)
+
+const hiddenAccountCount = computed(
+  () => store.accounts.filter(a => !store.visibleAccountIds.has(a.id)).length,
+)
+
+// Placeholder blocks per day column (top offset / height in %), varied so the
+// wait reads as "events are coming" rather than a blank grid.
+const SKELETON_BLOCKS = [
+  [[8, 10], [40, 14]], [[20, 8]], [[12, 12], [55, 10]], [[30, 16]],
+  [[6, 8], [36, 10], [62, 8]], [[18, 12]], [[44, 10]],
+]
+
 // ── Event detail drawer ──
 const selected = ref<CalEvent | null>(null)
 const detailOpen = ref(false)
@@ -241,8 +271,6 @@ function goSettings() {
         </span>
       </template>
       <template #actions>
-        <Spinner v-if="store.loading" tone="muted" size="md" />
-
         <template v-if="store.accounts.length">
           <CalendarHeaderControls :can-create="hasWritableCalendar" @create="openCreate()" />
         </template>
@@ -268,6 +296,7 @@ function goSettings() {
       </template>
     </PageHeader>
 
+    <CalendarLoadBanner />
     <CalendarErrorBanner :standalone="standalone" />
 
     <!-- Empty state -->
@@ -280,8 +309,43 @@ function goSettings() {
       <Button size="sm" @click="goSettings">{{ t('calendar.connectInSettings') }}</Button>
     </div>
 
+    <!-- First load of a range: placeholder columns instead of an empty grid -->
+    <div
+      v-else-if="displayState === 'loading-first'"
+      class="flex-1 min-h-0 grid grid-cols-7 gap-px p-4"
+      role="status"
+      :aria-label="t('calendarSync.loading')"
+    >
+      <div v-for="(blocks, day) in SKELETON_BLOCKS" :key="day" class="relative">
+        <Skeleton
+          v-for="([top, height], i) in blocks"
+          :key="i"
+          class="absolute inset-x-1"
+          :style="{ top: `${top}%`, height: `${height}%` }"
+        />
+      </div>
+    </div>
+
     <!-- Grid -->
-    <div v-else class="flex-1 min-h-0">
+    <div v-else class="relative flex-1 min-h-0">
+      <!-- Nothing in this range: a card over the grid, which stays clickable around it -->
+      <div
+        v-if="displayState === 'empty'"
+        class="pointer-events-none absolute inset-0 z-10 flex items-center justify-center"
+      >
+        <div class="pointer-events-auto flex flex-col items-center gap-2 rounded-lg border border-border bg-card px-6 py-4 shadow-sm">
+          <p class="text-sm font-medium">
+            {{ store.viewMode === 'month' ? t('calendarSync.emptyMonth') : t('calendarSync.emptyWeek') }}
+          </p>
+          <p v-if="hiddenAccountCount" class="text-xs text-muted-foreground">
+            {{ t('calendarSync.hiddenAccounts', { n: hiddenAccountCount }, hiddenAccountCount) }}
+          </p>
+          <Button v-if="hasWritableCalendar" variant="primary" size="sm" @click="openCreate()">
+            <Plus class="h-3.5 w-3.5" />
+            {{ t('calendar.editor.create') }}
+          </Button>
+        </div>
+      </div>
       <CalendarWeekGrid
         v-if="store.viewMode === 'week'"
         :anchor-date="store.anchorDate"

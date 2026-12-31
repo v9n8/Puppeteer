@@ -1,0 +1,14 @@
+{
+  "refresh": "Refresh",
+  "updatedJustNow": "Updated just now · click to refresh",
+  "updatedAgo": "Updated {n} minute ago · click to refresh | Updated {n} minutes ago · click to refresh",
+  "googleOff": "Can't load the calendar: the Google connection is turned off.",
+  "featureOff": "Can't load the calendar: {name} is turned off.",
+  "loadFailed": "Can't load the calendar: {reason}",
+  "offline": "Offline — showing the calendar as of {time}.",
+  "turnOn": "Turn on",
+  "emptyWeek": "No events this week",
+  "emptyMonth": "No events this month",
+  "hiddenAccounts": "{n} account hidden | {n} accounts hidden",
+  "loading": "Loading the calendar…"
+}

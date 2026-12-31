@@ -8,6 +8,8 @@ import { emit, listen } from '@tauri-apps/api/event'
 import { startOfWeek, addDays, monthGridBounds, colorForIndex } from '@/lib/calendar'
 import { useWeekStart } from '@/composables/useWeekStart'
 import { mergeAccountEvents } from '@/lib/calendarNow'
+import { featureDisabledIds } from '@/lib/featureErrors'
+import { keepStaleOnNetworkError } from '@/lib/calendarSync'
 
 /**
  * State for the unified Google Calendar screen. Events for ALL connected
@@ -416,8 +418,11 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
       accounts.value = await invoke<GoogleAccount[]>('list_google_accounts')
       // Default: every account visible.
       visibleAccountIds.value = new Set(accounts.value.map(a => a.id))
+      // With no account no event fetch follows to clear a "Google off" row.
+      error.value = null
+      errorFeatureIds.value = null
     } catch (e) {
-      error.value = backendErrorText(e, i18n.global.t)
+      setError(e)
     }
   }
 
@@ -429,7 +434,7 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
       })
       calendars.value = res.calendars
     } catch (e) {
-      error.value = backendErrorText(e, i18n.global.t)
+      setError(e)
     }
   }
 
@@ -475,6 +480,25 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
     }
   }
 
+  /** Time of the last load of the range on screen with no network error; null before one. */
+  const lastFetchedAt = ref<number | null>(null)
+  /**
+   * Time of the data on screen, from the last answered load of this range (even a
+   * partial one); null while the range has none, so the skeleton shows.
+   */
+  const answeredAt = ref<number | null>(null)
+  /** Set while offline accounts show the data of this time instead of fresh data. */
+  const staleAt = ref<number | null>(null)
+  /** Feature switches named by a `feature_disabled` refusal, for "Turn on". */
+  const errorFeatureIds = ref<string[] | null>(null)
+  // Range key whose data `events` holds; not reactive, only compared here.
+  let shownKey: string | null = null
+
+  function setError(e: unknown) {
+    error.value = backendErrorText(e, i18n.global.t)
+    errorFeatureIds.value = featureDisabledIds(e)
+  }
+
   async function fetchEvents(force = false) {
     const { start, end } = boundsFor(anchorDate.value, viewMode.value)
     const key = keyFor(anchorDate.value, viewMode.value)
@@ -482,20 +506,61 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
     if (!force && cached && Date.now() - cached.ts < CACHE_TTL) {
       events.value = cached.events
       errors.value = cached.errors
+      lastFetchedAt.value = cached.ts
+      answeredAt.value = cached.ts
+      staleAt.value = null
+      shownKey = key
       ingestForReminders(cached.events, start, end)
       prefetchNeighbors()
       return
     }
+    if (!force && shownKey !== key) {
+      // A new range: show its expired cache entry while it reloads, else nothing
+      // (the skeleton) — never the previous range's events on this grid.
+      events.value = cached?.events ?? []
+      errors.value = cached?.errors ?? []
+      lastFetchedAt.value = cached?.ts ?? null
+      answeredAt.value = cached?.ts ?? null
+      staleAt.value = null
+      shownKey = key
+    }
     loading.value = true
     error.value = null
+    errorFeatureIds.value = null
     try {
       const res = await loadRange(anchorDate.value, viewMode.value)
-      cache.set(key, { events: res.events, errors: res.errors, ts: Date.now() })
-      events.value = res.events
+      // Only a load with no network error is a successful fetch: cached and dated.
+      const clean = !res.errors.some(e => e.code === 'network')
+      // A slow response for a range the user already left must not land on this one.
+      if (keyFor(anchorDate.value, viewMode.value) !== key) {
+        if (clean) cache.set(key, { events: res.events, errors: res.errors, ts: Date.now() })
+        return
+      }
+      // While stale, the network rows are the accounts kept from the earlier load,
+      // so they still count as loaded fine for the next merge.
+      const prev = shownKey === key && answeredAt.value !== null
+        ? {
+            events: events.value,
+            errors: staleAt.value === null ? errors.value : errors.value.filter(e => e.code !== 'network'),
+            ts: answeredAt.value,
+          }
+        : null
+      const kept = keepStaleOnNetworkError(prev, res)
+      if (clean) {
+        const ts = Date.now()
+        cache.set(key, { events: res.events, errors: res.errors, ts })
+        lastFetchedAt.value = ts
+      }
+      events.value = kept.events
       errors.value = res.errors
-      ingestForReminders(res.events, start, end)
+      staleAt.value = kept.staleAt
+      // Kept accounts still show data of `staleAt`, so the screen stays dated by it.
+      answeredAt.value = kept.staleAt ?? Date.now()
+      shownKey = key
+      ingestForReminders(kept.events, start, end)
     } catch (e) {
-      error.value = backendErrorText(e, i18n.global.t)
+      if (keyFor(anchorDate.value, viewMode.value) !== key) return
+      setError(e)
     } finally {
       loading.value = false
     }
@@ -541,7 +606,7 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
         ingestForReminders(merged, start, end)
       }
     } catch (e) {
-      error.value = backendErrorText(e, i18n.global.t)
+      setError(e)
     } finally {
       const next = new Set(retrying.value)
       next.delete(accountId)
@@ -696,5 +761,9 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
     setViewMode,
     today,
     step,
+    lastFetchedAt,
+    answeredAt,
+    staleAt,
+    errorFeatureIds,
   }
 })

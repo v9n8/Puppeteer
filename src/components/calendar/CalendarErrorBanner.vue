@@ -6,7 +6,7 @@
 // counts down to an automatic retry with "Retry now", anything else "Retry".
 // The sentence comes from the backend's `code`; the raw English / HTTP text
 // stays behind the ⓘ (hover or keyboard focus) for diagnosis.
-import { onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { emit } from '@tauri-apps/api/event'
@@ -36,6 +36,12 @@ const { toast } = useToast()
 const oauth = useGoogleOauth()
 
 const needsSignIn = (code: AccountErrorCode) => code === 'auth' || code === 'scope'
+
+// While the grid shows kept data, the single offline row above stands for every
+// account that failed on the network; repeating it per account adds nothing.
+const shownErrors = computed(() =>
+  store.staleAt === null ? store.errors : store.errors.filter(e => e.code !== 'network'),
+)
 
 function errorText(code: AccountErrorCode): string {
   return code === 'network' ? t('calendar.accountError.network') : t('calendar.accountError.other')
@@ -108,7 +114,7 @@ async function signIn(accountIds: string[], row: string) {
 
 <template>
   <div
-    v-if="store.accountsMissingWrite.length || store.errors.length"
+    v-if="store.accountsMissingWrite.length || shownErrors.length"
     class="flex flex-col gap-1.5 px-6 py-2 border-b border-border/60 shrink-0"
   >
     <Banner v-if="store.accountsMissingWrite.length" tone="warning">
@@ -128,7 +134,7 @@ async function signIn(accountIds: string[], row: string) {
       </template>
     </Banner>
     <GoogleOauthPanel v-if="signingIn?.row === 'write' && oauth.state.attempt" :oauth="oauth" />
-    <template v-for="err in store.errors" :key="err.account_id">
+    <template v-for="err in shownErrors" :key="err.account_id">
       <Banner v-if="needsSignIn(err.code)" tone="warning">
         {{ t('calendarErrors.relogin', { email: accountDisplayName(store.accounts, err) }) }}
         <span class="ml-1 inline-flex align-middle"><InfoTip :text="err.message" /></span>

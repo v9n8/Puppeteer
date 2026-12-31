@@ -1,0 +1,14 @@
+{
+  "refresh": "Làm mới",
+  "updatedJustNow": "Vừa cập nhật · bấm để làm mới",
+  "updatedAgo": "Cập nhật {n} phút trước · bấm để làm mới | Cập nhật {n} phút trước · bấm để làm mới",
+  "googleOff": "Không tải được lịch: kết nối Google đang tắt.",
+  "featureOff": "Không tải được lịch: {name} đang tắt.",
+  "loadFailed": "Không tải được lịch: {reason}",
+  "offline": "Mất mạng — đang xem lịch lúc {time}.",
+  "turnOn": "Bật lại",
+  "emptyWeek": "Tuần này chưa có sự kiện",
+  "emptyMonth": "Tháng này chưa có sự kiện",
+  "hiddenAccounts": "{n} tài khoản đang ẩn | {n} tài khoản đang ẩn",
+  "loading": "Đang tải lịch…"
+}
