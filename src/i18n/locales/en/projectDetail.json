@@ -84,9 +84,14 @@
   "claudeOnly": "Claude only",
   "claudeOnlyTitle": "Codex can't use SSE servers; this will be skipped on Codex runs.",
   "deployTargets": "Servers",
-  "noVpsPrefix": "No VPS defined yet.",
-  "addOne": "Add one",
-  "toEnableDeployments": "to enable deployments.",
+  "serverRow": {
+    "checked": "checked {age}",
+    "neverChecked": "not checked yet",
+    "open": "Open {label} in Servers",
+    "loadFailed": "Couldn't read the servers: {error}",
+    "empty": "No servers yet. {add} so this Project's Sessions can use it.",
+    "add": "Add a server"
+  },
   "enabled": "enabled",
   "passphrase": "passphrase",
   "settings": "Settings",

@@ -3,8 +3,9 @@
 // targets switched on for the project, and its always-allow / always-deny tools.
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { CheckCircle2, Rocket, ShieldCheck, Trash2, XCircle } from 'lucide-vue-next'
-import { Badge, Button, Card, CountPill, InfoTip, Skeleton, ToggleSwitch } from '@/components/ui'
+import { CheckCircle2, Rocket, RotateCw, ShieldCheck, Trash2, XCircle } from 'lucide-vue-next'
+import { Badge, Banner, Button, Card, CountPill, InfoTip, Skeleton, ToggleSwitch } from '@/components/ui'
+import ServerStatusDot from '@/components/servers/ServerStatusDot.vue'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
@@ -14,6 +15,9 @@ import { useToolPermissionsStore } from '@/stores/toolPermissions'
 import { useLiveRunsStore } from '@/stores/liveRuns'
 import { useFeaturesStore } from '@/stores/features'
 import { parentLock, switchView } from '@/lib/configLock'
+import { serverDot, serverStatus } from '@/lib/serverRows'
+import { relativeAge } from '@/lib/itemText'
+import { backendErrorText } from '@/lib/backendError'
 
 const props = defineProps<{ project: Project; section: 'deploy' | 'tools' }>()
 
@@ -60,6 +64,7 @@ async function resetAllToolPerms() {
 // --- Deploy: per-project VPS enable/disable (simple on/off, no roles) ---
 const projectServers = ref<ProjectServer[]>([])
 const loadingDeploy = ref(false)
+const deployError = ref<string | null>(null)
 const togglingServerId = ref<string | null>(null)
 
 // Set of VPS ids currently enabled (mapped) for this project.
@@ -67,17 +72,41 @@ const enabledServerIds = computed(() => new Set(projectServers.value.map(s => s.
 // The VPS feature off locks every switch (the backend refuses to map then); the mappings stay.
 const vpsLock = computed(() => parentLock(features.isOn('infra_access.vps')))
 const serverView = (server: VpsServer) => switchView(enabledServerIds.value.has(server.id), vpsLock.value)
+// A failed read must not look like "no servers" (or like every switch off).
+const loadError = computed(() => serversStore.error ?? deployError.value)
+// The store's first read counts too, so a slow list does not flash the empty text.
+const loading = computed(() => loadingDeploy.value || (serversStore.loading && serversStore.items.length === 0))
 
-async function loadProjectServers() {
+function checkedText(server: VpsServer): string {
+  return server.last_checked_at
+    ? t('projectDetail.serverRow.checked', { age: relativeAge(server.last_checked_at) })
+    : t('projectDetail.serverRow.neverChecked')
+}
+
+/** Reload the project's mappings; `false` when the read failed (the banner shows why). */
+async function loadProjectServers(): Promise<boolean> {
   const id = projectId.value
   loadingDeploy.value = true
+  deployError.value = null
   try {
     const servers = await serversStore.listForProject(id)
     // A slower answer for a project the user already left is dropped.
     if (id === projectId.value) projectServers.value = servers
+    return true
+  } catch (e) {
+    if (id !== projectId.value) return false
+    // The previous list may belong to another project: drop it so no switch shows a wrong state.
+    projectServers.value = []
+    deployError.value = backendErrorText(e, t)
+    return false
   } finally {
-    loadingDeploy.value = false
+    // The current project's own load clears its skeleton, not a late answer for the one left.
+    if (id === projectId.value) loadingDeploy.value = false
   }
+}
+
+async function retry() {
+  await Promise.all([serversStore.fetchServers(), loadProjectServers()])
 }
 
 // Toggle a VPS on/off for this project. Enabling maps it with the default role;
@@ -95,8 +124,8 @@ async function handleToggleDeployServer(server: VpsServer) {
     } else {
       await serversStore.mapToProject(projectId.value, server.id, '')
     }
-    await loadProjectServers()
-    toast.success(t('projectDetail.toastSaved'))
+    // The change was saved; a failed reload shows the error banner instead of "Saved".
+    if (await loadProjectServers()) toast.success(t('projectDetail.toastSaved'))
   } catch (e) {
     toastError(e, { summary: t('projectDetail.serversFailed') })
   } finally {
@@ -104,7 +133,8 @@ async function handleToggleDeployServer(server: VpsServer) {
   }
 }
 
-serversStore.fetchServers().catch(() => {})
+// fetchServers never rejects: a failure lands in serversStore.error (read by loadError).
+void serversStore.fetchServers()
 watch(projectId, loadProjectServers, { immediate: true })
 </script>
 
@@ -120,7 +150,7 @@ watch(projectId, loadProjectServers, { immediate: true })
       </template>
 
       <!-- Loading -->
-      <div v-if="loadingDeploy" class="divide-y divide-border/50">
+      <div v-if="loading" class="divide-y divide-border/50">
         <div v-for="i in 2" :key="i" class="flex items-center gap-3 px-4 py-3">
           <div class="flex-1 space-y-1.5">
             <Skeleton class="h-2.5 w-24 rounded" />
@@ -130,15 +160,28 @@ watch(projectId, loadProjectServers, { immediate: true })
         </div>
       </div>
 
-      <!-- No VPS defined -->
-      <div
+      <!-- Read failed: say so instead of showing "no servers" -->
+      <Banner v-else-if="loadError" tone="destructive" class="m-3">
+        {{ t('projectDetail.serverRow.loadFailed', { error: loadError }) }}
+        <template #actions>
+          <Button variant="ghost" size="xs" @click="retry">
+            <RotateCw class="h-3 w-3" />
+            {{ t('common.retry') }}
+          </Button>
+        </template>
+      </Banner>
+
+      <!-- No server defined -->
+      <i18n-t
         v-else-if="serversStore.items.length === 0"
+        keypath="projectDetail.serverRow.empty"
+        tag="p"
         class="px-4 py-6 text-center text-xs text-muted-foreground"
       >
-        {{ t('projectDetail.noVpsPrefix') }}
-        <RouterLink to="/servers" class="text-primary hover:underline">{{ t('projectDetail.addOne') }}</RouterLink>
-        {{ t('projectDetail.toEnableDeployments') }}
-      </div>
+        <template #add>
+          <RouterLink to="/servers" class="text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">{{ t('projectDetail.serverRow.add') }}</RouterLink>
+        </template>
+      </i18n-t>
 
       <!-- VPS list with on/off toggles -->
       <div v-else class="divide-y divide-border/50">
@@ -149,7 +192,13 @@ watch(projectId, loadProjectServers, { immediate: true })
         >
           <div class="flex-1 min-w-0">
             <div class="flex items-center gap-1.5 flex-wrap">
-              <p class="text-xs font-medium truncate">{{ server.label }}</p>
+              <ServerStatusDot :dot="serverDot(serverStatus(server), false)" />
+              <RouterLink
+                :to="{ path: '/servers', query: { id: server.id } }"
+                class="min-w-0 truncate text-xs font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                :title="t('projectDetail.serverRow.open', { label: server.label })"
+              >{{ server.label }}</RouterLink>
+              <span class="shrink-0 text-2xs text-muted-foreground">· {{ checkedText(server) }}</span>
               <Badge
                 v-if="serverView(server).checked"
                 tone="primary"
