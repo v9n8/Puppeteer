@@ -1,13 +1,14 @@
 <script setup lang="ts">
 // Overview tab of a saved server's detail (ServerDetail): its address with a
 // Copy SSH quick action, the stored status and how old the last check is, the
-// Test button and the outcome of the last test run while the screen lives.
+// Test button and the outcome of the last test (ServerDiagnosis).
 // Tests and copies go through the shell / host (emits), like before the tabs.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { CheckCircle2, Copy, Plug, XCircle } from 'lucide-vue-next'
-import { Banner, Button, Spinner } from '@/components/ui'
+import { Copy, Plug } from 'lucide-vue-next'
+import { Button, Spinner } from '@/components/ui'
 import DetailSection from '@/components/listDetail/DetailSection.vue'
+import ServerDiagnosis from '@/components/servers/ServerDiagnosis.vue'
 import ServerStatusDot from '@/components/servers/ServerStatusDot.vue'
 import { relativeAge } from '@/lib/itemText'
 import { serverDot, serverStatus } from '@/lib/serverRows'
@@ -64,13 +65,6 @@ const lastChecked = computed(() => props.server.last_checked_at
         {{ testing ? t('servers.editor.testing') : t('servers.detail.test') }}
       </Button>
     </div>
-    <!-- Test result: the connection diagnosis replaces this banner once test errors carry a code. -->
-    <Banner
-      v-if="testResult"
-      :tone="testResult.ok ? 'success' : 'destructive'"
-      :icon="testResult.ok ? CheckCircle2 : XCircle"
-    >
-      {{ testResult.message }}
-    </Banner>
+    <ServerDiagnosis :server="server" :test-result="testResult" />
   </DetailSection>
 </template>

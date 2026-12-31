@@ -64,7 +64,7 @@ const ALLOWED: &[(&str, &[&str], &str)] = &[
     ),
     (
         "src/commands/vps_servers.rs",
-        &["create_vps_server", "update_vps_server", "hard_delete_server"],
+        &["create_vps_server", "update_server", "hard_delete_server"],
         "Servers form; delete for good from the Trash only",
     ),
     (

@@ -15,6 +15,8 @@ fn server(auth_method: &str, key: Option<&str>, has_passphrase: bool) -> VpsServ
         tags: None,
         status: None,
         last_checked_at: None,
+        last_error_code: None,
+        last_error_detail: None,
         has_passphrase,
         created_at: String::new(),
     }

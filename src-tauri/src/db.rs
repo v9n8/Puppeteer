@@ -244,6 +244,10 @@ mod schedule_catch_up_tests;
 mod schedule_proposed_by_run_tests;
 
 #[cfg(test)]
+#[path = "db_server_last_error_tests.rs"]
+mod server_last_error_tests;
+
+#[cfg(test)]
 #[path = "db_begin_guard_tests.rs"]
 mod begin_guard_tests;
 

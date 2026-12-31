@@ -1988,8 +1988,10 @@ async fn import_vps(
         .map_err(|e| e.to_string())?;
         Upsert::Created
     } else {
+        // Any change (tags too) drops the stored reason of the last test: it may describe the old target.
         let changed = sqlx::query(
-            "UPDATE servers SET host = ?, port = ?, username = ?, auth_method = ?, private_key_path = ?, tags = ? \
+            "UPDATE servers SET host = ?, port = ?, username = ?, auth_method = ?, private_key_path = ?, tags = ?, \
+             last_error_code = NULL, last_error_detail = NULL \
              WHERE id = ? AND (host IS NOT ? OR port IS NOT ? OR username IS NOT ? OR auth_method IS NOT ? \
              OR private_key_path IS NOT ? OR tags IS NOT ?)",
         )

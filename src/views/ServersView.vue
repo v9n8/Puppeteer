@@ -189,6 +189,8 @@ function selectTab(id: ServerTabId) {
 }
 
 function onSaved(server: VpsServer, created: boolean) {
+  // An edit can point the server elsewhere: an earlier outcome no longer holds.
+  testResults.delete(server.id)
   if (created) navigate({ kind: 'server', id: server.id })
 }
 
@@ -236,7 +238,8 @@ async function runTest(id: string): Promise<TestConnectionResult> {
     testResults.set(id, result)
     return result
   } catch (e) {
-    const result = { ok: false, message: errorText(e, t) }
+    // The test did not run, so there is no diagnosis code: the error text is shown as is.
+    const result = { ok: false, message: errorText(e, t), code: null, detail: null }
     testResults.set(id, result)
     throw e
   } finally {

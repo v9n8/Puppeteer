@@ -11,6 +11,7 @@ use crate::db::Db;
 use crate::secrets;
 use crate::procs::HideConsole;
 use crate::runs::ssh_access::probe_agent::{self, AgentRef};
+use super::vps_ssh_diagnosis::{agent_failure_code, classify_ssh_failure, failure_detail, save_test_result};
 use serde::{Deserialize, Serialize};
 use sqlx::Row;
 use std::{
@@ -42,6 +43,8 @@ pub struct VpsServer {
     pub tags: Option<String>,
     pub status: Option<String>, // 'online' | 'offline' | 'unknown' | None
     pub last_checked_at: Option<String>,
+    pub last_error_code: Option<String>, // why the last test failed (vps_ssh_diagnosis); None when ok
+    pub last_error_detail: Option<String>, // redacted end of that test's ssh stderr
     pub has_passphrase: bool, // derived from Keychain, never the value
     pub created_at: String,
 }
@@ -86,11 +89,14 @@ pub struct UpdateServerPayload {
     pub passphrase: Option<String>, // None/"" → keep; Some(non-empty) → overwrite
 }
 
-/// Result of a connection test (shape matches `mcp::TestConnectionResult`).
+/// Result of a server connection test: `code` says why it failed (`None` when ok) and
+/// `detail` is the redacted end of ssh's stderr (see `vps_ssh_diagnosis`).
 #[derive(Debug, Serialize)]
 pub struct TestConnectionResult {
     pub ok: bool,
     pub message: String,
+    pub code: Option<String>,
+    pub detail: Option<String>,
 }
 
 // ---- Validation ------------------------------------------------------------
@@ -340,10 +346,10 @@ fn prune_imported_private_keys(server_id: &str, keep_path: &str) {
 // ---- Row mapping -----------------------------------------------------------
 
 const SELECT_COLS: &str = "id, label, host, port, username, auth_method, private_key_path, \
-     tags, status, last_checked_at, created_at";
+     tags, status, last_checked_at, last_error_code, last_error_detail, created_at";
 const PROJECT_SERVER_SELECT_COLS: &str = "servers.id, servers.label, servers.host, servers.port, \
      servers.username, servers.auth_method, servers.private_key_path, servers.tags, servers.status, \
-     servers.last_checked_at, servers.created_at";
+     servers.last_checked_at, servers.last_error_code, servers.last_error_detail, servers.created_at";
 
 fn row_to_server(row: &sqlx::sqlite::SqliteRow) -> VpsServer {
     let id: String = row.get("id");
@@ -358,6 +364,8 @@ fn row_to_server(row: &sqlx::sqlite::SqliteRow) -> VpsServer {
         tags: row.get("tags"),
         status: row.get("status"),
         last_checked_at: row.get("last_checked_at"),
+        last_error_code: row.get("last_error_code"),
+        last_error_detail: row.get("last_error_detail"),
         has_passphrase,
         created_at: row.get("created_at"),
         id,
@@ -466,15 +474,20 @@ pub async fn update_vps_server(
     db: State<'_, Db>,
     payload: UpdateServerPayload,
 ) -> Result<VpsServer, String> {
-    crate::features::require(db.inner(), FEATURE).await?;
+    update_server(db.inner(), payload).await
+}
+
+pub(crate) async fn update_server(db: &Db, payload: UpdateServerPayload) -> Result<VpsServer, String> {
+    crate::features::require(db, FEATURE).await?;
     // Ensure the server exists and keep its existing key path as the default
     // when the user edits other fields without selecting a replacement key.
-    let existing =
-        sqlx::query("SELECT private_key_path FROM servers WHERE id = ? AND deleted_at IS NULL")
-            .bind(&payload.id)
-            .fetch_one(db.inner())
-            .await
-            .map_err(|e| format!("Server not found: {}", e))?;
+    let existing = sqlx::query(
+        "SELECT host, port, username, auth_method, private_key_path FROM servers WHERE id = ? AND deleted_at IS NULL",
+    )
+    .bind(&payload.id)
+    .fetch_one(db)
+    .await
+    .map_err(|e| format!("Server not found: {}", e))?;
     let existing_private_key_path: Option<String> = existing.get("private_key_path");
     let effective_private_key_path = trimmed_optional(&payload.private_key_path)
         .or_else(|| trimmed_optional(&existing_private_key_path));
@@ -499,9 +512,21 @@ pub async fn update_vps_server(
         None
     };
 
+    // The stored failure reason (and the fix the UI builds from host / port / user) only holds
+    // for the target that was tested.
+    let retarget = existing.get::<String, _>("host") != payload.host.trim()
+        || existing.get::<i64, _>("port") != fields.port
+        || existing.get::<String, _>("username") != payload.username.trim()
+        || existing.get::<String, _>("auth_method") != fields.auth_method
+        || existing_private_key_path != imported_private_key_path
+        || trimmed_optional(&payload.private_key_source_path).is_some();
+
     sqlx::query(
         "UPDATE servers SET label = ?, host = ?, port = ?, username = ?, auth_method = ?, \
-         private_key_path = ?, tags = ? WHERE id = ? AND deleted_at IS NULL",
+         private_key_path = ?, tags = ?, \
+         last_error_code = CASE WHEN ? THEN NULL ELSE last_error_code END, \
+         last_error_detail = CASE WHEN ? THEN NULL ELSE last_error_detail END \
+         WHERE id = ? AND deleted_at IS NULL",
     )
     .bind(payload.label.trim())
     .bind(payload.host.trim())
@@ -510,8 +535,10 @@ pub async fn update_vps_server(
     .bind(&fields.auth_method)
     .bind(&imported_private_key_path)
     .bind(&payload.tags)
+    .bind(retarget)
+    .bind(retarget)
     .bind(&payload.id)
-    .execute(db.inner())
+    .execute(db)
     .await
     .map_err(|e| e.to_string())?;
 
@@ -530,7 +557,7 @@ pub async fn update_vps_server(
             .map_err(|e| format!("Failed to store passphrase: {}", e))?;
     }
 
-    fetch_server(db.inner(), &payload.id).await
+    fetch_server(db, &payload.id).await
 }
 
 /// Moves the server to the Trash. Its project links, passphrase and key
@@ -603,8 +630,9 @@ const SSH_TIMEOUT: Duration = Duration::from_secs(12);
 /// Command: `ssh -o BatchMode=yes -o ConnectTimeout=10 -o
 /// StrictHostKeyChecking=accept-new -p <port> [-i <key>] -- <user>@<host> echo
 /// puppeteer-ok`. `ok` requires exit 0 AND stdout containing `puppeteer-ok`. The result
-/// (`online`/`offline`) plus `last_checked_at` is written back to the row. Never
-/// logs the passphrase or raw ssh stdout.
+/// (`online`/`offline`), `last_checked_at` and why it failed (code + redacted stderr
+/// end, cleared when ok) are written back to the row. Never logs the passphrase or
+/// raw ssh stdout.
 ///
 /// A key with a stored passphrase is first loaded into a temporary ssh-agent
 /// the way a run loads it (`probe_agent::load_key`), so the probe tests the
@@ -621,17 +649,7 @@ pub async fn test_vps_connection(
     let server = fetch_server(db.inner(), &id).await?;
 
     let result = run_ssh_probe(&app, db.inner(), &server).await;
-
-    let status = if result.ok { "online" } else { "offline" };
-    let now = chrono::Utc::now().to_rfc3339();
-    let _ = sqlx::query("UPDATE servers SET status = ?, last_checked_at = ? WHERE id = ?")
-        .bind(status)
-        .bind(&now)
-        .bind(&id)
-        .execute(db.inner())
-        .await;
-
-    Ok(result)
+    Ok(save_test_result(db.inner(), &id, result).await)
 }
 
 /// The key to load into a temporary ssh-agent before the probe: key auth with a
@@ -686,15 +704,15 @@ fn probe_command(server: &VpsServer, agent: Option<&AgentRef>) -> tokio::process
 }
 
 /// Spawn the non-interactive SSH probe under a hard timeout. Returns a concise
-/// `TestConnectionResult`; deliberately does NOT include raw stdout/stderr in
-/// the message so no server-side output can leak here.
+/// `TestConnectionResult`: the message never holds raw output; `detail` holds only
+/// ssh's stderr, redacted and cut, so no server stdout can leak here.
 async fn run_ssh_probe(app: &AppHandle, db: &Db, server: &VpsServer) -> TestConnectionResult {
     // Held until ssh exits: dropping it kills the temporary agent / releases the key.
     let loaded = match probe_key_path(server) {
         None => None,
         Some(key) => match probe_agent::load_key(app, db, server, key).await {
             Ok(agent) => Some(agent),
-            Err(e) => return TestConnectionResult { ok: false, message: e.message() },
+            Err(e) => return TestConnectionResult::failed(e.message(), agent_failure_code(&e), None),
         },
     };
     let mut cmd = probe_command(server, loaded.as_ref().map(|a| &a.agent));
@@ -702,30 +720,23 @@ async fn run_ssh_probe(app: &AppHandle, db: &Db, server: &VpsServer) -> TestConn
     let output = match tokio::time::timeout(SSH_TIMEOUT, cmd.output()).await {
         Ok(Ok(o)) => o,
         Ok(Err(e)) => {
-            return TestConnectionResult {
-                ok: false,
-                message: format!("Failed to run ssh: {}", e),
-            };
+            let code = classify_ssh_failure(None, "", false, Some(e.kind()));
+            return TestConnectionResult::failed(format!("Failed to run ssh: {}", e), code, None);
         }
         Err(_) => {
-            return TestConnectionResult {
-                ok: false,
-                message: format!("Timed out after {}s", SSH_TIMEOUT.as_secs()),
-            };
+            let code = classify_ssh_failure(None, "", true, None);
+            return TestConnectionResult::failed(format!("Timed out after {}s", SSH_TIMEOUT.as_secs()), code, None);
         }
     };
 
     let stdout = String::from_utf8_lossy(&output.stdout);
     if output.status.success() && stdout.contains("puppeteer-ok") {
-        TestConnectionResult {
-            ok: true,
-            message: "Connection succeeded".to_string(),
-        }
+        TestConnectionResult::passed()
     } else {
-        TestConnectionResult {
-            ok: false,
-            message: "Connection failed or host unreachable".to_string(),
-        }
+        // Only stderr explains the failure: stdout is the server's and never leaves here.
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        let code = classify_ssh_failure(output.status.code(), &stderr, false, None);
+        TestConnectionResult::failed("Connection failed or host unreachable", code, failure_detail(&stderr))
     }
 }
 
@@ -750,6 +761,8 @@ pub struct ProjectServer {
     pub tags: Option<String>,
     pub status: Option<String>,
     pub last_checked_at: Option<String>,
+    pub last_error_code: Option<String>,
+    pub last_error_detail: Option<String>,
     pub has_passphrase: bool,
     pub created_at: String,
     pub role: String,
@@ -768,6 +781,8 @@ fn row_to_project_server(row: &sqlx::sqlite::SqliteRow) -> ProjectServer {
         tags: row.get("tags"),
         status: row.get("status"),
         last_checked_at: row.get("last_checked_at"),
+        last_error_code: row.get("last_error_code"),
+        last_error_detail: row.get("last_error_detail"),
         has_passphrase,
         created_at: row.get("created_at"),
         role: row.get("role"),
@@ -1152,3 +1167,7 @@ mod tests {
 #[cfg(test)]
 #[path = "vps_probe_tests.rs"]
 mod probe_tests;
+
+#[cfg(test)]
+#[path = "vps_last_error_tests.rs"]
+mod last_error_tests;

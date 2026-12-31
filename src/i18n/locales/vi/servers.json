@@ -34,6 +34,64 @@
     "testAll": "Kiểm tra tất cả kết nối",
     "noSelection": "Chọn một máy chủ, hoặc thêm máy chủ mới"
   },
+  "diagnosis": {
+    "ok": "Kết nối thành công",
+    "howToFix": "Cách sửa:",
+    "technicalDetails": "Chi tiết kỹ thuật",
+    "commandCopied": "Đã chép lệnh",
+    "codes": {
+      "dns": {
+        "title": "Không tìm thấy tên máy chủ",
+        "explain": "Không phân giải được tên {host} ra địa chỉ.",
+        "fix": "Kiểm tra tên host có gõ nhầm không, hoặc dùng địa chỉ IP của máy chủ."
+      },
+      "refused": {
+        "title": "Máy chủ từ chối kết nối",
+        "explain": "{host} có trả lời, nhưng không có dịch vụ SSH nào nhận kết nối ở cổng {port}.",
+        "fix": "Kiểm tra cổng, và dịch vụ SSH trên máy chủ có đang chạy không:"
+      },
+      "timeout": {
+        "title": "Máy chủ không trả lời",
+        "explain": "{host} không trả lời kịp ở cổng {port}, hoặc không vào được mạng.",
+        "fix": "Kiểm tra mạng, host, cổng và tường lửa giữa máy này với máy chủ."
+      },
+      "auth": {
+        "title": "Sai khoá hoặc tên đăng nhập",
+        "explain": "Máy chủ từ chối khoá của user {user}.",
+        "fix": "Thêm public key lên máy chủ:"
+      },
+      "host_key_changed": {
+        "title": "Host key đã thay đổi",
+        "explain": "Khoá mà {host} đưa ra không khớp với khoá máy này đã lưu. Máy chủ có thể vừa được cài lại, hoặc có kẻ đứng giữa.",
+        "fix": "Nếu bạn biết máy chủ vừa đổi (cài lại), hỏi người quản lý máy chủ để xác nhận khoá mới, rồi xoá dòng cũ trong known_hosts."
+      },
+      "key_unreadable": {
+        "title": "Không đọc được file khoá riêng",
+        "explain": "File khoá riêng không có, sai định dạng, hoặc quyền truy cập quá rộng.",
+        "fix": "Chọn lại file khoá ở tab Cấu hình, hoặc giới hạn quyền của file (chmod 600)."
+      },
+      "passphrase": {
+        "title": "Passphrase của khoá không được chấp nhận",
+        "explain": "Không nạp được khoá: passphrase đã lưu bị thiếu hoặc sai.",
+        "fix": "Nhập lại passphrase ở tab Cấu hình rồi kiểm tra lại."
+      },
+      "agent_unavailable": {
+        "title": "ssh-agent không dùng được",
+        "explain": "ssh-agent của máy này không khởi động được hoặc không trả lời.",
+        "fix": "Bật ssh-agent (trên Windows: bật dịch vụ OpenSSH Authentication Agent) rồi kiểm tra lại."
+      },
+      "ssh_missing": {
+        "title": "Không tìm thấy ssh",
+        "explain": "Máy này chưa cài chương trình ssh, hoặc ssh không nằm trong PATH.",
+        "fix": "Cài OpenSSH client rồi mở lại Puppeteer."
+      },
+      "unknown": {
+        "title": "Kết nối thất bại",
+        "explain": "Kiểm tra thất bại vì một lý do Puppeteer chưa nhận ra.",
+        "fix": "Mở Chi tiết kỹ thuật bên dưới để đọc thông báo gốc của ssh."
+      }
+    }
+  },
   "editor": {
     "saving": "Đang lưu…",
     "label": "Nhãn",

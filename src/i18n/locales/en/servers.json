@@ -34,6 +34,64 @@
     "testAll": "Test all connections",
     "noSelection": "Select a server, or add a new one"
   },
+  "diagnosis": {
+    "ok": "Connection succeeded",
+    "howToFix": "How to fix:",
+    "technicalDetails": "Technical details",
+    "commandCopied": "Command copied",
+    "codes": {
+      "dns": {
+        "title": "Host name not found",
+        "explain": "The name {host} could not be resolved to an address.",
+        "fix": "Check the host name for typos, or use the server's IP address."
+      },
+      "refused": {
+        "title": "Connection refused",
+        "explain": "{host} answered, but nothing accepts SSH on port {port}.",
+        "fix": "Check the port, and that the SSH service runs on the server:"
+      },
+      "timeout": {
+        "title": "No answer from the server",
+        "explain": "{host} did not answer on port {port} in time, or the network is unreachable.",
+        "fix": "Check your network, the host and port, and any firewall between this computer and the server."
+      },
+      "auth": {
+        "title": "Wrong key or user name",
+        "explain": "The server refused the key for user {user}.",
+        "fix": "Add your public key to the server:"
+      },
+      "host_key_changed": {
+        "title": "Host key changed",
+        "explain": "The key {host} presents is not the one this computer saved. The server may have been reinstalled, or someone may be in the middle.",
+        "fix": "If you expect the change (server reinstalled), confirm the new key with the server's owner, then remove the old entry from known_hosts."
+      },
+      "key_unreadable": {
+        "title": "Private key file unreadable",
+        "explain": "The private key file is missing, has the wrong format, or its permissions are too open.",
+        "fix": "Choose the key file again in the Configuration tab, or limit its permissions (chmod 600)."
+      },
+      "passphrase": {
+        "title": "Key passphrase not accepted",
+        "explain": "The key could not be loaded: the stored passphrase is missing or wrong.",
+        "fix": "Enter the passphrase again in the Configuration tab, then test again."
+      },
+      "agent_unavailable": {
+        "title": "ssh-agent unavailable",
+        "explain": "This computer's ssh-agent could not be started or did not answer.",
+        "fix": "Start the ssh-agent (on Windows, turn on the OpenSSH Authentication Agent service), then test again."
+      },
+      "ssh_missing": {
+        "title": "ssh not found",
+        "explain": "The ssh program is not installed on this computer, or it is not on the PATH.",
+        "fix": "Install the OpenSSH client, then restart Puppeteer."
+      },
+      "unknown": {
+        "title": "Connection failed",
+        "explain": "The test failed for a reason Puppeteer does not recognise.",
+        "fix": "Open Technical details below to read ssh's own message."
+      }
+    }
+  },
   "editor": {
     "saving": "Saving…",
     "label": "Label",

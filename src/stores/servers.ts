@@ -22,6 +22,9 @@ export interface VpsServer {
   tags: string | null
   status: 'online' | 'offline' | 'unknown' | null
   last_checked_at: string | null
+  /** Why the last test failed (a diagnosis code) and the redacted end of ssh's stderr; null when ok. */
+  last_error_code: string | null
+  last_error_detail: string | null
   has_passphrase: boolean
   created_at: string
 }
@@ -46,6 +49,9 @@ export interface UpdateServerPayload extends CreateServerPayload {
 export interface TestConnectionResult {
   ok: boolean
   message: string
+  /** Why it failed (lib/serverDiagnosis); null when ok or when the test did not run. */
+  code: string | null
+  detail: string | null
 }
 
 /** A server mapped to a project under a deployment role — mirrors the Rust
