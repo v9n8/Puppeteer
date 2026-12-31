@@ -1,0 +1,7 @@
+{
+  "group": "From Puppeteer",
+  "schedules": "Schedules",
+  "notes": "Note due dates",
+  "schedulePrefix": "Schedule: {name}",
+  "notePrefix": "Due: {name}"
+}

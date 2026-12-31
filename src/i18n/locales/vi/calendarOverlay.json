@@ -1,0 +1,7 @@
+{
+  "group": "Từ Puppeteer",
+  "schedules": "Lịch chạy",
+  "notes": "Hạn ghi chú",
+  "schedulePrefix": "Lịch chạy: {name}",
+  "notePrefix": "Hạn: {name}"
+}

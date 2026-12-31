@@ -6,6 +6,7 @@ import { monthGridBounds, addDays, sameDay, parseEventTime } from '@/lib/calenda
 import { WEEKDAY_KEYS, weekdayOrder } from '@/lib/calendarGrid'
 import { dayCoverage, moveSlot } from '@/lib/calendarViews'
 import { intlLocale } from '@/lib/dateValue'
+import { moreShowsDayList, type CalendarOverlayItem } from '@/lib/calendarOverlay'
 import { useWeekStart } from '@/composables/useWeekStart'
 import { lunarInfo } from '@/lib/lunar'
 import { isDeclined } from '@/lib/calendarRsvp'
@@ -17,6 +18,8 @@ const props = defineProps<{
   showLunar?: boolean
   /** A writable calendar exists: each day's empty area is a quick-create button. */
   canCreate: boolean
+  /** Read-only "From Puppeteer" items (schedule runs, note due dates), never events. */
+  overlay?: CalendarOverlayItem[]
 }>()
 
 const emit = defineEmits<{
@@ -26,6 +29,7 @@ const emit = defineEmits<{
   quickCreate: [payload: { start: Date; anchor: HTMLElement }]
   /** The day number: show the week holding that day. */
   openWeek: [date: Date]
+  openOverlay: [item: CalendarOverlayItem]
 }>()
 
 const { t, locale } = useI18n()
@@ -42,23 +46,39 @@ const days = computed(() => {
 const today = new Date()
 const currentMonth = computed(() => props.anchorDate.getMonth())
 
-interface Chip {
-  ev: CalEvent
+type Chip = {
   start: Date
   /** All-day, or carried over from an earlier day: no time in front of the title. */
   untimed: boolean
-}
+} & ({ ev: CalEvent; ov?: undefined } | { ev?: undefined; ov: CalendarOverlayItem })
 
 // Each day's chips: an event covering several days shows on every one of them.
-// Untimed chips first, then by start time.
+// Events before "From Puppeteer" items (so those are the ones "+N" hides), then
+// untimed chips first, then by start time.
 const cells = computed<Chip[][]>(() => {
-  const parsed = props.events.map(ev => ({ ev, ...parseEventTime(ev) }))
+  const parsed = [
+    ...props.events.map(ev => ({ ev, ...parseEventTime(ev) })),
+    ...(props.overlay ?? []).map(ov => ({ ov, ...parseEventTime(ov) })),
+  ]
   return dayCoverage(parsed, days.value).map((list, i) =>
     list
-      .map(p => ({ ev: p.ev, start: p.start, untimed: p.allDay || p.start < days.value[i] }))
-      .sort((a, b) => Number(b.untimed) - Number(a.untimed) || a.start.getTime() - b.start.getTime()),
+      .map((p): Chip => ({ ...p, untimed: p.allDay || p.start < days.value[i] }))
+      .sort((a, b) => Number(!!a.ov) - Number(!!b.ov) || Number(b.untimed) - Number(a.untimed) || a.start.getTime() - b.start.getTime()),
   )
 })
+
+const keyOf = (c: Chip) => (c.ev ? `e:${c.ev.id}${c.ev.calendar_id}` : `o:${c.ov.kind}${c.ov.id}`)
+const overlayLabel = (ov: CalendarOverlayItem) =>
+  t(ov.kind === 'schedule' ? 'calendarOverlay.schedulePrefix' : 'calendarOverlay.notePrefix', { name: ov.name || t('item.untitled') })
+// The tooltip also names a done note's status, so it is not told by the dimming alone.
+const overlayTitle = (ov: CalendarOverlayItem) =>
+  ov.done ? `${overlayLabel(ov)} · ${t('noteFields.statuses.done')}` : overlayLabel(ov)
+
+/** "+N": the day list (the day's events) when an event is hidden, else the week, which shows every item. */
+function onMore(d: Date, cell: Chip[]) {
+  if (moreShowsDayList(cell, 3)) emit('moreClick', { date: d, events: cell.flatMap(c => (c.ev ? [c.ev] : [])) })
+  else emit('openWeek', d)
+}
 
 function hhmm(d: Date) {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
@@ -167,28 +187,40 @@ function onSlotKey(index: number, d: Date, e: KeyboardEvent) {
         </div>
 
         <div class="pointer-events-none relative mt-0.5 flex flex-col gap-0.5 overflow-hidden flex-1">
-          <button
-            v-for="{ ev, start, untimed } in cells[i].slice(0, 3)"
-            :key="ev.id + ev.calendar_id"
-            type="button"
-            class="pointer-events-auto flex items-center gap-1 rounded px-1 py-0.5 text-left text-2xs leading-tight hover:bg-accent transition-colors"
-            :class="isDeclined(ev) && 'opacity-60 line-through'"
-            :title="ev.title || t('calendar.noTitle')"
-            @click="emit('select', ev)"
-          >
-            <span
-              class="h-1.5 w-1.5 shrink-0 rounded-full"
-              :style="{ backgroundColor: colorFor(ev.account_id) }"
-            />
-            <span class="truncate">
-              <span v-if="!untimed" class="text-muted-foreground">{{ hhmm(start) }} </span>{{ ev.title || t('calendar.noTitle') }}
-            </span>
-          </button>
+          <template v-for="c in cells[i].slice(0, 3)" :key="keyOf(c)">
+            <button
+              v-if="c.ev"
+              type="button"
+              class="pointer-events-auto flex items-center gap-1 rounded px-1 py-0.5 text-left text-2xs leading-tight hover:bg-accent transition-colors"
+              :class="isDeclined(c.ev) && 'opacity-60 line-through'"
+              :title="c.ev.title || t('calendar.noTitle')"
+              @click="emit('select', c.ev)"
+            >
+              <span
+                class="h-1.5 w-1.5 shrink-0 rounded-full"
+                :style="{ backgroundColor: colorFor(c.ev.account_id) }"
+              />
+              <span class="truncate">
+                <span v-if="!c.untimed" class="text-muted-foreground">{{ hhmm(c.start) }} </span>{{ c.ev.title || t('calendar.noTitle') }}
+              </span>
+            </button>
+            <!-- "From Puppeteer" item (read-only): dashed warning border; a done note dimmed and struck through -->
+            <button
+              v-else
+              type="button"
+              class="pointer-events-auto truncate rounded border border-dashed border-warning bg-warning/10 px-1 py-px text-left text-2xs leading-tight text-foreground hover:bg-warning/20 transition-colors"
+              :class="c.ov.done ? 'opacity-50 line-through' : ''"
+              :title="overlayTitle(c.ov)"
+              @click="emit('openOverlay', c.ov)"
+            >
+              <span v-if="!c.untimed" class="text-muted-foreground">{{ hhmm(c.start) }} </span>{{ overlayLabel(c.ov) }}
+            </button>
+          </template>
           <button
             v-if="cells[i].length > 3"
             type="button"
             class="pointer-events-auto rounded px-1 py-0.5 text-left text-2xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            @click="emit('moreClick', { date: d, events: cells[i].map(c => c.ev) })"
+            @click="onMore(d, cells[i])"
           >
             {{ t('calendar.month.more', { n: cells[i].length - 3 }) }}
           </button>

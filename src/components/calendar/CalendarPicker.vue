@@ -19,6 +19,7 @@ import { intlLocale } from '@/lib/dateValue'
 import {
   accountState, isCalendarShown, isReadOnlyCalendar, shownCount, withAccount, withCalendar,
 } from '@/lib/calendarPicker'
+import { overlayFlags, overlayGroupState, toggleOverlayIds } from '@/lib/calendarOverlay'
 import { useGoogleCalendarStore, type CalendarMeta } from '@/stores/googleCalendar'
 
 const props = defineProps<{ targetLang: string }>()
@@ -81,6 +82,14 @@ async function setHideDeclined(on: boolean) {
   } catch (e) {
     toastError(e, { summary: t('errors.settings.saveFailed') })
   }
+}
+
+// "From Puppeteer": schedule runs and note due dates drawn on the grid, off until ticked.
+const overlay = computed(() => overlayFlags(store.shownCalendars))
+const overlayState = computed(() => overlayGroupState(store.shownCalendars))
+
+function setOverlay(part: 'schedules' | 'notes' | 'group', on: boolean) {
+  void save(toggleOverlayIds(store.shownCalendars, part, on))
 }
 
 // Its name in the UI language ("Vietnamese" / "Tiếng Việt"); a code Intl refuses is shown as is.
@@ -152,6 +161,39 @@ const targetLangName = computed(() => {
           />
           <span class="min-w-0 flex-1 truncate text-sm text-foreground" aria-hidden="true" :title="c.summary">{{ c.summary }}</span>
           <span v-if="isReadOnlyCalendar(c)" class="shrink-0 text-2xs text-muted-foreground">{{ t('calendarPicker.readOnly') }}</span>
+        </label>
+      </div>
+
+      <div class="mt-2 flex flex-col gap-0.5">
+        <label :for="`${uid}-app`" class="flex cursor-pointer items-center gap-2 rounded-md px-1 py-1">
+          <Checkbox
+            :id="`${uid}-app`"
+            :label="t('calendarOverlay.group')"
+            :model-value="overlayState === 'all'"
+            :indeterminate="overlayState === 'some'"
+            @update:model-value="on => setOverlay('group', on)"
+          />
+          <!-- The layer's look on the grid, where the account rows show their colour -->
+          <span class="h-2.5 w-2.5 shrink-0 rounded-sm border border-dashed border-warning bg-warning/10" aria-hidden="true" />
+          <span class="min-w-0 flex-1 truncate text-sm font-semibold text-foreground" aria-hidden="true">{{ t('calendarOverlay.group') }}</span>
+        </label>
+        <label :for="`${uid}-app-schedules`" class="flex cursor-pointer items-center gap-2 rounded-md py-1 pl-6 pr-1">
+          <Checkbox
+            :id="`${uid}-app-schedules`"
+            :label="t('calendarOverlay.schedules')"
+            :model-value="overlay.schedules"
+            @update:model-value="on => setOverlay('schedules', on)"
+          />
+          <span class="min-w-0 flex-1 truncate text-sm text-foreground" aria-hidden="true">{{ t('calendarOverlay.schedules') }}</span>
+        </label>
+        <label :for="`${uid}-app-notes`" class="flex cursor-pointer items-center gap-2 rounded-md py-1 pl-6 pr-1">
+          <Checkbox
+            :id="`${uid}-app-notes`"
+            :label="t('calendarOverlay.notes')"
+            :model-value="overlay.notes"
+            @update:model-value="on => setOverlay('notes', on)"
+          />
+          <span class="min-w-0 flex-1 truncate text-sm text-foreground" aria-hidden="true">{{ t('calendarOverlay.notes') }}</span>
         </label>
       </div>
 

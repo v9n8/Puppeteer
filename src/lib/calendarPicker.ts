@@ -138,6 +138,17 @@ export function calendarsForBackend(shown: string[] | null): string[] | null {
   return shown && shown.filter(e => !e.startsWith(APP_SOURCE_PREFIX))
 }
 
+/**
+ * The saved text changed in a way Google sees: false when only other sources' ids moved
+ * (ticking "From Puppeteer"), so the grid does not reload every calendar for nothing. An
+ * absent list and one naming no account both mean Google's choice everywhere.
+ */
+export function googleChoiceChanged(before: string | null | undefined, now: string | null | undefined): boolean {
+  const norm = (raw: string | null | undefined) =>
+    JSON.stringify([...(calendarsForBackend(parseShownCalendars(raw)) ?? [])].sort())
+  return norm(before) !== norm(now)
+}
+
 /** Google lets this account read the calendar but not change it. */
 export function isReadOnlyCalendar(cal: Pick<PickerCalendar, 'access_role'>): boolean {
   return cal.access_role === 'reader' || cal.access_role === 'freeBusyReader'

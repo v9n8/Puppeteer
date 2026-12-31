@@ -14,7 +14,8 @@ import { featureDisabledIds } from '@/lib/featureErrors'
 import { keepStaleOnNetworkError } from '@/lib/calendarSync'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import {
-  SHOWN_CALENDARS_SETTING, calendarsForBackend, eventsOfShownCalendars, parseShownCalendars, shownCount,
+  SHOWN_CALENDARS_SETTING, calendarsForBackend, eventsOfShownCalendars, googleChoiceChanged, parseShownCalendars,
+  shownCount,
 } from '@/lib/calendarPicker'
 import { HIDE_DECLINED_SETTING, parseHideDeclined, withoutDeclined, type RsvpResponse } from '@/lib/calendarRsvp'
 import {
@@ -678,9 +679,10 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
   // the cache holds the old set. `before === undefined` is the first settings read, which
   // the first load already waited for. Unticked calendars leave the screen at once (and so
   // cannot come back through an offline reload's kept events); only a window that has shown
-  // a range reloads one, and only one that schedules reminders reloads them.
-  watch(() => appSettings.settings?.[SHOWN_CALENDARS_SETTING], (_now, before) => {
-    if (before === undefined) return
+  // a range reloads one, and only one that schedules reminders reloads them. A tick of the
+  // app's own layer ("From Puppeteer") leaves Google's set alone: nothing to reload.
+  watch(() => appSettings.settings?.[SHOWN_CALENDARS_SETTING], (now, before) => {
+    if (before === undefined || !googleChoiceChanged(before, now)) return
     choiceGen++
     cache.clear()
     events.value = eventsOfShownCalendars(events.value, calendars.value, shownCalendars.value)

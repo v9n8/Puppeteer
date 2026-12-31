@@ -32,6 +32,7 @@ import DayEventsModal from '@/components/calendar/DayEventsModal.vue'
 import DetachButton from '@/components/app/DetachButton.vue'
 import MergeBackButton from '@/components/app/MergeBackButton.vue'
 import { useCalendarKeys } from '@/composables/useCalendarKeys'
+import { useCalendarOverlay } from '@/composables/useCalendarOverlay'
 import { calendarDisplayState } from '@/lib/calendarSync'
 import { deleteOptions, scopeDialogModel, type ScopeChoice } from '@/lib/calendarRecurrence'
 
@@ -263,6 +264,13 @@ watch(
   { immediate: true },
 )
 
+// "From Puppeteer" (schedule runs, note due dates): week / month grid only, not the list.
+const overlay = useCalendarOverlay(
+  computed(() => store.shownCalendars),
+  computed(() => store.rangeBounds),
+  props.standalone,
+)
+
 // Settings live in the main window.
 function goSettings() {
   if (props.standalone) {
@@ -383,8 +391,10 @@ function goSettings() {
           :events="store.displayEvents"
           :color-for="store.colorFor"
           :can-create="hasWritableCalendar"
+          :overlay="overlay.items.value"
           @select="openEvent"
           @quick-create="onGridQuickCreate"
+          @open-overlay="overlay.open"
         />
         <CalendarMonthGrid
           v-else
@@ -393,10 +403,12 @@ function goSettings() {
           :color-for="store.colorFor"
           :show-lunar="store.lunarEnabled"
           :can-create="hasWritableCalendar"
+          :overlay="overlay.items.value"
           @select="openEvent"
           @more-click="onMoreClick"
           @quick-create="onGridQuickCreate"
           @open-week="d => store.goToDate(d, 'week')"
+          @open-overlay="overlay.open"
         />
       </div>
     </div>

@@ -7,6 +7,7 @@ import { isOngoing, nowLineTop } from '@/lib/calendarNow'
 import { dayCoverage, moveSlot, timedSegments } from '@/lib/calendarViews'
 import { WEEKDAY_KEYS, weekdayOrder } from '@/lib/calendarGrid'
 import { intlLocale } from '@/lib/dateValue'
+import type { CalendarOverlayItem } from '@/lib/calendarOverlay'
 import { useWeekStart } from '@/composables/useWeekStart'
 import { useMinuteClock } from '@/composables/useMinuteClock'
 import { isDeclined } from '@/lib/calendarRsvp'
@@ -17,17 +18,28 @@ const props = defineProps<{
   colorFor: (accountId: string) => string
   /** A writable calendar exists: the empty hours are quick-create buttons, else plain lines. */
   canCreate: boolean
+  /** Read-only "From Puppeteer" items (schedule runs, note due dates), never events. */
+  overlay?: CalendarOverlayItem[]
 }>()
 
 const emit = defineEmits<{
   select: [ev: CalEvent]
   /** Double-click or Enter on an empty hour: quick create there, anchored at that slot. */
   quickCreate: [payload: { start: Date; anchor: HTMLElement }]
+  openOverlay: [item: CalendarOverlayItem]
 }>()
 
 const { t, locale } = useI18n()
 
 const titleOf = (ev: CalEvent) => ev.title || t('calendar.noTitle')
+const overlayLabel = (ov: CalendarOverlayItem) =>
+  t(ov.kind === 'schedule' ? 'calendarOverlay.schedulePrefix' : 'calendarOverlay.notePrefix', { name: ov.name || t('item.untitled') })
+// The tooltip also names a done note's status, so it is not told by the dimming alone.
+const overlayTitle = (ov: CalendarOverlayItem) =>
+  ov.done ? `${overlayLabel(ov)} · ${t('noteFields.statuses.done')}` : overlayLabel(ov)
+// Dashed warning border, no account colour: not a Google event. A done note is dimmed and struck through.
+const overlayClass = (ov: CalendarOverlayItem) =>
+  ['border border-dashed border-warning bg-warning/10 text-foreground hover:bg-warning/20', ov.done ? 'opacity-50 line-through' : '']
 
 const HOUR_HEIGHT = 44 // px per hour
 const HOURS = Array.from({ length: 24 }, (_, i) => i)
@@ -43,16 +55,16 @@ const weekDays = computed(() => {
 // and ends the "ongoing" state of events.
 const today = useMinuteClock()
 
-interface Parsed {
-  ev: CalEvent
-  start: Date
-  end: Date
-  allDay: boolean
-}
+// An event or an overlay item, placed by the same coverage and lane rules so they never overlap.
+type Parsed = { start: Date; end: Date; allDay: boolean } &
+  ({ ev: CalEvent; ov?: undefined } | { ev?: undefined; ov: CalendarOverlayItem })
 
-const parsed = computed<Parsed[]>(() =>
-  props.events.map(ev => ({ ev, ...parseEventTime(ev) })),
-)
+const parsed = computed<Parsed[]>(() => [
+  ...props.events.map(ev => ({ ev, ...parseEventTime(ev) })),
+  ...(props.overlay ?? []).map(ov => ({ ov, ...parseEventTime(ov) })),
+])
+
+const keyOf = (p: Parsed) => (p.ev ? `e:${p.ev.id}${p.ev.calendar_id}` : `o:${p.ov.kind}${p.ov.id}`)
 
 // Every event on each day it covers: all-day ones in the header strip, timed ones as
 // one block per day (an event past midnight shows on both days).
@@ -61,7 +73,7 @@ const allDayCells = computed(() => coverage.value.map(list => list.filter(p => p
 
 // ── Timed events: positioned blocks with overlap-aware lane packing ──
 interface Block {
-  ev: CalEvent
+  it: Parsed
   start: Date
   top: number
   height: number
@@ -106,7 +118,7 @@ function timedBlocks(dayIndex: number): Block[] {
     for (const pc of cluster) {
       const lane = laneOf.get(pc)!
       blocks.push({
-        ev: pc.it.ev,
+        it: pc.it,
         // The label keeps the real start, also on the day after midnight.
         start: pc.it.start,
         top: (pc.startMin / 60) * HOUR_HEIGHT,
@@ -214,16 +226,25 @@ onMounted(() => {
           :key="i"
           class="flex min-w-0 flex-col gap-0.5 border-l border-border px-0.5 py-[3px]"
         >
-          <button
-            v-for="p in cell"
-            :key="p.ev.id + p.ev.calendar_id"
-            type="button"
-            class="truncate rounded px-1 py-0.5 text-left text-2xs"
-            :class="isDeclined(p.ev) && 'opacity-60 line-through'"
-            :style="{ backgroundColor: colorFor(p.ev.account_id), color: readableTextOn(colorFor(p.ev.account_id)) }"
-            :title="titleOf(p.ev)"
-            @click="emit('select', p.ev)"
-          >{{ titleOf(p.ev) }}</button>
+          <template v-for="p in cell" :key="keyOf(p)">
+            <button
+              v-if="p.ev"
+              type="button"
+              class="truncate rounded px-1 py-0.5 text-left text-2xs"
+              :class="isDeclined(p.ev) && 'opacity-60 line-through'"
+              :style="{ backgroundColor: colorFor(p.ev.account_id), color: readableTextOn(colorFor(p.ev.account_id)) }"
+              :title="titleOf(p.ev)"
+              @click="emit('select', p.ev)"
+            >{{ titleOf(p.ev) }}</button>
+            <button
+              v-else
+              type="button"
+              class="truncate rounded px-1 py-0.5 text-left text-2xs"
+              :class="overlayClass(p.ov)"
+              :title="overlayTitle(p.ov)"
+              @click="emit('openOverlay', p.ov)"
+            >{{ overlayLabel(p.ov) }}</button>
+          </template>
         </div>
       </div>
     </div>
@@ -293,28 +314,47 @@ onMounted(() => {
               <span class="absolute -left-[5px] -top-1 h-2.5 w-2.5 rounded-full bg-primary" />
             </div>
             <!-- event blocks -->
-            <button
-              v-for="b in timedBlocks(i)"
-              :key="b.ev.id + b.ev.calendar_id"
-              type="button"
-              class="absolute overflow-hidden rounded px-1 py-0.5 text-left text-2xs leading-tight hover:brightness-110 transition"
-              :class="[isOngoing(b.ev, today) ? 'ring-[1.5px] ring-info' : 'ring-1 ring-black/10', isDeclined(b.ev) && 'opacity-60 line-through']"
-              :style="{
-                top: `${b.top}px`,
-                height: `${b.height}px`,
-                left: `calc(${b.leftPct}% + 1px)`,
-                width: `calc(${b.widthPct}% - 2px)`,
-                backgroundColor: colorFor(b.ev.account_id),
-                color: readableTextOn(colorFor(b.ev.account_id)),
-              }"
-              :title="titleOf(b.ev)"
-              @click.stop="emit('select', b.ev)"
-            >
-              <div class="font-medium truncate">{{ titleOf(b.ev) }}</div>
-              <div class="truncate">
-                {{ hhmm(b.start) }}<span v-if="isOngoing(b.ev, today)" class="font-medium"> · {{ t('calendar.view.ongoing') }}</span>
-              </div>
-            </button>
+            <template v-for="b in timedBlocks(i)" :key="keyOf(b.it)">
+              <button
+                v-if="b.it.ev"
+                type="button"
+                class="absolute overflow-hidden rounded px-1 py-0.5 text-left text-2xs leading-tight hover:brightness-110 transition"
+                :class="[isOngoing(b.it.ev, today) ? 'ring-[1.5px] ring-info' : 'ring-1 ring-black/10', isDeclined(b.it.ev) && 'opacity-60 line-through']"
+                :style="{
+                  top: `${b.top}px`,
+                  height: `${b.height}px`,
+                  left: `calc(${b.leftPct}% + 1px)`,
+                  width: `calc(${b.widthPct}% - 2px)`,
+                  backgroundColor: colorFor(b.it.ev.account_id),
+                  color: readableTextOn(colorFor(b.it.ev.account_id)),
+                }"
+                :title="titleOf(b.it.ev)"
+                @click.stop="emit('select', b.it.ev)"
+              >
+                <div class="font-medium truncate">{{ titleOf(b.it.ev) }}</div>
+                <div class="truncate">
+                  {{ hhmm(b.start) }}<span v-if="isOngoing(b.it.ev, today)" class="font-medium"> · {{ t('calendar.view.ongoing') }}</span>
+                </div>
+              </button>
+              <!-- "From Puppeteer" item (read-only) -->
+              <button
+                v-else-if="b.it.ov"
+                type="button"
+                class="absolute overflow-hidden rounded px-1 py-0.5 text-left text-2xs leading-tight transition"
+                :class="overlayClass(b.it.ov)"
+                :style="{
+                  top: `${b.top}px`,
+                  height: `${b.height}px`,
+                  left: `calc(${b.leftPct}% + 1px)`,
+                  width: `calc(${b.widthPct}% - 2px)`,
+                }"
+                :title="overlayTitle(b.it.ov)"
+                @click.stop="emit('openOverlay', b.it.ov)"
+              >
+                <div class="font-medium truncate">{{ overlayLabel(b.it.ov) }}</div>
+                <div class="truncate">{{ hhmm(b.start) }}</div>
+              </button>
+            </template>
           </div>
         </div>
       </div>
