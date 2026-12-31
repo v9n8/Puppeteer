@@ -164,6 +164,7 @@ test('every code is one the backend sends', () => {
     'src-tauri/src/schedules/mod.rs',
     'src-tauri/src/schedules/runner.rs',
     'src-tauri/src/schedules/firings.rs',
+    'src-tauri/src/schedules/pins.rs',
   ].map(read).join('\n')
   for (const code of Object.keys(BACKEND_ERRORS)) {
     if (code === 'mirrored_fork_required') continue // its own test below
@@ -481,5 +482,21 @@ test('a model turned off reads in the UI language through backendErrorText, proj
   for (const lang of ['en', 'vi']) {
     const errors = JSON.parse(read(`src/i18n/locales/${lang}/run.json`)).errors
     for (const key of ['modelDisabled', 'modelDefaultDisabled', 'modelDisabledProject']) assert.ok(errors[key], `${lang} ${key}`)
+  }
+})
+
+test('a schedule save refused for its engine or pins reads in the UI language, in both languages', () => {
+  const cases = {
+    "schedule_engine_invalid: Unknown engine 'gpt'. Pick Claude or Codex.": 'errors.scheduleEngineInvalid {"engine":"gpt"}',
+    'schedule_account_invalid: The Codex account picked for this schedule does not exist. Pick another account or follow the Project.':
+      'errors.scheduleAccountInvalid',
+    "schedule_effort_invalid: Effort 'max' does not work with Codex. Pick another level or follow the Project.":
+      'errors.scheduleEffortInvalid {"effort":"max"}',
+  }
+  for (const [error, want] of Object.entries(cases)) assert.equal(backendErrorText(error, t), want)
+  for (const lang of ['en', 'vi']) {
+    assert.match(messages(lang).scheduleEngineInvalid ?? '', /\{engine\}/, lang)
+    assert.ok(messages(lang).scheduleAccountInvalid, lang)
+    assert.match(messages(lang).scheduleEffortInvalid ?? '', /\{effort\}/, lang)
   }
 })

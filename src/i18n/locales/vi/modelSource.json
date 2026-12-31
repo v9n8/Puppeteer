@@ -11,5 +11,6 @@
   "noEngine": "Chưa engine nào có model để bắt đầu. Đăng nhập Claude hoặc Codex rồi chờ quét xong.",
   "unconfirmed": "Không xác nhận được đăng nhập {engine} nên đây là danh sách đã kiểm tra gần nhất. {error}",
   "passedAsSaved": "{saved} không có trong danh sách đã quét. Các lượt chạy vẫn dùng đúng giá trị đã lưu; chọn một model trong danh sách để đổi.",
-  "projectDefaultsRepaired": "{n} Project đã chuyển về model {engine} mặc định của app vì model riêng không còn được cung cấp: {names} | {n} Project đã chuyển về model {engine} mặc định của app vì model riêng không còn được cung cấp: {names}"
+  "projectDefaultsRepaired": "{n} Project đã chuyển về model {engine} mặc định của app vì model riêng không còn được cung cấp: {names} | {n} Project đã chuyển về model {engine} mặc định của app vì model riêng không còn được cung cấp: {names}",
+  "scheduleModelsRepaired": "{n} lịch chạy đã chuyển về model {engine} theo Project vì model ghim không còn được cung cấp: {names} | {n} lịch chạy đã chuyển về model {engine} theo Project vì model ghim không còn được cung cấp: {names}"
 }

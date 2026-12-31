@@ -53,6 +53,10 @@ pub struct Firing {
     pub name: String,
     pub prompt: String,
     pub engine: Option<String>,
+    /// The schedule's pins ([`super::pins`]), as saved.
+    pub account_id: Option<String>,
+    pub model: Option<String>,
+    pub effort: Option<String>,
     pub permission_mode: String,
 }
 
@@ -176,6 +180,9 @@ where
             name: s.name.clone(),
             prompt: s.prompt,
             engine: s.engine,
+            account_id: s.account_id,
+            model: s.model,
+            effort: s.effort,
             permission_mode: s.permission_mode,
         };
         match fire(firing).await {
@@ -234,6 +241,9 @@ where
         name: s.name,
         prompt: s.prompt,
         engine: s.engine,
+        account_id: s.account_id,
+        model: s.model,
+        effort: s.effort,
         permission_mode: s.permission_mode,
     };
     let now = Utc::now();
@@ -375,20 +385,10 @@ async fn fire(app: &AppHandle, db: &Db, f: Firing) -> Result<String, String> {
         Some(e) => e,
         None => crate::commands::session_defaults::default_engine(db, &f.project_id).await,
     };
+    let pins = super::pins::resolve(db, &engine, &f.project_id, f.account_id.as_deref(), f.model.as_deref(), f.effort.as_deref()).await?;
     let run_id = uuid::Uuid::new_v4().to_string();
-    sqlx::query(
-        "INSERT INTO runs (id, project_id, type, status, engine, created_at, title)
-         VALUES (?, ?, 'session', 'fetched', ?, ?, ?)",
-    )
-    .bind(&run_id)
-    .bind(&f.project_id)
-    .bind(&engine)
-    .bind(Utc::now().to_rfc3339())
-    .bind(&f.name)
-    .execute(db)
-    .await
-    .map_err(|e| e.to_string())?;
-    let payload = firing_payload(&run_id, f.prompt, f.permission_mode);
+    super::pins::insert_run(db, &run_id, &f.project_id, &engine, &f.name, &pins).await?;
+    let payload = firing_payload(&run_id, f.prompt, f.permission_mode, pins);
     if let Err(e) = crate::commands::runs::start_run_inner(app.clone(), db.clone(), registry, payload).await {
         for sql in ["DELETE FROM conductor_sessions WHERE id = ?", "DELETE FROM runs WHERE id = ?"] {
             if let Err(cleanup) = sqlx::query(sql).bind(&run_id).execute(db).await {
@@ -400,17 +400,17 @@ async fn fire(app: &AppHandle, db: &Db, f: Firing) -> Result<String, String> {
     Ok(run_id)
 }
 
-/// How [`fire`] starts the session: the schedule's prompt and mode, nothing
+/// How [`fire`] starts the session: the schedule's prompt, mode and pins, nothing
 /// that needs somebody there.
-fn firing_payload(run_id: &str, prompt: String, permission_mode: String) -> crate::commands::runs::StartRunPayload {
+fn firing_payload(run_id: &str, prompt: String, permission_mode: String, pins: super::pins::Resolved) -> crate::commands::runs::StartRunPayload {
     crate::commands::runs::StartRunPayload {
         run_id: run_id.to_string(),
         engine_override: None,
         expected_account_id: None,
         permission_mode_override: Some(permission_mode),
         prompt_override: Some(prompt),
-        model_override: None,
-        effort_override: None,
+        model_override: pins.model,
+        effort_override: pins.effort,
         style_override: None,
         images: Vec::new(),
         // A scheduled run never goes past the budget guard: nobody is there to confirm.
@@ -420,6 +420,7 @@ fn firing_payload(run_id: &str, prompt: String, permission_mode: String) -> crat
         // …nor to watch it: the turn gets the unattended limits (AC-23).
         unattended: true,
         project_settings_choice: None,
+        log_notes: pins.notes,
     }
 }
 
@@ -561,7 +562,10 @@ mod tests {
 
     #[test]
     fn a_fired_session_starts_unattended_with_the_schedule_prompt() {
-        let payload = firing_payload("r1", "run the tests".into(), "acceptEdits".into());
+        let notes = vec!["n".to_string()];
+        let pins = super::super::pins::Resolved { model: Some("m".into()), effort: Some("high".into()), notes: notes.clone(), ..Default::default() };
+        let payload = firing_payload("r1", "run the tests".into(), "acceptEdits".into(), pins);
+        assert_eq!((payload.model_override.as_deref(), payload.effort_override.as_deref(), payload.log_notes), (Some("m"), Some("high"), notes));
         assert!(payload.unattended);
         assert!(!payload.override_budget);
         assert_eq!(payload.run_id, "r1");

@@ -302,7 +302,7 @@ pub(super) fn announce(app: &AppHandle, catalog: bool, repaired: Repaired) {
             tracing::warn!(error = %e, "settings:changed emit failed");
         }
     }
-    project_defaults::announce(app, &repaired.projects);
+    project_defaults::announce(app, &repaired.projects, &repaired.schedules);
     model_policy::notify_changed(app);
 }
 
@@ -544,11 +544,13 @@ pub(super) struct Repaired {
     pub keys: Vec<String>,
     /// The project defaults it cleared (the CLI no longer lists them).
     pub projects: Vec<project_defaults::Cleared>,
+    /// The schedules' model pins it cleared, for the same reason.
+    pub schedules: Vec<project_defaults::Cleared>,
 }
 
 impl Repaired {
     fn is_empty(&self) -> bool {
-        self.keys.is_empty() && self.projects.is_empty()
+        self.keys.is_empty() && self.projects.is_empty() && self.schedules.is_empty()
     }
 }
 
@@ -565,7 +567,7 @@ pub(super) async fn repair_defaults(db: &Db) -> Result<Repaired, String> {
     let enabled = EnabledModels::parse(settings.get("enabled_models").map(String::as_str));
     let engine = settings
         .get("default_engine")
-        .map(String::as_str)
+        .map(|e| e.trim())
         .unwrap_or("claude");
     let mut available = Vec::new();
     // Engines whose source is there but not settled (a failed scan without a
@@ -613,8 +615,9 @@ pub(super) async fn repair_defaults(db: &Db) -> Result<Repaired, String> {
         keys.push(key);
     }
     let projects = project_defaults::clear_gone(&mut tx, &caches).await?;
+    let schedules = project_defaults::clear_gone_schedules(&mut tx, &caches).await?;
     tx.commit().await.map_err(|e| e.to_string())?;
-    Ok(Repaired { keys, projects })
+    Ok(Repaired { keys, projects, schedules })
 }
 
 /// The app default an enabled-models save moves to: the active source's reported

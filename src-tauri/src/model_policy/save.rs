@@ -300,6 +300,7 @@ pub async fn save_planned(
         write_change(&mut tx, change, &globals).await.map_err(|e| e.to_string())?;
     }
     let routing_version = model_off::write(&mut tx, &routing).await?;
+    save_impact::clear_schedule_models(&mut tx, &plan).await?;
     tx.commit().await.map_err(|e| e.to_string())?;
     tracing::info!(event = "enabled_models_saved", moved = changes.len(), routing_moved = routing.changes.len());
     Ok((ModelMoves { defaults: changes, routing: routing.changes, routing_version }, plan))

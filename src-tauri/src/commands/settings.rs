@@ -480,17 +480,26 @@ pub(crate) async fn read_settings(db: &Db) -> Result<AppSettings, String> {
     Ok(settings)
 }
 
-/// Resolve the global default engine, falling back to "claude" when unset or
-/// empty. Used by run-creation paths now that engine is no longer stored
-/// per-project.
+/// Resolve the global default engine: the stored value trimmed, "claude" when it
+/// is unset, blank or not a known engine ([`default_engine_value`]). Used by
+/// run-creation paths now that engine is no longer stored per-project.
 pub async fn resolve_default_engine(db: &Db) -> String {
-    sqlx::query_scalar::<_, String>("SELECT value FROM settings WHERE key = 'default_engine'")
+    let value = sqlx::query_scalar::<_, String>("SELECT value FROM settings WHERE key = 'default_engine'")
         .fetch_optional(db)
         .await
         .ok()
-        .flatten()
-        .filter(|v| !v.trim().is_empty())
-        .unwrap_or_else(|| "claude".to_string())
+        .flatten();
+    default_engine_value(value.as_deref())
+}
+
+/// The stored `default_engine` as a run uses it: trimmed, and `claude` when blank
+/// or unknown, like the value the project page stars (`GlobalDefaults`).
+pub fn default_engine_value(stored: Option<&str>) -> String {
+    stored
+        .map(str::trim)
+        .filter(|v| crate::commands::session_defaults::ENGINES.contains(v))
+        .unwrap_or("claude")
+        .to_string()
 }
 
 #[tauri::command]

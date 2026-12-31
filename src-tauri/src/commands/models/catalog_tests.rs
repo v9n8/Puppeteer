@@ -354,6 +354,19 @@ async fn a_second_engine_keeps_a_valid_default_engine() {
     assert_eq!(setting(&db, "default_engine").await.as_deref(), Some("claude"));
 }
 
+/// `"claude "` is Claude: the repair does not move the default engine away from it.
+#[tokio::test]
+async fn a_padded_default_engine_is_not_moved() {
+    let db = memory_db().await;
+    add_account(&db, "claude", "a1", true).await;
+    scanned(&db, "claude", &["claude-m1"], Some("claude-m1")).await;
+    add_account(&db, "codex", "x1", true).await;
+    scanned(&db, "codex", &["gpt-a"], Some("gpt-a")).await;
+    set(&db, "default_engine", " claude ").await;
+    let repaired = repair_defaults(&db).await.unwrap();
+    assert!(!repaired.keys.iter().any(|k| k == "default_engine"), "{:?}", repaired.keys);
+}
+
 #[tokio::test]
 async fn an_old_failed_check_hides_no_model_and_stays_untouched() {
     let db = memory_db().await;

@@ -200,6 +200,7 @@ async fn session_spawn(
         conductor_token: None,
         unattended: false,
         project_settings_choice: None,
+        log_notes: Vec::new(),
     };
 
     if let Err(e) = start_run_inner(state.app.clone(), db.clone(), registry(state), payload).await {

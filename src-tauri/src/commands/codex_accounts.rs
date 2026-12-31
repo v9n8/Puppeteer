@@ -254,6 +254,7 @@ async fn delete_account_row(db: &Db, id: &str, expected: Option<&str>) -> Result
     for sql in [
         "UPDATE projects SET codex_account_id = NULL WHERE codex_account_id = ?",
         "UPDATE runs SET codex_account_id = NULL WHERE codex_account_id = ?",
+        "UPDATE schedules SET account_id = NULL WHERE account_id = ? AND engine = 'codex'",
         "DELETE FROM codex_accounts WHERE id = ?",
     ] {
         sqlx::query(sql)

@@ -148,3 +148,24 @@ async fn get_setting_logs_a_failed_read_and_try_get_setting_returns_it() {
     assert!(!text.contains("sunday"), "{text}");
     assert!(try_get_setting(&db, "week_start").await.is_err());
 }
+
+/// A start, a schedule and the Conductor never get a padded or unknown engine.
+#[tokio::test]
+async fn the_default_engine_is_trimmed_and_unknown_means_claude() {
+    let db = db().await;
+    for (stored, want) in [("codex ", "codex"), (" claude", "claude"), ("gpt", "claude"), ("", "claude")] {
+        set_setting(&db, "default_engine", stored).await.unwrap();
+        assert_eq!(resolve_default_engine(&db).await, want, "{stored:?}");
+        assert_eq!(default_engine_value(Some(stored)), want, "{stored:?}");
+    }
+    sqlx::query("DELETE FROM settings WHERE key = 'default_engine'").execute(&db).await.unwrap();
+    assert_eq!(resolve_default_engine(&db).await, "claude");
+    assert_eq!(default_engine_value(None), "claude");
+}
+
+/// The start reads the setting through the same rule.
+#[test]
+fn a_start_reads_the_default_engine_through_the_rule() {
+    let start = include_str!("runs/start.rs");
+    assert!(start.contains(r#""default_engine" => default_engine = crate::commands::settings::default_engine_value(Some(value.as_str())),"#));
+}

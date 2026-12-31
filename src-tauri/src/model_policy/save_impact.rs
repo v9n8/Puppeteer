@@ -1,8 +1,9 @@
 //! What saving the list of models that are on moves, as the impact dialog lists it
 //! before the save (`crate::impact`). [`super::save::save_planned`] builds this plan
 //! from the same reads as its writes, in its transaction, so the preview and the
-//! save agree: each default it moves, the routing table rows, and the sessions that
-//! will continue on another model when resumed (`session_selection`).
+//! save agree: each default it moves, the routing table rows, the sessions that
+//! will continue on another model when resumed (`session_selection`), and the
+//! schedules whose pinned model it turns off (cleared: they follow their Project).
 
 use std::collections::BTreeSet;
 
@@ -107,6 +108,68 @@ pub(super) fn session_items(groups: &[SessionGroup], lists: impl Fn(&str) -> (En
         .collect()
 }
 
+/// A live schedule's pinned model (`schedules::pins`).
+struct PinnedSchedule {
+    id: String,
+    name: String,
+    project_id: String,
+    engine: String,
+    model: String,
+}
+
+/// Live schedules of live projects with a model pin, in project then schedule name order.
+async fn pinned_schedules(conn: &mut SqliteConnection) -> Result<Vec<PinnedSchedule>, String> {
+    let rows = sqlx::query(
+        "SELECT s.id, s.name, s.project_id, s.engine, TRIM(s.model) AS model \
+         FROM schedules s JOIN projects p ON p.id = s.project_id \
+         WHERE s.deleted_at IS NULL AND p.deleted_at IS NULL AND s.engine IN ('claude', 'codex') \
+           AND TRIM(COALESCE(s.model, '')) != '' \
+         ORDER BY p.name COLLATE NOCASE, s.project_id, s.name COLLATE NOCASE, s.id",
+    )
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(|e| e.to_string())?;
+    Ok(rows
+        .iter()
+        .map(|r| PinnedSchedule {
+            id: r.get("id"),
+            name: r.get("name"),
+            project_id: r.get("project_id"),
+            engine: r.get("engine"),
+            model: r.get("model"),
+        })
+        .collect())
+}
+
+/// One `Clear` per schedule whose pinned model is on before and off after for its
+/// project (`lists`), as for sessions.
+fn schedule_items(rows: &[PinnedSchedule], lists: impl Fn(&str) -> (EnabledModels, EnabledModels)) -> Vec<ImpactItem> {
+    rows.iter()
+        .filter(|s| {
+            let (before, after) = lists(&s.project_id);
+            !is_disabled(&s.engine, &s.model, &before) && is_disabled(&s.engine, &s.model, &after)
+        })
+        .map(|s| {
+            ImpactItem::new(ImpactKind::Schedule, &s.id, &s.name, ImpactAction::Clear)
+                .project(&s.project_id)
+                .detail("impactModel.clear.schedule")
+                .param("from", &s.model)
+        })
+        .collect()
+}
+
+/// In the save's transaction: the model pins its plan clears.
+pub(super) async fn clear_schedule_models(conn: &mut SqliteConnection, plan: &ImpactPlan) -> Result<(), String> {
+    for item in plan.items.iter().filter(|i| i.kind == ImpactKind::Schedule && i.action == ImpactAction::Clear) {
+        sqlx::query("UPDATE schedules SET model = NULL WHERE id = ?")
+            .bind(&item.id)
+            .execute(&mut *conn)
+            .await
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
 /// The models this save turns off, for the dialog title: per engine, those of the
 /// old list (every model the catalog lists when it had none) that `new` turns off.
 /// An alias is named by the id it runs.
@@ -160,7 +223,10 @@ pub(super) async fn plan(
         let own = slots.projects.iter().find(|p| p.id == project_id).and_then(|p| p.enabled.as_ref());
         (intersect(&old, own), intersect(enabled, own))
     };
-    for item in session_items(&groups, lists) {
+    for item in session_items(&groups, &lists) {
+        plan.push(item);
+    }
+    for item in schedule_items(&pinned_schedules(conn).await?, lists) {
         plan.push(item);
     }
     Ok(plan.finish())

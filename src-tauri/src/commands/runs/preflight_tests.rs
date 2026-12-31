@@ -85,7 +85,7 @@ fn every_run_path_checks_the_project_before_it_spawns() {
     let resume = body(include_str!("resume.rs"), "pub(crate) async fn resume_run_with(");
     before(&resume, CHECK, &["session_selection::checked_resume_model(", "run_cwd("]);
     let fire = body(include_str!("../../schedules/runner.rs"), "async fn fire(");
-    before(&fire, CHECK, &["INSERT INTO runs"]);
+    before(&fire, CHECK, &["pins::insert_run("]);
     let spawn = body(include_str!("../../conductor/tools.rs"), "async fn session_spawn(");
     before(&spawn, CHECK, &["reserve_worker(", "worktree::assign("]);
 }

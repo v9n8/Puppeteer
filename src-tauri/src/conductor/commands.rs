@@ -323,6 +323,7 @@ pub async fn start_conductor(
         conductor_token,
         unattended: false,
         project_settings_choice,
+        log_notes: Vec::new(),
     };
 
     // AU-43: the goal is the Conductor's first turn; stored before it can call a tool.

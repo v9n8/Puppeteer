@@ -20,6 +20,7 @@ const KEYS = {
   ...Object.fromEntries(
     [...SETTING_PLACES, 'codex_fallback_model', 'claude_subagent_model', 'project_claude', 'project_codex'].map((p) => [`clear.${p}`, ['{from}']]),
   ),
+  'clear.schedule': ['{from}'],
   routing: ['{n}'],
   routingReason: [],
   sessions: ['{n}', '{models}'],

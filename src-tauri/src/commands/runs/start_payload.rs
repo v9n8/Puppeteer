@@ -54,4 +54,8 @@ pub struct StartRunPayload {
     /// the trust dialog). None: the stored decision (`runs::project_trust`).
     #[serde(default)]
     pub project_settings_choice: Option<String>,
+    /// `[log:info]` lines the caller resolved before the start (a schedule's pins),
+    /// put in the fresh run log next to the start's own notes. Never from IPC.
+    #[serde(skip)]
+    pub log_notes: Vec<String>,
 }

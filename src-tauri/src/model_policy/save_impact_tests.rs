@@ -210,3 +210,53 @@ async fn no_fingerprint_still_saves() {
     assert!(!moves.defaults.is_empty() && !plan.items.is_empty());
     assert_eq!(setting(&db, SETTING).await, Some(EnabledModels::parse(Some(LIST)).to_json()));
 }
+
+async fn schedule(db: &Db, id: &str, project: &str, engine: &str, model: &str, trashed: bool) {
+    sqlx::query(
+        "INSERT INTO schedules (id, project_id, name, prompt, engine, model, timing, deleted_at, created_at, updated_at) \
+         VALUES (?, ?, ?, 'p', ?, ?, '{}', ?, 'c', 'c')",
+    )
+    .bind(id)
+    .bind(project)
+    .bind(format!("S-{id}"))
+    .bind(engine)
+    .bind(model)
+    .bind(trashed.then_some("d"))
+    .execute(db)
+    .await
+    .unwrap();
+}
+
+async fn schedule_model(db: &Db, id: &str) -> Option<String> {
+    sqlx::query_scalar("SELECT model FROM schedules WHERE id = ?").bind(id).fetch_one(db).await.unwrap()
+}
+
+/// A schedule pinned to a model the list turns off follows its Project again: named in
+/// the preview, cleared by the same save; one still on, or in the Trash, is left alone.
+#[tokio::test]
+async fn a_schedule_pinned_to_a_model_turned_off_follows_its_project() {
+    let db = db().await;
+    schedule(&db, "s1", "p", "claude", "claude-haiku-4-5", false).await;
+    schedule(&db, "s2", "p", "claude", "claude-sonnet-4-6", false).await;
+    schedule(&db, "s3", "q", "codex", " gpt-5.4 ", false).await;
+    schedule(&db, "s4", "p", "claude", "claude-haiku-4-5", true).await;
+    let plan = preview(&db, LIST).await;
+    let s1 = item(&plan, "s1");
+    assert_eq!((s1.kind, &s1.action, s1.project_id.as_deref(), s1.label.as_str()), (ImpactKind::Schedule, &ImpactAction::Clear, Some("p"), "S-s1"));
+    assert_eq!((s1.detail_key.as_deref(), s1.params["from"].as_str()), (Some("impactModel.clear.schedule"), "claude-haiku-4-5"));
+    assert_eq!(item(&plan, "s3").params["from"], "gpt-5.4");
+    let named: Vec<&str> = plan.items.iter().filter(|i| i.kind == ImpactKind::Schedule).map(|i| i.id.as_str()).collect();
+    assert_eq!(named, ["s1", "s3"]);
+
+    // Pinned after the preview: the save refuses and writes nothing.
+    schedule(&db, "s5", "p", "claude", "claude-haiku-4-5", false).await;
+    let err = save_planned(&db, LIST, false, Some(&plan.fingerprint)).await.unwrap_err();
+    assert!(err.starts_with("impact_changed:"), "{err}");
+    assert_eq!(schedule_model(&db, "s1").await.as_deref(), Some("claude-haiku-4-5"));
+
+    let fresh = preview(&db, LIST).await;
+    save_planned(&db, LIST, false, Some(&fresh.fingerprint)).await.unwrap();
+    for (id, want) in [("s1", None), ("s2", Some("claude-sonnet-4-6")), ("s3", None), ("s4", Some("claude-haiku-4-5")), ("s5", None)] {
+        assert_eq!(schedule_model(&db, id).await.as_deref(), want, "{id}");
+    }
+}

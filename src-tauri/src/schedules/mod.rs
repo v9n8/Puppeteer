@@ -16,6 +16,7 @@
 pub mod commands;
 pub mod firings;
 pub mod pause;
+pub mod pins;
 pub mod runner;
 
 use crate::db::Db;
@@ -144,7 +145,12 @@ pub struct Schedule {
     pub project_id: String,
     pub name: String,
     pub prompt: String,
+    /// `None` only on a proposal (and old data the runner still takes).
     pub engine: Option<String>,
+    /// The account, model and effort pins ([`pins`]); `None` = follow the Project.
+    pub account_id: Option<String>,
+    pub model: Option<String>,
+    pub effort: Option<String>,
     pub permission_mode: String,
     /// `None` when the stored JSON does not parse: shown, never due.
     pub timing: Option<Timing>,
@@ -163,7 +169,7 @@ pub struct Schedule {
     pub paused_reason: Option<String>,
 }
 
-const COLUMNS: &str = "id, project_id, name, prompt, engine, permission_mode, timing, enabled, proposed, \
+const COLUMNS: &str = "id, project_id, name, prompt, engine, account_id, model, effort, permission_mode, timing, enabled, proposed, \
      next_run_at, last_run_at, last_run_id, last_status, last_message, created_at, updated_at, consecutive_failures, paused_reason";
 
 fn from_row(r: &sqlx::sqlite::SqliteRow) -> Schedule {
@@ -173,6 +179,9 @@ fn from_row(r: &sqlx::sqlite::SqliteRow) -> Schedule {
         name: r.get("name"),
         prompt: r.get("prompt"),
         engine: r.get("engine"),
+        account_id: r.get("account_id"),
+        model: r.get("model"),
+        effort: r.get("effort"),
         permission_mode: r.get("permission_mode"),
         timing: serde_json::from_str(r.get::<&str, _>("timing")).ok(),
         enabled: r.get::<i64, _>("enabled") != 0,
@@ -225,7 +234,12 @@ pub struct ScheduleInput {
     pub project_id: String,
     pub name: String,
     pub prompt: String,
+    /// Blank or absent: the Project's effective engine at save time.
     pub engine: Option<String>,
+    /// Blank or absent: follow the Project.
+    pub account_id: Option<String>,
+    pub model: Option<String>,
+    pub effort: Option<String>,
     pub permission_mode: String,
     pub timing: Timing,
 }
@@ -239,9 +253,9 @@ fn validate(input: &ScheduleInput) -> Result<(), String> {
     if prompt.is_empty() || prompt.chars().count() > MAX_PROMPT_CHARS {
         return Err(format!("prompt must be 1–{MAX_PROMPT_CHARS} characters"));
     }
-    if let Some(e) = &input.engine {
-        if !ENGINES.contains(&e.as_str()) {
-            return Err(format!("Unknown engine: {e}"));
+    if let Some(e) = pins::wanted(input.engine.as_deref()) {
+        if !ENGINES.contains(&e) {
+            return Err(format!("schedule_engine_invalid: Unknown engine '{e}'. Pick Claude or Codex."));
         }
     }
     if !PERMISSION_MODES.contains(&input.permission_mode.as_str()) {
@@ -267,21 +281,28 @@ pub async fn save<Tz: TimeZone>(
     if !exists {
         return Err("schedule_project_not_found: The project of this schedule no longer exists. Pick another project.".into());
     }
+    let stored = match &input.id {
+        Some(id) => Some(get(db, id).await?),
+        None => None,
+    };
+    let pins = pins::checked(db, &input, stored.as_ref()).await?;
     let timing = serde_json::to_string(&input.timing).map_err(|e| e.to_string())?;
     let updated_at = Utc::now().to_rfc3339();
-    let engine = input.engine.as_deref();
-    let id = match input.id {
+    let id = match stored {
         None => {
             let id = uuid::Uuid::new_v4().to_string();
             sqlx::query(
-                "INSERT INTO schedules (id, project_id, name, prompt, engine, permission_mode, timing, created_at, updated_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO schedules (id, project_id, name, prompt, engine, account_id, model, effort, permission_mode, timing, created_at, updated_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             )
             .bind(&id)
             .bind(&input.project_id)
             .bind(input.name.trim())
             .bind(input.prompt.trim())
-            .bind(engine)
+            .bind(&pins.engine)
+            .bind(&pins.account_id)
+            .bind(&pins.model)
+            .bind(&pins.effort)
             .bind(&input.permission_mode)
             .bind(&timing)
             .bind(&updated_at)
@@ -291,18 +312,21 @@ pub async fn save<Tz: TimeZone>(
             .map_err(|e| e.to_string())?;
             id
         }
-        Some(id) => {
-            let old = get(db, &id).await?;
+        Some(old) => {
+            let id = old.id.clone();
             let next = old.enabled.then(|| next_run(&input.timing, now)).flatten();
             sqlx::query(
-                "UPDATE schedules SET project_id = ?, name = ?, prompt = ?, engine = ?, permission_mode = ?, timing = ?,
-                    proposed = 0, enabled = ?, next_run_at = ?, updated_at = ?
+                "UPDATE schedules SET project_id = ?, name = ?, prompt = ?, engine = ?, account_id = ?, model = ?, effort = ?,
+                    permission_mode = ?, timing = ?, proposed = 0, enabled = ?, next_run_at = ?, updated_at = ?
                  WHERE id = ? AND deleted_at IS NULL",
             )
             .bind(&input.project_id)
             .bind(input.name.trim())
             .bind(input.prompt.trim())
-            .bind(engine)
+            .bind(&pins.engine)
+            .bind(&pins.account_id)
+            .bind(&pins.model)
+            .bind(&pins.effort)
             .bind(&input.permission_mode)
             .bind(&timing)
             .bind(next.is_some())
@@ -471,6 +495,9 @@ pub(crate) mod tests {
             name: " Review PRs ".into(),
             prompt: "Review the open PRs".into(),
             engine: None,
+            account_id: None,
+            model: None,
+            effort: None,
             permission_mode: "plan".into(),
             timing,
         }

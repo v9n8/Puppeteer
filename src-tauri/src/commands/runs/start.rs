@@ -109,11 +109,7 @@ pub(crate) async fn start_run_inner(
         let key: String = row.get("key");
         let value: String = row.get("value");
         match key.as_str() {
-            "default_engine" => {
-                if !value.trim().is_empty() {
-                    default_engine = value;
-                }
-            }
+            "default_engine" => default_engine = crate::commands::settings::default_engine_value(Some(value.as_str())),
             "claude_path" => claude_path = value,
             "codex_path" => codex_path = value,
             "node_path" => node_path = value,
@@ -381,6 +377,7 @@ pub(crate) async fn start_run_inner(
     let registry_arc = registry.clone();
     let session_id = Arc::new(TokioMutex::new(None::<String>));
     let log_buf = Arc::new(TokioMutex::new(LogBuf::new()));
+    for note in &payload.log_notes { log_buf.lock().await.push_str(note); }
     if let Some(moved) = &model_moved { log_buf.lock().await.push_str(&moved.note()); }
     if let Some(clamped) = &effort_clamped { log_buf.lock().await.push_str(&clamped.note()); }
 

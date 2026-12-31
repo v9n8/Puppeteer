@@ -22,7 +22,8 @@
     "codex_fallback_model": "Model dự phòng Codex: {from} → Tắt",
     "claude_subagent_model": "Model sub-agent: {from} → Giống session",
     "project_claude": "Model mặc định Claude: {from} → theo Cài đặt",
-    "project_codex": "Model mặc định Codex: {from} → theo Cài đặt"
+    "project_codex": "Model mặc định Codex: {from} → theo Cài đặt",
+    "schedule": "Lịch chạy {label}: model ghim {from} → theo Project"
   },
   "routing": "Số dòng bảng định tuyến dời sang model gần nhất còn bật: {n}",
   "routingReason": "Lưu thành một phiên bản mới của bảng định tuyến (Cài đặt › Định tuyến model)",

@@ -1,5 +1,5 @@
 //! What deleting a Claude / Codex account changes, shown before the delete
-//! (`crate::impact`): the projects and sessions pinned to it, the default's
+//! (`crate::impact`): the projects, sessions and schedules pinned to it, the default's
 //! hand-over (`account_default::next_default`) and what follows the default.
 //! The delete plans again inside its transaction and refuses a plan that
 //! changed since the preview, so the user confirms exactly what is applied.
@@ -124,6 +124,7 @@ pub(crate) async fn plan_delete_account(
         );
     }
     run_items(conn, &s, id, to, &mut plan).await?;
+    schedule_items(conn, &s, id, &mut plan).await?;
     if is_default {
         default_items(conn, engine, &s, id, &label, next.as_ref(), &mut plan).await?;
     }
@@ -174,6 +175,46 @@ async fn run_items(conn: &mut SqliteConnection, s: &Spec, id: &str, to: Option<&
     Ok(())
 }
 
+/// Schedules pinned to the account: one row each (they follow their Project after the
+/// delete), one for those in the Trash or of a project in the Trash. No next-run time:
+/// it moves at each firing and would change the plan between preview and delete.
+async fn schedule_items(conn: &mut SqliteConnection, s: &Spec, id: &str, plan: &mut ImpactPlan) -> Result<(), String> {
+    let pinned: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT sc.id, sc.name, sc.project_id FROM schedules sc JOIN projects p ON p.id = sc.project_id \
+         WHERE sc.account_id = ? AND sc.engine = ? AND sc.deleted_at IS NULL AND p.deleted_at IS NULL \
+         ORDER BY p.name COLLATE NOCASE, sc.name COLLATE NOCASE, sc.id",
+    )
+    .bind(id)
+    .bind(s.engine)
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(db_err)?;
+    for (schedule, name, project) in pinned {
+        plan.push(
+            ImpactItem::new(ImpactKind::Schedule, &schedule, name, ImpactAction::Clear)
+                .project(&project)
+                .detail("accountImpact.schedule"),
+        );
+    }
+    let trashed: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM schedules sc LEFT JOIN projects p ON p.id = sc.project_id \
+         WHERE sc.account_id = ? AND sc.engine = ? AND (sc.deleted_at IS NOT NULL OR p.id IS NULL OR p.deleted_at IS NOT NULL)",
+    )
+    .bind(id)
+    .bind(s.engine)
+    .fetch_one(&mut *conn)
+    .await
+    .map_err(db_err)?;
+    if trashed > 0 {
+        plan.push(
+            ImpactItem::new(ImpactKind::Schedule, "trashed", "Schedules in the Trash", ImpactAction::Clear)
+                .detail("accountImpact.trashedSchedules")
+                .param("count", trashed.to_string()),
+        );
+    }
+    Ok(())
+}
+
 /// The default's hand-over, a replacement that needs a login, and what
 /// follows the default (unpinned projects, their schedules).
 async fn default_items(
@@ -217,12 +258,15 @@ async fn default_items(
         .await
         .map_err(db_err)?;
     // Schedules that may fire on the new default: a NULL engine means the
-    // default engine at fire time, so it is counted as "may use".
+    // default engine at fire time, so it is counted as "may use". One pinned to a
+    // live account is not ([`schedule_items`] names those pinned to `id`).
     let m: i64 = sqlx::query_scalar(&format!(
         "SELECT COUNT(*) FROM schedules sc JOIN projects p ON p.id = sc.project_id \
          WHERE sc.deleted_at IS NULL AND sc.enabled = 1 AND sc.proposed = 0 \
-         AND (sc.engine = ? OR sc.engine IS NULL) AND (({follows}) OR (p.deleted_at IS NULL AND p.{pin} = ?))",
-        pin = s.pin
+         AND (sc.engine = ? OR sc.engine IS NULL) AND (({follows}) OR (p.deleted_at IS NULL AND p.{pin} = ?)) \
+         AND (sc.account_id IS NULL OR TRIM(sc.account_id) = '' OR NOT EXISTS (SELECT 1 FROM {table} a WHERE a.id = sc.account_id))",
+        pin = s.pin,
+        table = s.table
     ))
     .bind(s.engine)
     .bind(id)

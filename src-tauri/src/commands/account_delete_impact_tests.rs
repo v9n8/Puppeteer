@@ -255,6 +255,77 @@ async fn the_early_check_refuses_a_stale_preview() {
     }
 }
 
+/// Schedule `id` (named `S-<id>`) of `engine` in `project`, pinned to `account`.
+async fn pinned_schedule(db: &Db, id: &str, project: &str, engine: &str, account: &str, trashed: bool) {
+    sqlx::query(
+        "INSERT INTO schedules (id, project_id, name, prompt, engine, account_id, timing, enabled, deleted_at, created_at, updated_at) \
+         VALUES (?, ?, ?, 'p', ?, ?, '{}', 1, ?, 'c', 'c')",
+    )
+    .bind(id)
+    .bind(project)
+    .bind(format!("S-{id}"))
+    .bind(engine)
+    .bind(account)
+    .bind(trashed.then_some("d"))
+    .execute(db)
+    .await
+    .unwrap();
+}
+
+/// Each schedule pinned to the account is named (any delete, not only the default's);
+/// the Trash is one row, and the followers count leaves the pinned ones out.
+#[tokio::test]
+async fn plan_names_each_schedule_pinned_to_the_account() {
+    for engine in ENGINES {
+        let db = db().await;
+        let e = spec(engine).engine;
+        account(&db, engine, "a", "ready", "1", true).await;
+        account(&db, engine, "c", "ready", "3", false).await;
+        project(&db, engine, "p1", None, false).await;
+        project(&db, engine, "p9", None, true).await;
+        pinned_schedule(&db, "s1", "p1", e, "a", false).await;
+        schedule(&db, "s2", "p1", Some(e), true, false).await;
+        pinned_schedule(&db, "s3", "p1", other(engine), "a", false).await;
+        pinned_schedule(&db, "s4", "p1", e, "c", false).await;
+        pinned_schedule(&db, "s5", "p1", e, "a", true).await;
+        pinned_schedule(&db, "s6", "p9", e, "a", false).await;
+
+        let of_a = plan(&db, engine, "a", false).await;
+        let s1 = item(&of_a, ImpactKind::Schedule, "s1");
+        assert_eq!((s1.label.as_str(), &s1.action, s1.project_id.as_deref()), ("S-s1", &ImpactAction::Clear, Some("p1")));
+        assert_eq!(s1.detail_key.as_deref(), Some("accountImpact.schedule"));
+        let trashed = item(&of_a, ImpactKind::Schedule, "trashed");
+        assert_eq!((trashed.detail_key.as_deref(), param(trashed, "count")), (Some("accountImpact.trashedSchedules"), Some("2")));
+        let named: Vec<&str> = of_a.items.iter().filter(|i| i.kind == ImpactKind::Schedule).map(|i| i.id.as_str()).collect();
+        assert_eq!(named, ["s1", "trashed"], "{engine:?}");
+        // p1 follows; s2 follows, s1 is named above, s4 is pinned to another account.
+        let followers = item(&of_a, ImpactKind::Setting, &format!("default_{e}_followers"));
+        assert_eq!((param(followers, "n"), param(followers, "m")), (Some("1"), Some("1")), "{engine:?}");
+
+        // Not the default: the pinned schedule is still named.
+        let of_c = plan(&db, engine, "c", false).await;
+        let named: Vec<&str> = of_c.items.iter().filter(|i| i.kind == ImpactKind::Schedule).map(|i| i.id.as_str()).collect();
+        assert_eq!(named, ["s4"], "{engine:?}");
+    }
+}
+
+#[tokio::test]
+async fn a_schedule_pinned_after_the_preview_changes_the_plan() {
+    for engine in ENGINES {
+        let db = db().await;
+        account(&db, engine, "a", "ready", "1", true).await;
+        project(&db, engine, "p1", None, false).await;
+        pinned_schedule(&db, "s0", "p1", spec(engine).engine, "a", false).await;
+        let preview = preview_inner(&db, &crate::runs::new_registry(), engine, "a").await.unwrap();
+        // A firing moves the next run on: the plan stays the same.
+        exec(&db, "UPDATE schedules SET next_run_at = '2030-01-01T00:00:00Z', last_run_at = 'x'").await;
+        check_unchanged(&db, engine, "a", Some(&preview.fingerprint)).await.unwrap();
+        pinned_schedule(&db, "s1", "p1", spec(engine).engine, "a", false).await;
+        let err = check_unchanged(&db, engine, "a", Some(&preview.fingerprint)).await.unwrap_err();
+        assert!(err.starts_with("impact_changed: "), "{err}");
+    }
+}
+
 #[test]
 fn delete_commands_are_not_exposed_to_the_phone() {
     for command in ["preview_delete_claude_account", "preview_delete_codex_account", "delete_claude_account", "delete_codex_account"] {

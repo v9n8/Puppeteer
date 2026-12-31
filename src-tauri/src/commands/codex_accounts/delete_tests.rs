@@ -538,3 +538,46 @@ async fn a_session_started_during_the_logout_keeps_the_account() {
     drop(launch);
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// Schedule `id` of `engine` in p1, pinned to account `pin`.
+async fn pinned_schedule(db: &Db, id: &str, engine: &str, pin: &str) {
+    sqlx::query(
+        "INSERT INTO schedules (id, project_id, name, prompt, engine, account_id, timing, created_at, updated_at) \
+         VALUES (?, 'p1', ?, 'p', ?, ?, '{}', 'c', 'c')",
+    )
+    .bind(id)
+    .bind(id)
+    .bind(engine)
+    .bind(pin)
+    .execute(db)
+    .await
+    .unwrap();
+}
+
+async fn schedule_pin(db: &Db, id: &str) -> Option<String> {
+    sqlx::query_scalar("SELECT account_id FROM schedules WHERE id = ?").bind(id).fetch_one(db).await.unwrap()
+}
+
+/// A schedule pinned to the account follows the default after the delete, in its
+/// transaction; one of the other engine keeps its pin; one pinned after the preview
+/// makes the delete refuse and write nothing.
+#[tokio::test]
+async fn a_delete_clears_the_schedules_pinned_to_it() {
+    use crate::commands::account_delete_impact::preview_inner;
+    let db = db().await;
+    row(&db, "a", "ready", "1", true).await;
+    row(&db, "b", "ready", "2", false).await;
+    pinned_schedule(&db, "s1", "codex", "a").await;
+    pinned_schedule(&db, "s3", "claude", "a").await;
+    let preview = preview_inner(&db, &idle(), Engine::Codex, "a").await.unwrap();
+    assert!(preview.items.iter().any(|i| i.id == "s1"), "{:#?}", preview.items);
+    pinned_schedule(&db, "s4", "codex", "a").await;
+    let err = delete_account_row(&db, "a", Some(&preview.fingerprint)).await.unwrap_err();
+    assert!(err.starts_with("impact_changed: "), "{err}");
+    assert_eq!(schedule_pin(&db, "s1").await.as_deref(), Some("a"));
+
+    let fresh = preview_inner(&db, &idle(), Engine::Codex, "a").await.unwrap();
+    delete_account_row(&db, "a", Some(&fresh.fingerprint)).await.unwrap();
+    assert_eq!((schedule_pin(&db, "s1").await, schedule_pin(&db, "s4").await), (None, None));
+    assert_eq!(schedule_pin(&db, "s3").await.as_deref(), Some("a"), "another engine's pin");
+}

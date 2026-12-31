@@ -760,6 +760,7 @@ async fn handle_start_run(ctx: &HandlerCtx, cmd: &CmdPayload) {
         // the turn gets the unattended limits (AC-23), which only the desktop sets.
         unattended: true,
         project_settings_choice: None,
+        log_notes: Vec::new(),
     };
     match crate::commands::runs::start_run_inner(
         ctx.app.clone(),

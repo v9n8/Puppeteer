@@ -22,7 +22,8 @@
     "codex_fallback_model": "Codex fallback model: {from} → Off",
     "claude_subagent_model": "Sub-agent model: {from} → Same as the session",
     "project_claude": "Claude default model: {from} → follows Settings",
-    "project_codex": "Codex default model: {from} → follows Settings"
+    "project_codex": "Codex default model: {from} → follows Settings",
+    "schedule": "Schedule {label}: pinned model {from} → follows its Project"
   },
   "routing": "Routing table rows that move to the nearest model still on: {n}",
   "routingReason": "Saved as a new version of the routing table (Settings › Routing)",

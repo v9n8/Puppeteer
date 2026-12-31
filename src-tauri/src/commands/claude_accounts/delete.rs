@@ -115,7 +115,7 @@ async fn mark_signed_out(db: &Db, id: &str) {
     }
 }
 
-/// Projects and runs on the account fall back to the default (unset); when it
+/// Projects, runs and schedules on the account fall back to the default (unset); when it
 /// was the default, another account takes over (`account_default::take_over`).
 /// With no default at all, projects run on the global login, so none is made
 /// up. All or nothing, and nothing when the plan differs from `expected`.
@@ -131,6 +131,7 @@ async fn delete_account_row(db: &Db, id: &str, expected: Option<&str>) -> Result
     for sql in [
         "UPDATE projects SET claude_account_id = NULL WHERE claude_account_id = ?",
         "UPDATE runs SET claude_account_id = NULL WHERE claude_account_id = ?",
+        "UPDATE schedules SET account_id = NULL WHERE account_id = ? AND engine = 'claude'",
         "DELETE FROM claude_accounts WHERE id = ?",
     ] {
         sqlx::query(sql)
