@@ -49,6 +49,7 @@ import ScheduleWhatSection from './ScheduleWhatSection.vue'
 import ScheduleWhenSection from './ScheduleWhenSection.vue'
 import ScheduleRunWithSection from './ScheduleRunWithSection.vue'
 import SchedulePermissionSection from './SchedulePermissionSection.vue'
+import ScheduleHistoryButton from './ScheduleHistoryButton.vue'
 
 const props = defineProps<{
   /** null = a new schedule. */
@@ -286,6 +287,7 @@ async function remove() {
   <aside :aria-labelledby="titleId" class="absolute inset-y-0 right-0 z-10 flex w-[520px] max-w-full flex-col border-l border-border bg-card">
     <div class="flex shrink-0 items-center gap-2 border-b border-border px-4 py-2.5">
       <h2 :id="titleId" ref="heading" tabindex="-1" class="min-w-0 flex-1 truncate text-sm font-semibold focus:outline-none">{{ title }}</h2>
+      <ScheduleHistoryButton v-if="mode === 'edit' && schedule" :schedule="schedule" @click="emit('show-history', schedule.id)" />
       <Button variant="ghost" size="icon-sm" :title="t('common.close')" :aria-label="t('common.close')" @click="requestClose">
         <X class="h-3.5 w-3.5" />
       </Button>

@@ -26,6 +26,7 @@ const emit = defineEmits<{
   open: [id: string, section?: ScheduleSection]
   toggle: [s: Schedule]
   'run-now': [s: Schedule]
+  'show-errors': [id: string]
   create: []
 }>()
 
@@ -77,6 +78,7 @@ const projectName = (id: string) => projects.projects.find((p) => p.id === id)?.
           @open="emit('open', s.id, $event)"
           @toggle="emit('toggle', s)"
           @run-now="emit('run-now', s)"
+          @show-errors="emit('show-errors', s.id)"
         />
       </div>
     </section>

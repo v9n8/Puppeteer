@@ -26,6 +26,7 @@ const emit = defineEmits<{
   open: [section?: ScheduleSection]
   toggle: []
   'run-now': []
+  'show-errors': []
 }>()
 
 const { t, locale } = useI18n()
@@ -121,6 +122,9 @@ function openRun() {
           {{ t('schedules.openSession') }}
         </button>
       </p>
+      <Button v-if="pausedByFailures(schedule)" variant="outline" size="xs" :title="t('schedules.history.viewErrorsTitle')" @click="emit('show-errors')">
+        {{ t('schedules.history.viewErrors') }}
+      </Button>
     </div>
     <Button
       variant="ghost"

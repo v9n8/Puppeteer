@@ -106,8 +106,7 @@
   "tabs": {
     "label": "Các phần của Lịch chạy",
     "config": "Lịch & cấu hình",
-    "history": "Lịch sử chạy",
-    "historyEmpty": "Lịch sử chạy sẽ hiện ở đây."
+    "history": "Lịch sử chạy"
   },
   "list": {
     "groups": {
@@ -158,5 +157,73 @@
     "bypassTitle": "Cho agent làm mọi thứ?",
     "bypassAsk": "Với chế độ này, lượt chạy theo lịch sửa file, chạy lệnh và dùng tool mà không hỏi, và không ai theo dõi. Chỉ dùng với prompt và Project bạn tin cậy.",
     "bypassConfirm": "Cho phép mọi thứ"
+  },
+  "history": {
+    "search": "Tìm",
+    "searchPlaceholder": "Tên lịch, Project, lỗi…",
+    "schedule": "Lịch",
+    "allSchedules": "Tất cả lịch",
+    "scheduleGone": "Lịch đã xoá",
+    "projectGone": "Project đã xoá",
+    "project": "Project",
+    "result": "Kết quả",
+    "trigger": "Cách chạy",
+    "engine": "Engine",
+    "dates": "Ngày",
+    "all": "Tất cả",
+    "results": {
+      "done": "Xong",
+      "failed": "Lỗi / Dừng",
+      "running": "Đang chạy",
+      "missed": "Bỏ lỡ",
+      "skipped": "Bỏ qua"
+    },
+    "triggers": {
+      "on_time": "Đúng giờ",
+      "catch_up": "Chạy bù",
+      "manual": "Chạy thử"
+    },
+    "filtering": "Đang lọc:",
+    "chip": "{name}: {value}",
+    "removeFilter": "Bỏ lọc {label}",
+    "clearFilters": "Xoá bộ lọc",
+    "quick": "Lọc nhanh theo kết quả",
+    "col": {
+      "schedule": "Lịch",
+      "project": "Project",
+      "slot": "Giờ hẹn",
+      "firedAt": "Chạy lúc",
+      "trigger": "Cách chạy",
+      "result": "Kết quả",
+      "session": "Session"
+    },
+    "label": {
+      "failed": "Lỗi: {reason}",
+      "skipped": "Bỏ qua: {reason}",
+      "missed": "Bỏ lỡ: {reason}",
+      "removed": "Session đã bị xoá"
+    },
+    "lateHoursMinutes": "(trễ {h} giờ {m})",
+    "lateHours": "(trễ {h} giờ)",
+    "lateMinutes": "(trễ {m} phút)",
+    "openSession": "Mở Session",
+    "openSessionTitle": "Mở Session do lần chạy này tạo, trong mục Session",
+    "previousSession": "Session lần trước",
+    "previousSessionTitle": "Mở Session của lần chạy trước, trong mục Session",
+    "pager": "Phân trang lịch sử chạy",
+    "range": "{from}–{to} trong {total} lần chạy",
+    "perPage": "Mỗi trang",
+    "prev": "Trang trước",
+    "next": "Trang sau",
+    "loading": "Đang tải lịch sử chạy",
+    "loadFailed": "Không tải được lịch sử chạy: {error}",
+    "empty": "Chưa có lần chạy nào. Mỗi lần một lịch chạy, bị bỏ qua hay bị lỡ sẽ hiện ở đây.",
+    "emptyFiltered": "Không có lần chạy nào khớp bộ lọc.",
+    "keepNote": "Mỗi lịch chỉ giữ 100 lần chạy gần nhất, nên các lần cũ hơn không hiện.",
+    "button": "Lịch sử chạy",
+    "buttonCount": "Lịch sử chạy ({n})",
+    "buttonTitle": "Mở tab Lịch sử chạy, lọc theo lịch này",
+    "viewErrors": "Xem lỗi",
+    "viewErrorsTitle": "Mở lịch sử chạy của lịch này, lọc các lần lỗi và dừng"
   }
 }

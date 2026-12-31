@@ -106,8 +106,7 @@
   "tabs": {
     "label": "Schedules views",
     "config": "Schedules & settings",
-    "history": "Run history",
-    "historyEmpty": "The run history will show here."
+    "history": "Run history"
   },
   "list": {
     "groups": {
@@ -158,5 +157,73 @@
     "bypassTitle": "Let the agent do everything?",
     "bypassAsk": "A scheduled run with this mode edits files, runs commands and uses tools without asking, and nobody is watching it. Use it only with a prompt and a project you trust.",
     "bypassConfirm": "Allow everything"
+  },
+  "history": {
+    "search": "Search",
+    "searchPlaceholder": "Schedule, Project, error…",
+    "schedule": "Schedule",
+    "allSchedules": "All schedules",
+    "scheduleGone": "Deleted schedule",
+    "projectGone": "Deleted Project",
+    "project": "Project",
+    "result": "Result",
+    "trigger": "How it ran",
+    "engine": "Engine",
+    "dates": "Dates",
+    "all": "All",
+    "results": {
+      "done": "Done",
+      "failed": "Failed / Stopped",
+      "running": "Running",
+      "missed": "Missed",
+      "skipped": "Skipped"
+    },
+    "triggers": {
+      "on_time": "On time",
+      "catch_up": "Catch-up",
+      "manual": "Test run"
+    },
+    "filtering": "Filtering:",
+    "chip": "{name}: {value}",
+    "removeFilter": "Remove filter {label}",
+    "clearFilters": "Clear filters",
+    "quick": "Filter by result",
+    "col": {
+      "schedule": "Schedule",
+      "project": "Project",
+      "slot": "Scheduled for",
+      "firedAt": "Ran at",
+      "trigger": "How it ran",
+      "result": "Result",
+      "session": "Session"
+    },
+    "label": {
+      "failed": "Failed: {reason}",
+      "skipped": "Skipped: {reason}",
+      "missed": "Missed: {reason}",
+      "removed": "Session removed"
+    },
+    "lateHoursMinutes": "(late {h} h {m})",
+    "lateHours": "(late {h} h)",
+    "lateMinutes": "(late {m} min)",
+    "openSession": "Open Session",
+    "openSessionTitle": "Open the Session this run started, in Sessions",
+    "previousSession": "Previous Session",
+    "previousSessionTitle": "Open the Session of the previous run, in Sessions",
+    "pager": "Run history pages",
+    "range": "{from}–{to} of {total} run | {from}–{to} of {total} runs",
+    "perPage": "Per page",
+    "prev": "Previous page",
+    "next": "Next page",
+    "loading": "Loading the run history",
+    "loadFailed": "Could not load the run history: {error}",
+    "empty": "No runs yet. Each time a schedule runs, is skipped or is missed, it shows here.",
+    "emptyFiltered": "No runs match these filters.",
+    "keepNote": "Each schedule keeps only its last 100 runs, so older runs do not show.",
+    "button": "Run history",
+    "buttonCount": "Run history ({n})",
+    "buttonTitle": "Open the Run history tab, filtered to this schedule",
+    "viewErrors": "View errors",
+    "viewErrorsTitle": "Open the Run history of this schedule, filtered to failed and stopped runs"
   }
 }

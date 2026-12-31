@@ -19,6 +19,7 @@ import { useProjectsStore } from '@/stores/projects'
 import { RUN_UNREAD_EVENT } from '@/stores/unreadRuns'
 import { EVT_TRASH_CHANGED } from '@/lib/trash'
 import { CMD_LIST_SCHEDULES, EVT_SCHEDULES_CHANGED, type Schedule } from '@/lib/schedules'
+import { historyRoute } from '@/lib/scheduleHistory'
 import { defaultProjectId, endsListedRun, idFromQuery, knownProjectId, queryValue, tabFromQuery, withSchedule, withSchedulesQuery, type ScheduleSection, type SchedulesTab } from '@/lib/scheduleView'
 
 defineOptions({ name: 'SchedulesView' })
@@ -192,7 +193,7 @@ function selectTab(next: SchedulesTab) {
 
     <div class="relative min-h-0 flex-1">
       <div :id="`schedules-panel-${tab}`" role="tabpanel" :aria-labelledby="`schedules-tab-${tab}`" class="h-full overflow-auto p-6" :class="drawerOpen && 'xl:pr-[544px]'">
-        <ScheduleHistoryTab v-if="tab === 'history'" :schedule-id="queryValue(route.query, 'schedule')" />
+        <ScheduleHistoryTab v-if="tab === 'history'" :schedules="schedules" :now="now" />
         <div v-else class="max-w-4xl space-y-4">
           <Banner v-if="error" tone="destructive">
             {{ error }}
@@ -218,6 +219,7 @@ function selectTab(next: SchedulesTab) {
             @open="openRow"
             @toggle="toggle"
             @run-now="runNow"
+            @show-errors="router.push(historyRoute(route, $event, 'failed'))"
             @create="openNew"
           />
         </div>
@@ -234,7 +236,7 @@ function selectTab(next: SchedulesTab) {
         @saved="onSaved"
         @deleted="onDeleted"
         @run-now="runNow"
-        @show-history="router.push({ query: { tab: 'history', schedule: $event } })"
+        @show-history="router.push(historyRoute(route, $event))"
       />
     </div>
   </div>

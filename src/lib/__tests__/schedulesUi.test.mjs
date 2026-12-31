@@ -155,7 +155,8 @@ test('sections change the form only through patch, and each has its anchor', () 
     assert.match(text, new RegExp(`id="schedule-section-${id}"`), name)
   }
   const history = read(`${DIR}ScheduleHistoryTab.vue`)
-  assert.match(history, /scheduleId: string \| null/)
+  // The tab reads its filter from the route; the view gives it the live list for the Schedule filter.
+  assert.match(history, /schedules: Schedule\[\]/)
   assert.match(history, /<EmptyState\b/)
 })
 
