@@ -136,6 +136,8 @@ rm ~/Library/Application\ Support/io.github.v9n8.puppeteer.dev/data.db*         
 
 Chỉ cần khi làm tính năng điều khiển app từ điện thoại hoặc máy khác. Relay là crate Rust độc lập, không thuộc workspace của `src-tauri`.
 
+Trong app, Remote control là Beta và mặc định tắt: bật ở Settings › Features › Remote control.
+
 ```bash
 cd relay
 RELAY_HOST_TOKEN=$(openssl rand -hex 32) cargo run   # mặc định bind 127.0.0.1:8787

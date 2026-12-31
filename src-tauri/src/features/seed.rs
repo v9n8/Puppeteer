@@ -6,8 +6,8 @@
 //! - Upgrade: every switch that can be turned off and has no stored value is
 //!   written `"true"`, so the user keeps everything they had. Stored values,
 //!   such as a legacy key set to `"false"`, are kept. Opt-in props (features
-//!   the user never had before the registry) get no row: they keep their
-//!   default, off.
+//!   the user never had before the registry) and modules off by default
+//!   (Remote, Beta) with their props get no row: they keep their default, off.
 //!
 //! Props registered later have no row, so they get the registry default.
 
@@ -47,7 +47,9 @@ pub async fn seed(db: &Db) -> Result<(), sqlx::Error> {
         return Ok(());
     }
     if used_before(&mut tx).await? {
-        let keep_default = |key: &String| matches!(owner(key), Some((_, Some(p))) if p.opt_in);
+        // A module off by default (Remote, Beta) is the user's to turn on, with
+        // its props; so are opt-in props anywhere.
+        let keep_default = |key: &String| matches!(owner(key), Some((m, p)) if !m.default || p.is_some_and(|p| p.opt_in));
         for key in default_rows().into_keys().filter(|k| !keep_default(k)) {
             sqlx::query("INSERT OR IGNORE INTO settings (key, value) VALUES (?, 'true')")
                 .bind(key)
@@ -131,16 +133,20 @@ mod tests {
         let r = rows(&db).await;
         let tree = resolve(&r);
 
-        assert!(tree.iter().all(|m| m.enabled != m.unavailable), "every module on but the one locked off");
-        for p in tree.iter().flat_map(|m| &m.props) {
-            let opt_in = crate::features::entry(&p.id).unwrap().1.unwrap().opt_in;
-            assert_eq!(p.effective, p.id != "library.builtin_mcp_puppeteer" && !opt_in && !p.unavailable, "{}", p.id);
+        let off: Vec<&str> = tree.iter().filter(|m| !m.enabled).map(|m| m.module).collect();
+        assert_eq!(off, ["remote"], "every module on but the one off by default");
+        for m in &tree {
+            for p in &m.props {
+                let opt_in = crate::features::entry(&p.id).unwrap().1.unwrap().opt_in;
+                let want = p.locked || (m.enabled && p.id != "library.builtin_mcp_puppeteer" && !opt_in);
+                assert_eq!(p.effective, want, "{}", p.id);
+            }
         }
         assert_eq!(r.get("mcp_builtin_puppeteer_enabled").map(String::as_str), Some("false"));
         // Not a registry key: the MCP page switch stays off.
         assert_eq!(r.get("mcp_builtin_google_enabled").map(String::as_str), Some("false"));
-        // Remote is locked off for this release: none of its switches is written, nor the relay switch.
-        assert!(!r.keys().any(|k| k.starts_with("feature.remote")), "unavailable module");
+        // Remote is off by default (Beta): the seed leaves it to the user, nor writes the relay switch.
+        assert!(!r.keys().any(|k| k.starts_with("feature.remote")), "module off by default");
         assert_eq!(r.get(crate::remote::KEY_ENABLED), None);
         // Only switches the registry has now get a row; later props keep their default.
         let feature_rows: Vec<&String> = r.keys().filter(|k| k.starts_with(crate::features::PREFIX)).collect();
@@ -148,7 +154,7 @@ mod tests {
         assert!(!r.contains_key("feature.sessions"), "locked entries are not written");
     }
 
-    /// A machine that used Remote keeps its saved switches, so they come back with Remote.
+    /// A machine that used Remote keeps its saved switches: they come back as they were.
     #[tokio::test]
     async fn upgrade_keeps_the_saved_remote_switches() {
         let db = db().await;

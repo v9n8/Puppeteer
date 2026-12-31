@@ -229,6 +229,9 @@ async fn feature_switches_round_trip_through_a_backup() {
     assert_eq!(exported.get("feature.remote").map(String::as_str), Some("true"));
 
     let target = test_db().await;
+    // The preview holds back only opt-in props: Remote's switches are not among them.
+    let offered = gate::offered(&target, &exported).await;
+    assert!(!offered.iter().any(|(id, _)| id.starts_with("remote")), "{offered:?}");
     let mut report = ImportReport::default();
     import_settings(&target, &settings_bundle(exported.clone()), &mut report).await;
     assert!(report.warnings.is_empty(), "{:?}", report.warnings);
@@ -237,6 +240,7 @@ async fn feature_switches_round_trip_through_a_backup() {
     }
     assert_eq!(setting(&target, SEEDED_KEY).await, None);
     assert_eq!(load(&target).await.unwrap(), load(&db).await.unwrap());
+    assert!(crate::features::effective(&load(&target).await.unwrap(), crate::remote::FEATURE), "a backup with Remote on turns it on here");
 }
 
 /// An agent `reviewer` and a command `deploy` in the library at `lib`, both applied to a new

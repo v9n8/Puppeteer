@@ -349,19 +349,20 @@ mod tests {
         }
     }
 
-    // Remote is locked off for this release: Web Push stays off with every switch stored on.
+    // Web Push lives in the Remote module: the module switch, or its own, turns it off.
     #[tokio::test]
-    async fn web_push_stays_off_while_remote_is_unavailable() {
+    async fn web_push_follows_the_remote_module() {
         use crate::commands::settings::set_setting;
-        let db = store::tests::mem_db().await;
-        for key in ["feature.remote", "feature.remote.remote_control", "feature.remote.web_push"] {
-            set_setting(&db, key, "true").await.unwrap();
-        }
-        for action in ["push_config", "push_subscribe", "push_test"] {
-            assert!(!permitted(&db, action).await, "{action}");
-        }
-        for action in ["push_unsubscribe", "push_visibility"] {
-            assert!(permitted(&db, action).await, "{action}");
+        for (module, push, push_on) in [("false", "true", false), ("true", "false", false), ("true", "true", true)] {
+            let db = store::tests::mem_db().await;
+            set_setting(&db, "feature.remote", module).await.unwrap();
+            set_setting(&db, "feature.remote.web_push", push).await.unwrap();
+            for action in ["push_config", "push_subscribe", "push_test"] {
+                assert_eq!(permitted(&db, action).await, push_on, "{action}: module {module}, push {push}");
+            }
+            for action in ["push_unsubscribe", "push_visibility"] {
+                assert!(permitted(&db, action).await, "{action}: module {module}, push {push}");
+            }
         }
     }
 

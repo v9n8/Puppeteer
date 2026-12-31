@@ -28,7 +28,7 @@
     "system": "Hệ thống"
   },
   "devicesBeta": {
-    "notice": "Điều khiển từ xa đang tắt trong bản này: relay chưa được triển khai và test đầy đủ. Tính năng sẽ được mở lại khi sẵn sàng. Sao lưu vẫn dùng bình thường."
+    "notice": "Điều khiển từ xa đang là Beta: tính năng mới, còn đang thử nghiệm. Cần một relay bạn tự cài."
   },
   "general": {
     "themeSystem": "Theo hệ thống",

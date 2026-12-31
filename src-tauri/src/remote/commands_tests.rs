@@ -104,16 +104,19 @@ fn relay_commands_check_the_feature_first() {
     }
 }
 
-/// While the feature is off, a stale window's "disable" keeps the owner's stored choice.
+/// While the feature is off, a stale window's "disable" keeps the owner's stored choice; while it
+/// is on, "disable" is written.
 #[tokio::test]
 async fn disabling_while_the_feature_is_off_keeps_the_stored_choice() {
     use crate::remote::{get_setting, set_setting, KEY_ENABLED};
-    let db = crate::remote::push::store::tests::mem_db().await;
-    for key in [KEY_ENABLED, "feature.remote", "feature.remote.remote_control"] {
-        set_setting(&db, key, "true").await.unwrap();
+    for (module, want) in [("false", "true"), ("true", "false")] {
+        let db = crate::remote::push::store::tests::mem_db().await;
+        set_setting(&db, KEY_ENABLED, "true").await.unwrap();
+        set_setting(&db, "feature.remote.remote_control", "true").await.unwrap();
+        set_setting(&db, "feature.remote", module).await.unwrap();
+        super::persist_disabled(&db).await.unwrap();
+        assert_eq!(get_setting(&db, KEY_ENABLED).await.as_deref(), Some(want), "module {module}");
     }
-    super::persist_disabled(&db).await.unwrap();
-    assert_eq!(get_setting(&db, KEY_ENABLED).await.as_deref(), Some("true"));
 }
 
 /// While Remote control is off (a fresh DB), the config commands are refused with Remote's own code,

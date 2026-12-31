@@ -30,7 +30,7 @@ pub const PREFIX: &str = "feature.";
 
 pub struct Module {
     pub id: &'static str,
-    /// Fresh-install value (an upgrade keeps everything on: seeded at startup).
+    /// Fresh-install value. An upgrade keeps everything on (seeded at startup), except a module that is off by default.
     pub default: bool,
     /// Core: shown but always on.
     pub locked: bool,
@@ -188,12 +188,12 @@ pub static MODULES: &[Module] = &[
     },
     Module {
         id: "remote",
+        // Beta: needs a relay the user hosts. Off until the user turns it on;
+        // the module switch alone is enough, as Remote Control is on inside it.
         default: false,
         locked: false,
-        // The relay is not deployed nor fully tested yet: Remote Control and
-        // Web Push stay off whatever is stored, imported or clicked.
-        unavailable: true,
-        props: &[off("remote_control"), on("web_push")],
+        unavailable: false,
+        props: &[on("remote_control"), on("web_push")],
     },
     Module {
         id: "usage",
@@ -258,7 +258,13 @@ pub fn owner(key: &str) -> Option<(&'static Module, Option<&'static Prop>)> {
 /// The registry entry of a full id: a module (`productivity`, prop `None`) or
 /// one of its props (`text_tools.selection.translate`).
 pub fn entry(id: &str) -> Option<(&'static Module, Option<&'static Prop>)> {
-    MODULES.iter().find_map(|m| {
+    entry_in(MODULES, id)
+}
+
+/// [`entry`] over any registry, so the `unavailable` rule can be tested on a
+/// made-up one.
+pub(crate) fn entry_in(modules: &'static [Module], id: &str) -> Option<(&'static Module, Option<&'static Prop>)> {
+    modules.iter().find_map(|m| {
         if id == m.id {
             return Some((m, None));
         }
@@ -273,7 +279,11 @@ pub fn entry(id: &str) -> Option<(&'static Module, Option<&'static Prop>)> {
 /// (`mcp_builtin_puppeteer_enabled`) get an explicit value too, under their
 /// own key.
 pub fn default_rows() -> HashMap<String, String> {
-    MODULES
+    default_rows_in(MODULES)
+}
+
+fn default_rows_in(modules: &[Module]) -> HashMap<String, String> {
+    modules
         .iter()
         .filter(|m| !m.unavailable)
         .flat_map(|m| {
@@ -417,7 +427,11 @@ fn stored(rows: &HashMap<String, String>, key: &str) -> Option<bool> {
 /// props are off, locked or not. Turning a module off never touches its props'
 /// stored values, so turning it back on restores them.
 pub fn resolve(rows: &HashMap<String, String>) -> Vec<ModuleState> {
-    let mut tree: Vec<ModuleState> = MODULES
+    resolve_in(MODULES, rows)
+}
+
+fn resolve_in(modules: &[Module], rows: &HashMap<String, String>) -> Vec<ModuleState> {
+    let mut tree: Vec<ModuleState> = modules
         .iter()
         .map(|m| {
             let enabled = !m.unavailable && (m.locked || stored(rows, &m.key()).unwrap_or(m.default));
@@ -448,7 +462,7 @@ pub fn resolve(rows: &HashMap<String, String>) -> Vec<ModuleState> {
         .iter()
         .flat_map(|m| m.props.iter().map(|p| (p.id.clone(), p.effective)))
         .collect();
-    for (m, module) in tree.iter_mut().zip(MODULES) {
+    for (m, module) in tree.iter_mut().zip(modules) {
         for (p, prop) in m.props.iter_mut().zip(module.props) {
             if p.effective {
                 p.degraded = prop
@@ -508,6 +522,28 @@ mod tests {
         assert!(prop(&tree, "files.quicklook").effective);
         assert!(prop(&tree, "files.quicklook").default);
         assert!(tree.iter().flat_map(|m| &m.props).all(|p| p.stored.is_none()));
+    }
+
+    /// Remote is Beta and off by default; turning its module on is enough, as
+    /// Remote Control and Web Push are on inside it.
+    #[test]
+    fn remote_is_off_by_default_and_its_module_switch_is_enough() {
+        let tree = resolve(&HashMap::new());
+        let remote = module(&tree, "remote");
+        assert!(!remote.enabled && !remote.unavailable && !remote.locked);
+        assert!(!effective(&tree, crate::remote::FEATURE));
+        let control = prop(&tree, crate::remote::FEATURE);
+        assert!(control.default && !control.unavailable);
+        assert_eq!(control.reason_key, Some("features.reason.module_off"));
+
+        let tree = resolve(&rows(&[("feature.remote", "true")]));
+        assert!(effective(&tree, crate::remote::FEATURE));
+        assert!(effective(&tree, crate::remote::PUSH_FEATURE));
+        assert_eq!(prop(&tree, crate::remote::FEATURE).reason_key, None);
+
+        let tree = resolve(&rows(&[("feature.remote", "true"), ("feature.remote.remote_control", "false")]));
+        assert!(!effective(&tree, crate::remote::FEATURE));
+        assert!(effective(&tree, crate::remote::PUSH_FEATURE));
     }
 
     /// Off is now the reminder lead `off`, so the old switch is gone: an old row is not portable
@@ -715,8 +751,10 @@ mod tests {
         assert!(turned_off(&reset, &fresh).is_empty() && turned_off(&fresh, &reset).is_empty());
         assert_eq!(defaults.get("mcp_builtin_puppeteer_enabled").map(String::as_str), Some("true"));
         assert_eq!(defaults.get("feature.text_tools").map(String::as_str), Some("true"));
-        // Locked off for this release: a reset keeps what the user saved.
-        assert!(!defaults.keys().any(|k| k.starts_with("feature.remote")), "unavailable module");
+        // Remote (Beta): a reset turns the module off, with its props back on inside it.
+        for (key, want) in [("feature.remote", "false"), ("feature.remote.remote_control", "true"), ("feature.remote.web_push", "true")] {
+            assert_eq!(defaults.get(key).map(String::as_str), Some(want), "{key}");
+        }
         assert!(!defaults.contains_key("feature.sessions"), "locked module");
         assert!(!defaults.contains_key("feature.code_hosting.issue_pr_runs"), "locked prop");
         assert!(defaults.keys().all(|k| owner(k).is_some()));
@@ -750,8 +788,9 @@ mod tests {
             assert!(!effective(&tree, &format!("remote.{name}")), "{name}");
         }
         assert!(remote.props.iter().any(|p| p.id == "remote.web_push"));
-        // Remote is locked off for this release, so the prop that is left resolves off.
-        assert!(!prop(&tree, "remote.web_push").effective);
+        // The props that are left resolve as usual, on with their module.
+        assert!(prop(&tree, "remote.web_push").effective);
+        assert!(prop(&tree, "remote.remote_control").effective);
         // No owner in the registry, so a settings backup never carries them.
         for key in ["feature.remote.remote_desktop", "feature.remote.file_transfer", "feature._remote_desktop_off"] {
             assert!(owner(key).is_none(), "{key}");
@@ -762,7 +801,6 @@ mod tests {
 
     #[test]
     fn turned_off_lists_modules_and_props_that_go_off() {
-        // On productivity: Remote is locked off for this release, so it cannot go off.
         let before = resolve(&rows(&[("feature.productivity.calendar", "true")]));
         let after = resolve(&rows(&[("feature.productivity", "false")]));
         assert_eq!(
@@ -840,7 +878,7 @@ mod tests {
             let (m, p) = entry(id).unwrap_or_else(|| panic!("{id} is not in the registry"));
             let key = p.unwrap().key(m);
             let on = db_with(&[(m.key().as_str(), "true"), (key.as_str(), "true")]).await;
-            // A module locked off for this release refuses even with every switch stored on.
+            // A module locked off (`Module::unavailable`) refuses even with every switch stored on.
             let want = if m.unavailable { Err(format!("feature_disabled: {id}")) } else { Ok(()) };
             assert_eq!(require(&on, id).await, want, "{id}");
             let off = db_with(&[(key.as_str(), "false")]).await;

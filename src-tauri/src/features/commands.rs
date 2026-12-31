@@ -2,7 +2,7 @@
 //! `set_feature` and `reset_features` change it. None is reachable from the
 //! phone Controller.
 
-use super::{apply, default_rows, entry, owner, resolve, turned_off, ModuleState, MODULES};
+use super::{apply, default_rows, entry_in, owner, resolve, turned_off, Module, ModuleState, MODULES};
 use crate::commands::settings::set_setting;
 use crate::db::Db;
 use sqlx::{QueryBuilder, Sqlite};
@@ -30,10 +30,10 @@ pub(crate) async fn load(db: &Db) -> Result<Vec<ModuleState>, String> {
     Ok(resolve(&rows))
 }
 
-/// Write one switch (its legacy key when it has one); returns the trees before
-/// and after.
-async fn set(db: &Db, id: &str, enabled: bool) -> Result<(Vec<ModuleState>, Vec<ModuleState>), String> {
-    let (key, locked, unavailable) = match entry(id) {
+/// The key `set` writes for `id` in `modules`, or why it refuses: unknown,
+/// locked or unavailable.
+pub(super) fn writable_key(modules: &'static [Module], id: &str) -> Result<String, String> {
+    let (key, locked, unavailable) = match entry_in(modules, id) {
         Some((m, None)) => (m.key(), m.locked, m.unavailable),
         Some((m, Some(p))) => (p.key(m), p.locked, m.unavailable),
         None => return Err(format!("unknown feature: {id}")),
@@ -45,6 +45,13 @@ async fn set(db: &Db, id: &str, enabled: bool) -> Result<(Vec<ModuleState>, Vec<
     if unavailable {
         return Err(format!("feature is unavailable: {id}"));
     }
+    Ok(key)
+}
+
+/// Write one switch (its legacy key when it has one); returns the trees before
+/// and after.
+async fn set(db: &Db, id: &str, enabled: bool) -> Result<(Vec<ModuleState>, Vec<ModuleState>), String> {
+    let key = writable_key(MODULES, id)?;
     let before = load(db).await?;
     set_setting(db, &key, &enabled.to_string()).await?;
     Ok((before, load(db).await?))
@@ -209,46 +216,53 @@ mod tests {
         assert!(effective(&before, "text_tools.selection.translate"));
         assert!(!effective(&after, "text_tools.selection.translate"));
 
-        // A module. Remote, locked off for this release, is refused (next test).
+        // A module.
         set(&db, "productivity", false).await.unwrap();
         assert_eq!(value(&db, "feature.productivity").await.as_deref(), Some("false"));
     }
 
+    /// Remote (Beta) is a switch like any other: written both ways, the module
+    /// alone turning Remote Control on.
     #[tokio::test]
-    async fn unavailable_ids_are_refused_and_write_nothing() {
+    async fn remote_switches_are_written_like_any_other() {
         let db = db().await;
-        for key in ["feature.remote", "feature.remote.remote_control", "feature.remote.web_push"] {
-            set_setting(&db, key, "true").await.unwrap();
-        }
-        let count = || sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM settings").fetch_one(&db);
-        let rows = count().await.unwrap();
-        for id in ["remote", "remote.remote_control", "remote.web_push"] {
-            for enabled in [true, false] {
-                assert_eq!(set(&db, id, enabled).await.unwrap_err(), format!("feature is unavailable: {id}"));
-            }
-        }
-        assert_eq!(count().await.unwrap(), rows, "a refused write leaves no row");
-        for key in ["feature.remote", "feature.remote.remote_control", "feature.remote.web_push"] {
-            assert_eq!(value(&db, key).await.as_deref(), Some("true"), "{key} is kept");
-        }
+        let (before, after) = set(&db, "remote", true).await.unwrap();
+        assert_eq!(value(&db, "feature.remote").await.as_deref(), Some("true"));
+        assert!(!effective(&before, crate::remote::FEATURE));
+        assert!(effective(&after, crate::remote::FEATURE) && effective(&after, crate::remote::PUSH_FEATURE));
+
+        let (_, after) = set(&db, crate::remote::FEATURE, false).await.unwrap();
+        assert_eq!(value(&db, "feature.remote.remote_control").await.as_deref(), Some("false"));
+        assert!(!effective(&after, crate::remote::FEATURE));
+
+        let (_, after) = set(&db, "remote", false).await.unwrap();
+        assert_eq!(value(&db, "feature.remote").await.as_deref(), Some("false"));
+        assert!(!after.iter().find(|m| m.module == "remote").unwrap().enabled);
+        assert!(!effective(&after, crate::remote::PUSH_FEATURE));
     }
 
+    /// Restore defaults turns Remote off again, and asks first: the dry run lists it.
     #[tokio::test]
-    async fn reset_leaves_the_unavailable_module_alone() {
+    async fn reset_turns_remote_back_off() {
         let fresh = db().await;
         let db = db().await;
         for key in ["feature.remote", "feature.remote.remote_control", "feature.remote.web_push"] {
             set_setting(&db, key, "true").await.unwrap();
         }
         let preview = turned_off(&load(&db).await.unwrap(), &resolve(&default_rows()));
-        assert!(!preview.iter().any(|id| id.starts_with("remote")), "{preview:?}");
-        reset(&db).await.unwrap();
-        for key in ["feature.remote", "feature.remote.remote_control", "feature.remote.web_push"] {
-            assert_eq!(value(&db, key).await.as_deref(), Some("true"), "{key} is kept");
+        for id in ["remote", crate::remote::FEATURE, crate::remote::PUSH_FEATURE] {
+            assert!(preview.iter().any(|p| p == id), "{id} in {preview:?}");
         }
-        // Never written on a machine that had no row.
+        let (_, after) = reset(&db).await.unwrap();
+        assert_eq!(value(&db, "feature.remote").await.as_deref(), Some("false"));
+        for key in ["feature.remote.remote_control", "feature.remote.web_push"] {
+            assert_eq!(value(&db, key).await.as_deref(), Some("true"), "{key}");
+        }
+        assert!(!effective(&after, crate::remote::FEATURE));
+
+        // Written on a machine that had no row too.
         reset(&fresh).await.unwrap();
-        assert_eq!(value(&fresh, "feature.remote").await, None);
+        assert_eq!(value(&fresh, "feature.remote").await.as_deref(), Some("false"));
     }
 
     #[tokio::test]
@@ -279,7 +293,7 @@ mod tests {
     async fn reset_writes_fresh_install_values_including_legacy_keys() {
         let db = db().await;
         for (key, value) in [
-            // Remote is locked off for this release, so another module stands for "on, reset to off".
+            // A prop that is off by default, stored on, stands for "on, reset to off".
             ("feature.infra_access.vps", "true"),
             ("feature.productivity.calendar", "true"),
             ("feature.productivity", "false"),

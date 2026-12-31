@@ -53,6 +53,9 @@
     "files": "Xem file",
     "app": "Ứng dụng"
   },
+  "desc": {
+    "remote": "Điều khiển Session từ điện thoại qua relay bạn tự cài."
+  },
   "prop": {
     "sessions": {
       "core": "Chat, stream, huỷ / tiếp tục, quyền",

@@ -1,97 +1,82 @@
-//! A module locked off for this release (`Module::unavailable`): off with every
-//! prop whatever is stored, and the stored values are kept so that clearing the
-//! flag brings the user's choices back.
+//! The `Module::unavailable` mechanism on a made-up registry: no real module is
+//! locked off now, and the mechanism must keep working for the next one. A
+//! module locked off is off with every prop whatever is stored, and the stored
+//! values are kept so that clearing the flag brings the user's choices back.
 
 use super::*;
-use crate::commands::settings::set_setting;
 
-/// Every Remote switch stored on, as a machine that used Remote before keeps them.
-const REMOTE_ON: &[(&str, &str)] = &[
-    ("feature.remote", "true"),
-    ("feature.remote.remote_control", "true"),
-    ("feature.remote.web_push", "true"),
+/// `lab` is locked off; `open` stands for every other module.
+static LAB: &[Module] = &[
+    Module { id: "lab", default: true, locked: false, unavailable: true, props: &[on("alpha"), off("beta")] },
+    Module { id: "open", default: true, locked: false, unavailable: false, props: &[on("gamma"), core("base")] },
 ];
+
+/// Every `lab` switch stored on, as a machine that used the module before keeps them.
+const LAB_ON: &[(&str, &str)] = &[("feature.lab", "true"), ("feature.lab.alpha", "true"), ("feature.lab.beta", "true")];
 
 fn rows(pairs: &[(&str, &str)]) -> HashMap<String, String> {
     pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
 }
 
-async fn db_with(pairs: &[(&str, &str)]) -> Db {
-    let db = sqlx::sqlite::SqlitePoolOptions::new()
-        .max_connections(1)
-        .connect("sqlite::memory:")
-        .await
-        .unwrap();
-    sqlx::migrate!("./migrations").run(&db).await.unwrap();
-    for (key, value) in pairs {
-        set_setting(&db, key, value).await.unwrap();
-    }
-    db
-}
-
-async fn value(db: &Db, key: &str) -> Option<String> {
-    sqlx::query_scalar("SELECT value FROM settings WHERE key = ?")
-        .bind(key)
-        .fetch_optional(db)
-        .await
-        .unwrap()
-}
-
 #[test]
-fn remote_stays_off_whatever_is_stored() {
-    let tree = resolve(&rows(REMOTE_ON));
-    let remote = tree.iter().find(|m| m.module == "remote").unwrap();
-    assert!(!remote.enabled);
-    assert!(remote.unavailable);
-    assert!(!remote.locked, "locked means always on: no core chip");
-    assert_eq!(remote.props.len(), 2);
-    for p in &remote.props {
+fn an_unavailable_module_stays_off_whatever_is_stored() {
+    let tree = resolve_in(LAB, &rows(LAB_ON));
+    let lab = tree.iter().find(|m| m.module == "lab").unwrap();
+    assert!(!lab.enabled);
+    assert!(lab.unavailable);
+    assert!(!lab.locked, "locked means always on: no core chip");
+    assert_eq!(lab.props.len(), 2);
+    for p in &lab.props {
         assert!(!p.effective, "{}", p.id);
         assert!(p.unavailable, "{}", p.id);
         assert_eq!(p.reason_key, Some("features.reason.unavailable"), "{}", p.id);
         assert_eq!(p.stored, Some(true), "{}: the saved choice is kept", p.id);
     }
-    for id in ["remote", crate::remote::FEATURE, crate::remote::PUSH_FEATURE] {
+    // What `require` and `is_on` read: every gate refuses it.
+    for id in ["lab", "lab.alpha", "lab.beta"] {
         assert!(!effective(&tree, id), "{id}");
     }
-    // Every other module is untouched by the flag.
-    assert!(tree.iter().filter(|m| m.module != "remote").all(|m| !m.unavailable));
-    assert!(tree.iter().flat_map(|m| &m.props).filter(|p| !p.id.starts_with("remote.")).all(|p| !p.unavailable));
+    // The other module is untouched by the flag.
+    let open = tree.iter().find(|m| m.module == "open").unwrap();
+    assert!(open.enabled && !open.unavailable);
+    assert!(open.props.iter().all(|p| p.effective && !p.unavailable), "{:?}", open.props);
 }
 
 #[test]
-fn only_remote_is_unavailable() {
-    let unavailable: Vec<&str> = MODULES.iter().filter(|m| m.unavailable).map(|m| m.id).collect();
-    assert_eq!(unavailable, ["remote"]);
-}
-
-#[test]
-fn a_backup_with_remote_on_changes_nothing() {
-    // What `on_features_changed` compares after an import or a write.
-    let (before, after) = (resolve(&HashMap::new()), resolve(&rows(REMOTE_ON)));
-    for id in ["remote", crate::remote::FEATURE, crate::remote::PUSH_FEATURE] {
+fn a_backup_with_the_module_on_changes_nothing() {
+    // What the hooks compare after an import or a write.
+    let (before, after) = (resolve_in(LAB, &HashMap::new()), resolve_in(LAB, &rows(LAB_ON)));
+    for id in ["lab", "lab.alpha", "lab.beta"] {
         assert_eq!(effective(&before, id), effective(&after, id), "{id}");
     }
     assert!(turned_off(&before, &after).is_empty() && turned_off(&after, &before).is_empty());
 }
 
 #[test]
-fn reset_and_the_upgrade_seed_write_no_remote_row() {
-    let defaults = default_rows();
-    let remote: Vec<&String> = defaults.keys().filter(|k| matches!(owner(k), Some((m, _)) if m.id == "remote")).collect();
-    assert!(remote.is_empty(), "{remote:?}");
+fn reset_and_the_upgrade_seed_write_no_row_for_it() {
+    let defaults = default_rows_in(LAB);
+    let lab: Vec<&String> = defaults.keys().filter(|k| k.starts_with("feature.lab")).collect();
+    assert!(lab.is_empty(), "{lab:?}");
+    assert_eq!(defaults.get("feature.open").map(String::as_str), Some("true"));
+    assert_eq!(defaults.get("feature.open.gamma").map(String::as_str), Some("true"));
+    assert!(!defaults.contains_key("feature.open.base"), "locked prop");
 }
 
-#[tokio::test]
-async fn gates_refuse_remote_and_keep_the_stored_rows() {
-    let mut stored = REMOTE_ON.to_vec();
-    stored.push((crate::remote::KEY_ENABLED, "true"));
-    let db = db_with(&stored).await;
-    for id in [crate::remote::FEATURE, crate::remote::PUSH_FEATURE] {
-        assert_eq!(require(&db, id).await, Err(format!("feature_disabled: {id}")));
-        assert!(!is_on(&db, id).await, "{id}");
+/// `set` writes nothing on a refusal: it returns before `set_setting`.
+#[test]
+fn set_refuses_it_both_ways_and_writes_nothing() {
+    for id in ["lab", "lab.alpha", "lab.beta"] {
+        assert_eq!(commands::writable_key(LAB, id), Err(format!("feature is unavailable: {id}")));
     }
-    for (key, v) in &stored {
-        assert_eq!(value(&db, key).await.as_deref(), Some(*v), "{key}");
-    }
+    assert_eq!(commands::writable_key(LAB, "open.gamma"), Ok("feature.open.gamma".to_string()));
+    assert_eq!(commands::writable_key(LAB, "open"), Ok("feature.open".to_string()));
+    assert_eq!(commands::writable_key(LAB, "open.base"), Err("feature is locked: open.base".to_string()));
+    assert_eq!(commands::writable_key(LAB, "nope"), Err("unknown feature: nope".to_string()));
+}
+
+/// Locking a module off again must change this test on purpose.
+#[test]
+fn nothing_is_locked_off_in_this_release() {
+    let unavailable: Vec<&str> = MODULES.iter().filter(|m| m.unavailable).map(|m| m.id).collect();
+    assert!(unavailable.is_empty(), "{unavailable:?}");
 }

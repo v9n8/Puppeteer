@@ -538,3 +538,20 @@ test('confirm-on ids exist in the registry and their dialog text in en and vi', 
     }
   }
 })
+
+// Remote control is Beta and off by default: its row says what it does, and the
+// Beta notice no longer says it is turned off in this release.
+test('the Remote row has a one-line description and an up-to-date Beta notice', () => {
+  const { modules } = registryIds()
+  assert.ok(modules.has('remote'))
+  for (const locale of ['en', 'vi']) {
+    const desc = JSON.parse(read(`../../i18n/locales/${locale}/features.json`)).desc?.remote
+    assert.ok(typeof desc === 'string' && desc.trim(), `${locale}: features.desc.remote`)
+    const notice = JSON.parse(read(`../../i18n/locales/${locale}/settings.json`)).devicesBeta.notice
+    assert.doesNotMatch(notice, /turned off in this release|đang tắt trong bản này/, locale)
+    assert.match(notice, /relay/, locale)
+  }
+  const src = read('../../components/FeaturesSettings.vue')
+  assert.match(src, /t\('features\.desc\.remote'\)/)
+  assert.match(src, /:aria-describedby="m\.module === 'remote' \? `\$\{remoteBetaDescId\} \$\{remoteDescId\}`/)
+})

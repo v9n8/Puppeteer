@@ -53,6 +53,9 @@
     "files": "File viewer",
     "app": "App"
   },
+  "desc": {
+    "remote": "Control your Sessions from your phone through a relay you host yourself."
+  },
   "prop": {
     "sessions": {
       "core": "Chat, streaming, cancel / resume, permissions",

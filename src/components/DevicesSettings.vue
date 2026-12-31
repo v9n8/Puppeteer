@@ -20,7 +20,7 @@ const remoteOn = computed(() => features.isOn(REMOTE_FEATURE))
 
 <template>
   <div v-if="remoteOn" class="space-y-4">
-    <!-- The relay is not deployed nor fully tested yet, so the notice warns before the Remote cards. -->
+    <!-- Beta, and it needs a relay the user hosts: the notice warns before the Remote cards. -->
     <Banner tone="warning">{{ t('settings.devicesBeta.notice') }}</Banner>
     <DeviceRelaySettings />
     <RemoteControlSettings />

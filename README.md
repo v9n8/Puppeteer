@@ -188,7 +188,7 @@ https://github.com/user-attachments/assets/e019ced1-9326-40af-9796-20bc486c9342
 
 ## Tính năng
 
-Bật / tắt từng nhóm trong **Settings → Features**. Session, Agent library và file luôn bật. Một số nhóm tắt sẵn khi mới cài, cần tự bật: Calendar, Vault, Google, VPS, AWS / Azure, scheduled prompt và dev server. Màn có nhãn **Beta** là tính năng còn thử nghiệm, chưa được tối ưu và test đầy đủ.
+Bật / tắt từng nhóm trong **Settings → Features**. Session, Agent library và file luôn bật. Một số nhóm tắt sẵn khi mới cài, cần tự bật: Calendar, Vault, Google, VPS, AWS / Azure, scheduled prompt, dev server và Remote control (Beta, cần relay bạn tự cài). Màn có nhãn **Beta** là tính năng còn thử nghiệm, chưa được tối ưu và test đầy đủ.
 
 **Session**
 - Chạy Session Claude và Codex song song, có plan approval, đổi mode, `/compact` và `/review` trên cả hai engine.
@@ -286,8 +286,8 @@ Toàn bộ tài liệu có mục lục ở [docs/README.md](docs/README.md): use
 ├── eslint-rules/     Custom lint rules for the frontend
 ├── landing/          Landing page (not hosted yet)
 ├── public/           Static assets for the frontend
-├── relay/            Optional WebSocket relay for Remote Control, turned off for now (standalone Rust crate)
-├── remote-e2e/       End-to-end crypto contract for Remote Control, turned off for now (standalone Rust crate)
+├── relay/            Optional WebSocket relay for Remote Control (Beta, off by default: turn it on in Settings → Features; standalone Rust crate)
+├── remote-e2e/       End-to-end crypto contract for Remote Control (Beta, off by default: turn it on in Settings → Features; standalone Rust crate)
 ├── scripts/          Build and i18n helper scripts
 ├── sidecar/          Claude sidecar (Claude Agent SDK)
 ├── sidecar-codex/    Codex sidecar, drives codex app-server
@@ -297,7 +297,7 @@ Toàn bộ tài liệu có mục lục ở [docs/README.md](docs/README.md): use
 ├── src-tauri/        Backend: Rust, Tauri 2
 │   └── migrations/   SQLite migrations, applied on start
 ├── index.html        Main app window
-├── controller.html   Remote Control web client (turned off for now)
+├── controller.html   Remote Control web client (Beta, off by default: turn it on in Settings → Features)
 └── package.json      Frontend scripts and dependencies
 ```
 

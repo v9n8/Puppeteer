@@ -59,7 +59,6 @@ mod tests {
     #[test]
     fn hooks_get_the_states_before_and_after() {
         let before = resolve(&HashMap::new());
-        // A real change: Remote, locked off for this release, would leave the two trees equal.
         let after = resolve(&HashMap::from([("feature.productivity".to_string(), "false".to_string())]));
         assert_ne!(before, after);
         run(&[record, record], &(), &Change { before: &before, after: &after });

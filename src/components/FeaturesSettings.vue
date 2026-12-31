@@ -42,8 +42,10 @@ const features = useFeaturesStore()
 
 const rows = computed(() => featureRows(features.tree))
 const expanded = ref(new Set<string>())
-// The Remote row's Beta badge sits inside the expand button: it describes the button.
+// The Remote row's Beta badge sits inside the expand button: it describes the button,
+// with the one-line description under the name.
 const remoteBetaDescId = useId()
+const remoteDescId = useId()
 /** Id being written, or `reset`. */
 const busy = ref<string | null>(null)
 
@@ -154,15 +156,15 @@ async function resetDefaults() {
     <div v-else class="divide-y divide-border/60 overflow-hidden rounded-lg border border-border/60">
       <div v-for="m in rows" :key="m.module">
         <div
-          class="flex items-center gap-3 px-3.5 py-2.5"
-          :class="expanded.has(m.module) && 'bg-muted/40'"
+          class="flex items-center gap-3 px-3.5"
+          :class="[expanded.has(m.module) && 'bg-muted/40', m.module === 'remote' ? 'pb-1 pt-2.5' : 'py-2.5']"
           :data-settings-id="featureRowId(m.module)"
         >
           <button
             type="button"
             class="flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left"
             :aria-expanded="expanded.has(m.module)"
-            :aria-describedby="m.module === 'remote' ? remoteBetaDescId : undefined"
+            :aria-describedby="m.module === 'remote' ? `${remoteBetaDescId} ${remoteDescId}` : undefined"
             @click="toggleExpanded(m.module)"
           >
             <ChevronRight
@@ -171,7 +173,7 @@ async function resetDefaults() {
             />
             <span class="truncate text-sm font-medium text-foreground">{{ t(`features.module.${m.module}`) }}</span>
             <Badge v-if="m.locked" tone="neutral" size="xs" class="shrink-0">{{ t('features.settings.core') }}</Badge>
-            <!-- Every prop of `remote` goes through the relay, which is not deployed yet. -->
+            <!-- Beta: every prop of `remote` goes through a relay the user hosts. -->
             <BetaBadge
               v-if="m.module === 'remote'"
               :tip="t('settings.devicesBeta.notice')"
@@ -193,6 +195,15 @@ async function resetDefaults() {
             @toggle="setFeature(m.module, !m.checked)"
           />
         </div>
+        <!-- Aligned with the name: px-3.5 + chevron + gap-2. -->
+        <p
+          v-if="m.module === 'remote'"
+          :id="remoteDescId"
+          class="pb-2.5 pl-9 pr-3.5 text-2xs text-muted-foreground"
+          :class="expanded.has(m.module) && 'bg-muted/40'"
+        >
+          {{ t('features.desc.remote') }}
+        </p>
 
         <!-- Tree lines: the trunk sits under the header's chevron (px-3.5 + half its
              width = 21px); the last row stops it halfway (└). -->

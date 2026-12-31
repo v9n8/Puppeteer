@@ -28,7 +28,7 @@
     "system": "System"
   },
   "devicesBeta": {
-    "notice": "Remote Control is turned off in this release: the relay is not deployed or fully tested yet. It will come back once ready. Backup works as usual."
+    "notice": "Remote control is in beta: new and still being tested. It needs a relay you host yourself."
   },
   "general": {
     "themeSystem": "System",
