@@ -152,3 +152,23 @@ test('every section Bundle::info counts has a key here', () => {
   // `secretNotes` is counted only at import, from the sealed part.
   assert.deepEqual(BACKUP_SECTION_KEYS.filter((key) => !keys.includes(key)), ['secretNotes'])
 })
+
+test('backup password length: both settings cards use the backend minimum', () => {
+  const rust = readFileSync(new URL('../../../src-tauri/src/commands/settings_backup.rs', import.meta.url), 'utf8')
+  const found = [...rust.matchAll(/\bconst\s+MIN_PASSWORD_LEN\s*:\s*usize\s*=\s*(\d+)\s*;/g)]
+  assert.equal(found.length, 1, 'MIN_PASSWORD_LEN must be declared once in settings_backup.rs')
+  // The cards keep their own copy (not exported), so read it from the component source.
+  for (const card of ['../../components/SettingsBackup.vue', '../../components/settings/AutoBackupSettings.vue']) {
+    const fe = [...readFileSync(new URL(card, import.meta.url), 'utf8').matchAll(/\bconst\s+MIN_PASSWORD\s*=\s*(\d+)\b/g)]
+    assert.equal(fe.length, 1, `MIN_PASSWORD must be declared once in ${card}`)
+    assert.equal(Number(fe[0][1]), Number(found[0][1]), card)
+  }
+})
+
+test('the export password is counted in characters like the backend, not UTF-16 units', () => {
+  // passwordError counts code points (4 emoji = 4 characters, see autoBackup.test.mjs); the card must go through it.
+  const card = readFileSync(new URL('../../components/SettingsBackup.vue', import.meta.url), 'utf8')
+  assert.match(card, /import \{ passwordError \} from '@\/lib\/autoBackup'/)
+  assert.match(card, /passwordError\(exportPassword\.value, exportPasswordConfirm\.value, MIN_PASSWORD\)/)
+  assert.doesNotMatch(card, /exportPassword\.value\.length/)
+})

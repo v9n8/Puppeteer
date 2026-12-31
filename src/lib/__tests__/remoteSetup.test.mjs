@@ -139,6 +139,13 @@ test('master password: empty means none, otherwise at least 12 characters like R
   assert.equal(masterPasswordError('e\u0301'.repeat(5) + 'e'), 'tooShort')
 })
 
+test('master password length: the same minimum as the backend', () => {
+  const rust = readFileSync(new URL('../../../src-tauri/src/secrets.rs', import.meta.url), 'utf8')
+  const found = [...rust.matchAll(/\bconst\s+MIN_MASTER_PASSWORD_LEN\s*:\s*usize\s*=\s*(\d+)\s*;/g)]
+  assert.equal(found.length, 1, 'MIN_MASTER_PASSWORD_LEN must be declared once in secrets.rs')
+  assert.equal(Number(found[0][1]), MIN_MASTER_PASSWORD_LEN)
+})
+
 test('Back: step 1 leaves setup, later steps go one back', () => {
   assert.equal(setupBack(1), null)
   assert.equal(setupBack(2), 1)

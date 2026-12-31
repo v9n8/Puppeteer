@@ -17,6 +17,7 @@ import AwsProfileImport from '@/components/settings/AwsProfileImport.vue'
 import { useToast } from '@/composables/useToast'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { invoke } from '@/lib/tauri'
+import { passwordError } from '@/lib/autoBackup'
 import {
   defaultTicks,
   featureLabelKey,
@@ -44,16 +45,17 @@ const exportPassword = ref('')
 const exportPasswordConfirm = ref('')
 const exporting = ref(false)
 
+// Counts characters like the backend's `chars()`, so an emoji password is not refused there after passing here.
+const exportProblem = computed(() => includeSecrets.value ? passwordError(exportPassword.value, exportPasswordConfirm.value, MIN_PASSWORD) : '')
 const exportError = computed(() => {
-  if (!includeSecrets.value) return ''
-  if (exportPassword.value.length < MIN_PASSWORD) return t('settings.backup.export.passwordTooShort', { n: MIN_PASSWORD })
-  if (exportPassword.value !== exportPasswordConfirm.value) return t('settings.backup.export.passwordMismatch')
+  if (exportProblem.value === 'tooShort') return t('settings.backup.export.passwordTooShort', { n: MIN_PASSWORD })
+  if (exportProblem.value === 'mismatch') return t('settings.backup.export.passwordMismatch')
   return ''
 })
 // Shown once a password is typed, under the field it is about: too short under the password, a mismatch under the confirmation.
 const exportErrorField = computed(() => {
   if (!exportError.value || !exportPassword.value) return null
-  return exportPassword.value.length < MIN_PASSWORD ? 'password' : 'confirm'
+  return exportProblem.value === 'tooShort' ? 'password' : 'confirm'
 })
 
 async function runExport() {

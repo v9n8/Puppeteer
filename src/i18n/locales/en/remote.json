@@ -25,7 +25,7 @@
       "confirmLabel": "Clear log"
     },
     "toast": {
-      "auditCleared": "Cleared {count} audit entries",
+      "auditCleared": "Cleared {count} audit entry | Cleared {count} audit entries",
       "auditAlreadyEmpty": "Audit log is already empty"
     }
   },
@@ -163,7 +163,7 @@
     "idleExpiry": "Ends if left idle ({time})",
     "stopControl": "Stop control",
     "authFailed": "Authentication failed",
-    "attemptsLeft": "{count} attempts left",
+    "attemptsLeft": "{count} attempt left | {count} attempts left",
     "createNewLink": "Create new link",
     "expired": "Session expired",
     "errorOccurred": "An error occurred",
