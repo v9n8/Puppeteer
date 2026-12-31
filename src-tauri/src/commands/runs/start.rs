@@ -147,6 +147,7 @@ pub(crate) async fn start_run_inner(
         project_defaults.engine.as_deref(),
         default_engine,
     );
+    super::session_selection::check_known_engine(&engine)?;
 
     // Refusals come first: the resolution below may create the profile directory
     // and, for an unpinned Codex start, run the auto-balancer.

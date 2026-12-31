@@ -92,7 +92,7 @@ pub async fn resolve_codex(setting: &str) -> Result<CodexBin, String> {
 /// The binary the `codex_path` setting points to: a path as given; a bare name
 /// on the augmented PATH; for the default `codex`, then the usual install
 /// locations (npm's global bin is node's dir, already first on that PATH).
-fn resolve_codex_bin(setting: &str) -> Result<PathBuf, String> {
+pub(crate) fn resolve_codex_bin(setting: &str) -> Result<PathBuf, String> {
     resolve_in(setting, augmented_path().as_deref(), &install_locations())
 }
 

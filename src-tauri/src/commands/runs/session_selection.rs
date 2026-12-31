@@ -77,6 +77,15 @@ pub(crate) fn check_engine(run: &RunSelection, requested: Option<&str>) -> Resul
     }
 }
 
+/// An engine the app can run. A run of an import or old data may name another
+/// one, which a start would otherwise launch as Codex ("Codex CLI missing").
+pub(crate) fn check_known_engine(engine: &str) -> Result<(), String> {
+    if crate::commands::session_defaults::ENGINES.contains(&engine) {
+        return Ok(());
+    }
+    Err(format!("session_engine_unknown: Puppeteer cannot run engine '{engine}'. Use Claude or Codex."))
+}
+
 /// The account a turn of `engine` runs on: the run's pick, else the project's,
 /// else the default one (None: the native CLI profile). The precedence of the
 /// runtime resolution a start and a resume use, read without its side effects

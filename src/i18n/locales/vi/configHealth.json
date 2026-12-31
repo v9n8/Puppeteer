@@ -113,6 +113,10 @@
       "title": "Lịch chạy “{schedule}” đã bị tạm dừng sau nhiều lần lỗi",
       "impact": "Nó sẽ không chạy cho tới khi bạn bật lại. Lỗi gần nhất: {last_message}"
     },
+    "schedule_engine_unavailable": {
+      "title": "Lịch chạy “{schedule}” sẽ lỗi ở lần tới: Engine {engine} không chạy được",
+      "impact": "{engine} chưa được cài trên máy này, đường dẫn trong Cài đặt sai, hoặc không có Model nào được dùng. Mở lịch để chọn Engine khác, hoặc sửa {engine}."
+    },
     "mcp_command_missing": {
       "title": "MCP server “{label}”: không tìm thấy lệnh {command}",
       "impact": "Mọi Session nạp server này sẽ có một server không khởi động được."

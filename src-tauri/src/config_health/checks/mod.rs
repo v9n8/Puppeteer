@@ -24,6 +24,7 @@ pub mod mcp_source_gone;
 pub mod model_project_default_unlisted;
 pub mod model_project_list_empty;
 pub mod project_folder_missing;
+pub mod schedule_engine_unavailable;
 pub mod schedule_paused;
 pub mod style_default_missing;
 
@@ -43,6 +44,7 @@ pub(crate) fn registry() -> Vec<Box<dyn Check>> {
         Box::new(effort_project_unsupported::EffortProjectUnsupported),
         Box::new(project_folder_missing::ProjectFolderMissing),
         Box::new(schedule_paused::SchedulePaused),
+        Box::new(schedule_engine_unavailable::ScheduleEngineUnavailable),
         Box::new(mcp_command_missing::McpCommandMissing),
         Box::new(mcp_source_gone::McpSourceGone),
         Box::new(dangling_project_ref::DanglingProjectRef),

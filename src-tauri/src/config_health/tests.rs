@@ -64,7 +64,7 @@ async fn failing_check_reports_health_check_failed_and_others_run() {
 fn registry_names_are_unique() {
     let names: Vec<&str> = registry().iter().map(|c| c.name()).collect();
     let unique: BTreeSet<&str> = names.iter().copied().collect();
-    assert_eq!((names.len(), unique.len()), (15, 15));
+    assert_eq!((names.len(), unique.len()), (16, 16));
 }
 
 // ── seen / dismissed ──────────────────────────────────────────────────────────

@@ -22,6 +22,7 @@ interface CodedError {
 export const BACKEND_ERRORS: Readonly<Record<string, CodedError>> = {
   session_selection_changed: { key: 'errors.selectionChanged' },
   session_engine_locked: { key: 'errors.sessionEngineLocked', param: 'engine' },
+  session_engine_unknown: { key: 'errors.sessionEngineUnknown', param: 'engine' },
   session_model_unavailable: { key: 'errors.sessionModelUnavailable', param: 'model' },
   session_no_model: { key: 'errors.sessionNoModel', param: 'engine' },
   session_account_lacks_model: { key: 'errors.sessionAccountLacksModel', param: 'model' },

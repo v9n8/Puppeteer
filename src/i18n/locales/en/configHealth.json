@@ -113,6 +113,10 @@
       "title": "Schedule “{schedule}” was paused after repeated failures",
       "impact": "It will not run until you resume it. Last error: {last_message}"
     },
+    "schedule_engine_unavailable": {
+      "title": "Schedule “{schedule}” will fail next time: the Engine {engine} cannot run",
+      "impact": "{engine} is not installed here, its path in Settings is wrong, or it has no Model it may use. Open the schedule and pick another Engine, or fix {engine}."
+    },
     "mcp_command_missing": {
       "title": "MCP server “{label}”: command {command} not found",
       "impact": "Every session that loads it gets a server that fails to start."

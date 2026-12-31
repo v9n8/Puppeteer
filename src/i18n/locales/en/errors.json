@@ -1,6 +1,7 @@
 {
   "selectionChanged": "The session selection changed. Check the account and model, then try again.",
   "sessionEngineLocked": "This session runs on {engine}. Start a new session to use another engine.",
+  "sessionEngineUnknown": "Puppeteer cannot run Engine {engine}. Use Claude or Codex.",
   "sessionModelUnavailable": "Model {model} is not available for this account and project. Pick another model.",
   "sessionNoModel": "No model is available for {engine} on this account. Sign in or scan models in Settings › Model.",
   "sessionAccountLacksModel": "This account cannot run model {model}. Pick a model it offers first.",

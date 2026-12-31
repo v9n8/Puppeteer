@@ -65,6 +65,16 @@ async fn a_started_session_keeps_its_engine_in_both_directions() {
     assert!(check_engine(&load(&db, "codex-run").await.unwrap(), Some("claude")).is_err());
 }
 
+#[test]
+fn an_unknown_engine_is_refused_with_its_code() {
+    assert!(check_known_engine("claude").is_ok());
+    assert!(check_known_engine("codex").is_ok());
+    for engine in ["gemini", "", "Codex"] {
+        let refused = check_known_engine(engine).unwrap_err();
+        assert_eq!(refused, format!("session_engine_unknown: Puppeteer cannot run engine '{engine}'. Use Claude or Codex."));
+    }
+}
+
 #[tokio::test]
 async fn a_side_chat_keeps_its_main_sessions_engine_before_its_first_turn() {
     let db = fixture().await;
@@ -239,6 +249,8 @@ fn every_entry_point_checks_before_it_writes() {
     let start = include_str!("start.rs").replace("\r\n", "\n");
     let start = body(&start, "pub(crate) async fn start_run_inner(");
     before(start, "session_selection::check_engine(", &["skill_proposals::set(", "start_mark::mark_running("]);
+    // An unknown engine is refused before any binary lookup, which would take it for Codex.
+    before(start, "session_selection::check_known_engine(", &["session_selection::checked_model(", "codex_start_account(", "codex_bin::resolve_codex(", "claude_bin::sdk_override("]);
     // The model check comes before the resolution that may create the profile
     // directory or run the Codex auto-balancer (`codex_start_account`).
     before(start, "session_selection::checked_model(", &["resolve_runtime_account(", "codex_start_account(", "skill_proposals::set(", "start_mark::mark_running("]);
