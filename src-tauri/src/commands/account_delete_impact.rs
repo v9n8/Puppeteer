@@ -291,7 +291,8 @@ async fn default_items(
     Ok(())
 }
 
-fn engine_name(engine: Engine) -> &'static str {
+/// The engine as the UI names it.
+pub(crate) fn engine_name(engine: Engine) -> &'static str {
     match engine {
         Engine::Claude => "Claude",
         Engine::Codex => "Codex",

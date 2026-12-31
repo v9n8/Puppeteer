@@ -169,8 +169,13 @@ const DISPLAY_NAMES: Record<string, string> = {
   claude: 'Claude', codex: 'Codex', github: 'GitHub', gitlab: 'GitLab', aws: 'AWS', azure: 'Azure',
 }
 
-/** The issue's two lines. `has` = the i18n `te`: an unknown variant gets a generic line naming the check. */
-export function issueKeys(issue: HealthIssue, has: (key: string) => boolean): { title: TextKey; impact: TextKey } {
+/** The issue's two lines. `has` = the i18n `te`: an unknown variant gets a generic line naming the check.
+ * `errorText` (the caller's `backendErrorText`, not imported here) words a backend error the params quote. */
+export function issueKeys(
+  issue: HealthIssue,
+  has: (key: string) => boolean,
+  errorText?: (error: string) => string,
+): { title: TextKey; impact: TextKey } {
   const base = issue.message_key
   if (!has(`${base}.title`)) {
     const params = { check: issue.check }
@@ -178,6 +183,8 @@ export function issueKeys(issue: HealthIssue, has: (key: string) => boolean): { 
   }
   const params: Record<string, string> = { label: issue.entity.label, ...issue.params }
   for (const k of ['engine', 'provider']) if (params[k]) params[k] = DISPLAY_NAMES[params[k]] ?? params[k]
+  // A paused schedule's last error may hold an id or a path (`schedule_start_failed: …`).
+  if (errorText && params.last_message) params.last_message = errorText(params.last_message)
   // A missing default style still in the Trash can be restored there instead of cleared.
   const inTrash = issue.params.in_trash === 'true' && has(`${base}.impactInTrash`)
   // vue-i18n picks the singular or plural form only from a numeric count; the backend sends every param as a string.

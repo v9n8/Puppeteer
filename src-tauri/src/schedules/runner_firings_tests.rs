@@ -111,10 +111,11 @@ async fn run_now_writes_manual_started_and_error_rows_but_none_while_running() {
 
     sqlx::query("UPDATE runs SET status = 'done'").execute(&db).await.unwrap();
     let over_budget = |_: Firing| std::future::ready(Err::<String, _>("over budget".to_string()));
-    assert_eq!(run_now_with(&db, &id, over_budget).await, Err("over budget".to_string()));
+    assert_eq!(run_now_with(&db, &id, over_budget).await, Err("schedule_start_failed: over budget".to_string()));
     let written = rows(&db, &id).await;
     assert_eq!(written.len(), 2);
-    assert_eq!((written[1].2.as_str(), written[1].3.as_str(), &written[1].4, &written[1].5), ("manual", "error", &None, &None));
+    let code = Some("schedule_start_failed".to_string());
+    assert_eq!((written[1].2.as_str(), written[1].3.as_str(), &written[1].4, &written[1].5), ("manual", "error", &None, &code));
 
     // A tick on the same schedule adds its own row beside the presses.
     switch(&db, true).await;
@@ -160,9 +161,9 @@ async fn a_failing_firing_write_changes_neither_the_tick_nor_last_columns() {
     assert_eq!(run_now_with(&db, &id, pressed).await.unwrap(), RunNowOutcome::Started { run_id: "run-2".into() });
     assert_eq!(get(&db, &id).await.unwrap().last_run_id.as_deref(), Some("run-2"));
     let over_budget = |_: Firing| std::future::ready(Err::<String, _>("over budget".to_string()));
-    assert_eq!(run_now_with(&db, &id, over_budget).await, Err("over budget".to_string()));
+    assert_eq!(run_now_with(&db, &id, over_budget).await, Err("schedule_start_failed: over budget".to_string()));
     let s = get(&db, &id).await.unwrap();
-    assert_eq!((s.last_status.as_deref(), s.last_message.as_deref()), (Some("error"), Some("over budget")));
+    assert_eq!((s.last_status.as_deref(), s.last_message.as_deref()), (Some("error"), Some("schedule_start_failed: over budget")));
     let text = lines.text();
     assert_eq!((failed_writes(&text, "started"), failed_writes(&text, "error")), (2, 1), "{text}");
 }

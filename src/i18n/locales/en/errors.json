@@ -70,6 +70,7 @@
   "scheduleCatchUpInvalid": "Catch-up choice {policy} is not one a schedule can use. Pick another one.",
   "scheduleMissedInTrash": "The schedule was in the Trash",
   "scheduleMissedFeatureOff": "Schedules were switched off",
+  "scheduleStartFailed": "The session could not start. The error was written to the log.",
   "session": {
     "quoteFailed": "Couldn't add the quote to the message.",
     "attachFailed": "Couldn't attach the files.",

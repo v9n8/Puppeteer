@@ -70,6 +70,7 @@
   "scheduleCatchUpInvalid": "Lịch chạy không dùng được cách chạy bù {policy}. Hãy chọn cách khác.",
   "scheduleMissedInTrash": "Lịch đang nằm trong Thùng rác",
   "scheduleMissedFeatureOff": "Tính năng Lịch chạy đang tắt",
+  "scheduleStartFailed": "Không khởi chạy được Session. Lỗi đã được ghi vào log.",
   "session": {
     "quoteFailed": "Không thêm được quote vào tin nhắn.",
     "attachFailed": "Không đính kèm được file.",

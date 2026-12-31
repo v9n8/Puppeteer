@@ -6,6 +6,7 @@ import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { AlertTriangle, Info, XCircle } from 'lucide-vue-next'
 import { Button } from '@/components/ui'
+import { backendErrorText } from '@/lib/backendError'
 import { canDismiss, issueKeys, type HealthIssue } from '@/lib/configHealth'
 
 const props = defineProps<{ issue: HealthIssue; busy: boolean }>()
@@ -13,7 +14,7 @@ const emit = defineEmits<{ fix: []; open: []; dismiss: [] }>()
 
 const { t, te } = useI18n()
 
-const text = computed(() => issueKeys(props.issue, (key) => te(key)))
+const text = computed(() => issueKeys(props.issue, (key) => te(key), (error) => backendErrorText(error, t)))
 const icon = computed(() => ({ error: XCircle, warn: AlertTriangle, info: Info })[props.issue.severity])
 const iconClass = computed(() => ({ error: 'text-destructive', warn: 'text-warning', info: 'text-muted-foreground' })[props.issue.severity])
 </script>

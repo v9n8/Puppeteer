@@ -11,6 +11,7 @@ import {
   canDismiss, counts, emptyPopup, popupReady, filterByProject, filterBySeverity, fixIssue, groupIssues, healthBadge,
   isIssueResolved, issueKeys, mergePopup, popupSummary, projectIssueCount, shouldPopup, takePending,
 } from '../configHealth.ts'
+import { backendErrorText } from '../backendError.ts'
 
 const fixture = JSON.parse(readFileSync(new URL('./fixtures/config-health.json', import.meta.url), 'utf8'))
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
@@ -266,6 +267,20 @@ test('issueKeys: title / impact under message_key with entity label + params; un
   const unknown = issueKeys(issues[0], () => false)
   assert.deepEqual(unknown.title, { key: 'configHealth.unknown.title', params: { check: 'account_project_pin_missing' } })
   assert.equal(unknown.impact.key, 'configHealth.unknown.impact')
+})
+
+test('issueKeys: a paused schedule\'s last error reads in the UI language, with no code and no path', () => {
+  const paused = { ...issues[2], params: { ...issues[2].params, last_message: 'schedule_start_failed: Failed to spawn sidecar (/opt/node/bin/node): No such file or directory' } }
+  for (const lang of ['en', 'vi']) {
+    const errors = JSON.parse(readFileSync(join(ROOT, `src/i18n/locales/${lang}/errors.json`), 'utf8'))
+    const t = (key) => errors[key.replace(/^errors\./, '')] ?? key
+    const shown = issueKeys(paused, () => true, (error) => backendErrorText(error, t)).impact.params.last_message
+    assert.equal(shown, errors.scheduleStartFailed, lang)
+    assert.ok(!shown.includes('_') && !shown.includes('/opt/'), `${lang}: ${shown}`)
+  }
+  // An uncoded message is shown as it came; without a translator the param is left alone.
+  assert.equal(issueKeys(issues[2], () => true, (error) => backendErrorText(error, (k) => k)).impact.params.last_message, 'Model not available')
+  assert.equal(issueKeys(paused, () => true).impact.params.last_message, paused.params.last_message)
 })
 
 function rustKeys() {

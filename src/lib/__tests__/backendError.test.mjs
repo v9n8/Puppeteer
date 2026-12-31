@@ -180,6 +180,7 @@ test('every code is one the backend sends', () => {
     'src-tauri/src/schedules/pins.rs',
     'src-tauri/src/schedules/catch_up.rs',
     'src-tauri/src/schedules/approve.rs',
+    'src-tauri/src/schedules/start_error.rs',
     'src-tauri/src/remote/mod.rs',
   ].map(read).join('\n')
   for (const code of Object.keys(BACKEND_ERRORS)) {
@@ -446,6 +447,8 @@ test('a calendar write error reads as the sentence of its code, in both language
 
 // The schedule screen (row, toggle / Run now toasts, failure notice) shows these through backendErrorText.
 // In errors.json: backendError.ts is in the phone's graph too, which loads only its own namespaces.
+// An uncoded start error as the runner codes it (`schedules::start_error`); its path must not reach the screen.
+const START_FAILED = 'schedule_start_failed: Failed to spawn sidecar (/opt/node/bin/node): No such file or directory'
 const SCHEDULE_ERRORS = {
   'schedule_last_running: The session this schedule opened last time is still running.': 'errors.scheduleLastRunning',
   'schedule_last_check_failed: Could not check whether the last session is still running.': 'errors.scheduleLastCheckFailed',
@@ -456,6 +459,7 @@ const SCHEDULE_ERRORS = {
   'schedule_weekdays_invalid: Weekdays must be 0 (Sunday) … 6 (Saturday), at least one.': 'errors.scheduleWeekdaysInvalid',
   'schedule_not_found: This schedule no longer exists (deleted, or in the Trash).': 'errors.scheduleNotFound',
   'schedule_project_not_found: The project of this schedule no longer exists. Pick another project.': 'errors.scheduleProjectNotFound',
+  [START_FAILED]: 'errors.scheduleStartFailed',
 }
 const lookup = (lang, ns) => {
   const file = JSON.parse(read(`src/i18n/locales/${lang}/${ns}.json`))
@@ -504,6 +508,7 @@ test('the schedule messages read in the UI language, with no id', () => {
     }
   }
   assert.equal(backendErrorText(Object.keys(SCHEDULE_ERRORS)[0], lookup('vi', 'errors')), 'Session lần trước vẫn đang chạy')
+  for (const lang of ['en', 'vi']) assert.ok(!backendErrorText(START_FAILED, lookup(lang, 'errors')).includes('/opt/'), lang)
 })
 
 test('a run whose saved account is gone names the engine, in both languages', () => {

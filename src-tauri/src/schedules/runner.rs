@@ -210,7 +210,7 @@ where
             }
             Err(e) => {
                 tracing::warn!(event = "schedule_fire_failed", schedule_id = %s.id, error = %e);
-                let message = clip_message(e);
+                let message = clip_message(super::start_error::coded(e));
                 firings::record_in_tick(db, &s.id, due, now_utc, Status::Error, None, Some(&message)).await;
                 record_in_tick(db, &s.id, now_utc, "error", None, Some(message.clone())).await;
                 let paused = super::pause::count_failure(db, &s.id).await.unwrap_or_else(|e| {
@@ -277,6 +277,7 @@ where
         }
         Err(e) => {
             tracing::warn!(event = "schedule_run_now_failed", schedule_id = %s.id, error = %e);
+            let e = super::start_error::coded(e);
             firings::record_manual(db, &s.id, now, Status::Error, None, Some(&e)).await;
             record(db, &s.id, now, "error", None, Some(e.clone())).await?;
             Err(e)
@@ -570,10 +571,10 @@ mod tests {
         let db = db().await;
         let id = due_schedule(&db, "2099-01-01T00:00:00+00:00").await;
         let err = run_now_with(&db, &id, |_| std::future::ready(Err("over budget".to_string()))).await.unwrap_err();
-        assert_eq!(err, "over budget");
+        assert_eq!(err, "schedule_start_failed: over budget", "an uncoded error is coded");
         let s = get(&db, &id).await.unwrap();
         assert_eq!(s.last_status.as_deref(), Some("error"));
-        assert_eq!(s.last_message.as_deref(), Some("over budget"));
+        assert_eq!(s.last_message.as_deref(), Some(err.as_str()));
         assert!(s.last_run_id.is_none());
     }
 
@@ -735,10 +736,10 @@ mod tests {
         let r = tick(&db, now(), |_| std::future::ready(Err::<String, _>("over budget".to_string()))).await.unwrap();
         assert_eq!(
             r.failed,
-            [FailedStart { schedule_id: id.clone(), name: "Review PRs".into(), message: "over budget".into(), paused: false }]
+            [FailedStart { schedule_id: id.clone(), name: "Review PRs".into(), message: "schedule_start_failed: over budget".into(), paused: false }]
         );
         let s = get(&db, &id).await.unwrap();
-        assert_eq!((s.last_status.as_deref(), s.last_message.as_deref()), (Some("error"), Some("over budget")));
+        assert_eq!((s.last_status.as_deref(), s.last_message.as_deref()), (Some("error"), Some(r.failed[0].message.as_str())));
         assert!(!s.enabled && s.next_run_at.is_none());
     }
 

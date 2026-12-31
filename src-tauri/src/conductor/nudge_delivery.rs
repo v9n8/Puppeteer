@@ -15,6 +15,8 @@ use std::sync::{Arc, LazyLock, Mutex};
 
 use super::turn_key::{self, TurnKey};
 use super::worker_results::WorkerResult;
+use crate::commands::account_delete_impact::engine_name;
+use crate::runs::account_switch::Engine;
 
 /// A nudge sent whose turn has not started yet.
 #[derive(Default)]
@@ -293,16 +295,33 @@ pub async fn report_refused(app: &tauri::AppHandle, conductor_run_id: &str, why:
     }
 }
 
-/// Title and body of the "wake refused" notification in `lang`; the backend's
-/// reason stays as written, minus its code.
+/// Title and body of the "wake refused" notification in `lang`. The backend's
+/// reason stays in English (its translations live in the UI's `errors.json`),
+/// minus its code, with the engine named as the UI names it.
 fn refused_notice(lang: &str, conductor_run_id: &str, why: &str) -> (String, String) {
     let id: String = conductor_run_id.chars().take(8).collect();
-    let detail = why.split_once(": ").map_or(why, |(_, detail)| detail);
+    let detail = refusal_detail(why);
     if lang == "vi" {
         ("Conductor không tiếp tục được".into(), format!("Conductor {id} chưa được báo là một Worker đã xong: {detail}"))
     } else {
         ("Conductor could not resume".into(), format!("Conductor {id} was not told that a worker finished: {detail}"))
     }
+}
+
+/// The refusals a wake can get (`session_selection::is_refusal`) whose reason
+/// quotes an engine id: the wake-path subset of `param: 'engine'` in `backendError.ts`.
+const ENGINE_QUOTED: [&str; 3] = ["session_engine_locked", "session_no_model", "session_account_missing"];
+
+/// `why` minus its code; an engine id it quotes (`'claude'`) becomes the
+/// engine's name (`Claude`). A quoted model id is left as it is.
+fn refusal_detail(why: &str) -> String {
+    let Some((code, detail)) = why.split_once(": ") else { return why.to_string() };
+    if !ENGINE_QUOTED.contains(&code) {
+        return detail.to_string();
+    }
+    [("claude", Engine::Claude), ("codex", Engine::Codex)]
+        .into_iter()
+        .fold(detail.to_string(), |text, (id, engine)| text.replace(&format!("'{id}'"), engine_name(engine)))
 }
 
 #[cfg(test)]
@@ -312,7 +331,20 @@ mod tests {
     #[test]
     fn a_refused_wake_names_the_reason_without_its_code() {
         let text = refused_notice("en", "abcdef123456", "session_no_model: No model is available for 'claude' on this account.").1;
-        assert_eq!(text, "Conductor abcdef12 was not told that a worker finished: No model is available for 'claude' on this account.");
+        assert_eq!(text, "Conductor abcdef12 was not told that a worker finished: No model is available for Claude on this account.");
+    }
+
+    #[test]
+    fn a_refused_wake_names_the_engine_and_keeps_a_model_id() {
+        let cases = [
+            ("session_engine_locked: This session runs on 'codex'. Start a new session to use another engine.", "This session runs on Codex. Start a new session to use another engine."),
+            ("session_account_missing: The 'claude' account saved on this run no longer exists.", "The Claude account saved on this run no longer exists."),
+            ("session_model_unavailable: Model 'codex' is not available for this account and project.", "Model 'codex' is not available for this account and project."),
+            ("no code at all", "no code at all"),
+        ];
+        for (why, want) in cases {
+            assert_eq!(refusal_detail(why), want, "{why}");
+        }
     }
 
     #[test]
@@ -334,7 +366,7 @@ mod tests {
         assert_eq!(refused_notice("en", "abcdef123456", why).0, "Conductor could not resume");
         let (title, body) = refused_notice("vi", "abcdef123456", why);
         assert_eq!(title, "Conductor không tiếp tục được");
-        assert_eq!(body, "Conductor abcdef12 chưa được báo là một Worker đã xong: No model is available for 'claude' on this account.");
+        assert_eq!(body, "Conductor abcdef12 chưa được báo là một Worker đã xong: No model is available for Claude on this account.");
     }
 
     /// A refused OS notification is logged, not dropped with `let _ =`.

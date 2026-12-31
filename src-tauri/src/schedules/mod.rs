@@ -23,6 +23,7 @@ pub mod issues;
 pub mod pause;
 pub mod pins;
 pub mod runner;
+mod start_error;
 mod timing;
 
 use crate::db::Db;
