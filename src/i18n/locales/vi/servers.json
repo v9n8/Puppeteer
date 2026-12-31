@@ -4,6 +4,7 @@
     "config": "Cấu hình",
     "projects": "Project",
     "activity": "Hoạt động",
+    "security": "Bảo mật",
     "unsaved": "Có thay đổi chưa lưu"
   },
   "empty": {
@@ -78,7 +79,7 @@
       "host_key_changed": {
         "title": "Host key đã thay đổi",
         "explain": "Khoá mà {host} đưa ra không khớp với khoá máy này đã lưu. Máy chủ có thể vừa được cài lại, hoặc có kẻ đứng giữa.",
-        "fix": "Nếu bạn biết máy chủ vừa đổi (cài lại), hỏi người quản lý máy chủ để xác nhận khoá mới, rồi xoá dòng cũ trong known_hosts."
+        "fix": "Nếu bạn biết máy chủ vừa đổi (cài lại), hỏi người quản lý máy chủ để xác nhận khoá mới, rồi bấm Tin host key mới bên dưới."
       },
       "key_unreadable": {
         "title": "Không đọc được file khoá riêng",
@@ -180,6 +181,29 @@
     "openSession": "Mở Session",
     "loadMore": "Tải thêm",
     "loadFailed": "Không tải được danh sách lệnh: {error}"
+  },
+  "security": {
+    "title": "Host key",
+    "hint": "SSH kiểm tra fingerprint này mỗi lần kết nối. Nó được lưu trong ~/.ssh/known_hosts của máy này.",
+    "known": "Fingerprint đã biết",
+    "none": "Chưa kết nối lần nào; lần đầu kết nối sẽ tin host key.",
+    "copy": "Sao chép fingerprint",
+    "copied": "Đã sao chép fingerprint",
+    "loadFailed": "Không đọc được known_hosts: {error}",
+    "locked": "Bật \"VPS / máy chủ SSH\" trong Tính năng để xem host key.",
+    "trust": {
+      "button": "Tin host key mới",
+      "title": "Tin host key mới?",
+      "warning": "Chỉ tin khi bạn vừa cài lại máy chủ hoặc đổi khoá SSH của nó. Nếu không, có thể ai đó đang chặn kết nối.",
+      "compare": "Fingerprint",
+      "old": "Cũ (known_hosts)",
+      "new": "Mới (máy chủ đang gửi)",
+      "noOld": "không có",
+      "confirm": "Tin và kiểm tra",
+      "previewFailed": "Không đọc được host key mới của máy chủ",
+      "failed": "Không tin được host key mới",
+      "locked": "\"VPS / máy chủ SSH\" đang tắt trong Tính năng"
+    }
   },
   "detail": {
     "newTitle": "Máy chủ mới",

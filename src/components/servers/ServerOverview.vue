@@ -1,8 +1,9 @@
 <script setup lang="ts">
 // Overview tab of a saved server's detail (ServerDetail): its address with a
 // Copy SSH quick action, the stored status and how old the last check is, the
-// Test button and the outcome of the last test (ServerDiagnosis). A server just
-// created with "Save & test" then points to the Projects tab once its test passes.
+// Test button and the outcome of the last test (ServerDiagnosis), with "Trust new
+// host key" when the host key changed. A server just created with "Save & test"
+// then points to the Projects tab once its test passes.
 // Tests and copies go through the shell / host (emits), like before the tabs.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -11,6 +12,7 @@ import { Button, Spinner } from '@/components/ui'
 import DetailSection from '@/components/listDetail/DetailSection.vue'
 import ServerDiagnosis from '@/components/servers/ServerDiagnosis.vue'
 import ServerStatusDot from '@/components/servers/ServerStatusDot.vue'
+import ServerTrustHostKey from '@/components/servers/ServerTrustHostKey.vue'
 import { serverCheckAge, serverDot, serverStaleAge, serverStatus } from '@/lib/serverRows'
 import type { TestConnectionResult, VpsServer } from '@/stores/servers'
 
@@ -28,6 +30,7 @@ const emit = defineEmits<{
   test: []
   copySsh: []
   openProjects: []
+  trustHostKey: [serverId: string, expected: string]
 }>()
 
 const { t } = useI18n()
@@ -72,7 +75,11 @@ const lastChecked = computed(() => {
         {{ testing ? t('servers.editor.testing') : t('servers.detail.test') }}
       </Button>
     </div>
-    <ServerDiagnosis :server="server" :test-result="testResult" />
+    <ServerDiagnosis :server="server" :test-result="testResult">
+      <template #host-key-action>
+        <ServerTrustHostKey :server-id="server.id" :testing="testing" @trust="(id, expected) => emit('trustHostKey', id, expected)" />
+      </template>
+    </ServerDiagnosis>
     <div v-if="suggestProjects && testResult?.ok && !testing">
       <Button variant="ghost" size="xs" @click="emit('openProjects')">
         {{ t('servers.create.linkProject') }}

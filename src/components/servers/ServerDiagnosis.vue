@@ -18,7 +18,7 @@ const props = defineProps<{
 }>()
 
 defineSlots<{
-  /** Action for a changed host key (trust the new key); empty until it exists. */
+  /** Action for a changed host key: trust the new key (ServerTrustHostKey). */
   'host-key-action'?: () => unknown
 }>()
 

@@ -118,6 +118,7 @@ pub mod tray;
 pub mod ui_errors;
 pub mod updates;
 pub mod vps_server_commands;
+pub mod vps_server_host_key;
 pub mod vps_servers;
 pub mod vps_ssh_diagnosis;
 pub mod window_snapshot;

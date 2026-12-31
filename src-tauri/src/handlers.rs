@@ -128,6 +128,7 @@ macro_rules! register_commands {
             create_vps_server, delete_vps_server, list_project_servers, list_server_projects, list_vps_servers,
             map_server_to_project, test_vps_connection, unmap_server, update_vps_server,
         };
+        use crate::commands::vps_server_host_key::{preview_new_host_key, server_host_key, trust_new_host_key};
         use crate::commands::claude_model_list::discover_claude_models;
         use crate::commands::models::{get_model_caches, refresh_codex_models};
         use crate::commands::translate::{cancel_translate, prewarm_translate, translate_text};
@@ -268,6 +269,9 @@ macro_rules! register_commands {
             preview_delete_vps_server,
             delete_vps_server,
             test_vps_connection,
+            server_host_key,
+            preview_new_host_key,
+            trust_new_host_key,
             commands::ssh_agent_status::ssh_agent_status,
             list_project_servers,
             list_server_projects,

@@ -191,7 +191,7 @@ pub(crate) fn validate_payload(
     }
 }
 
-fn ssh_word_ok(value: &str) -> bool {
+pub(crate) fn ssh_word_ok(value: &str) -> bool {
     !value.starts_with('-') && !value.chars().any(|c| c.is_whitespace() || c.is_control())
 }
 
@@ -373,7 +373,7 @@ fn row_to_server(row: &sqlx::sqlite::SqliteRow) -> VpsServer {
 }
 
 /// A live server by id; one in the Trash is "not found" (no test, no edit).
-async fn fetch_server(db: &Db, id: &str) -> Result<VpsServer, String> {
+pub(crate) async fn fetch_server(db: &Db, id: &str) -> Result<VpsServer, String> {
     let row = sqlx::query(&format!(
         "SELECT {} FROM servers WHERE id = ? AND deleted_at IS NULL",
         SELECT_COLS
@@ -716,7 +716,7 @@ fn probe_command(server: &VpsServer, agent: Option<&AgentRef>) -> tokio::process
 /// Spawn the non-interactive SSH probe under a hard timeout. Returns a concise
 /// `TestConnectionResult`: the message never holds raw output; `detail` holds only
 /// ssh's stderr, redacted and cut, so no server stdout can leak here.
-async fn run_ssh_probe(app: &AppHandle, db: &Db, server: &VpsServer) -> TestConnectionResult {
+pub(crate) async fn run_ssh_probe(app: &AppHandle, db: &Db, server: &VpsServer) -> TestConnectionResult {
     // Held until ssh exits: dropping it kills the temporary agent / releases the key.
     let loaded = match probe_key_path(server) {
         None => None,

@@ -55,6 +55,16 @@ export interface TestConnectionResult {
   detail: string | null
 }
 
+/** Mirrors the Rust `ServerHostKey`: `SHA256:<b64> (<TYPE>)` from the user's known_hosts, or null. */
+export interface ServerHostKey {
+  known_fingerprint: string | null
+}
+
+/** Mirrors the Rust `HostKeyPreview`: the key the server presents now, same format. */
+export interface HostKeyPreview {
+  fingerprint: string
+}
+
 /** A server mapped to a project under a deployment role — mirrors the Rust
  * `ProjectServer` (server summary + `role`, never the passphrase VALUE). */
 export interface ProjectServer extends VpsServer {
@@ -136,6 +146,12 @@ export const useServersStore = defineStore('servers', () => {
   async function testConnection(id: string, { reload = true } = {}): Promise<TestConnectionResult> {
     const tested = items.value.find((s) => s.id === id)
     const result = await invoke<TestConnectionResult>('test_vps_connection', { id })
+    await recordTest(id, tested, result, reload)
+    return result
+  }
+
+  /** Shows a finished test on the server's row (`tested` = the row before it), as the backend stored it. */
+  async function recordTest(id: string, tested: VpsServer | undefined, result: TestConnectionResult, reload: boolean) {
     const i = items.value.findIndex((s) => s.id === id)
     // An edit while the test ran: the backend kept the result off the row, so does the list.
     if (i >= 0 && tested && sameTarget(items.value[i], tested)) {
@@ -143,6 +159,23 @@ export const useServersStore = defineStore('servers', () => {
     }
     // Reflect the exact persisted status/last_checked_at in the list.
     if (reload) await fetchServers()
+  }
+
+  /** The host-key fingerprint this computer knows for the server. */
+  async function hostKey(id: string): Promise<ServerHostKey> {
+    return invoke<ServerHostKey>('server_host_key', { id })
+  }
+
+  /** The key the server presents now, to compare before trusting it. */
+  async function previewNewHostKey(id: string): Promise<HostKeyPreview> {
+    return invoke<HostKeyPreview>('preview_new_host_key', { id })
+  }
+
+  /** Replace the old known_hosts entry if the server still presents `expected`, then test again. */
+  async function trustNewHostKey(id: string, expected: string): Promise<TestConnectionResult> {
+    const tested = items.value.find((s) => s.id === id)
+    const result = await invoke<TestConnectionResult>('trust_new_host_key', { id, expectedFingerprint: expected })
+    await recordTest(id, tested, result, true)
     return result
   }
 
@@ -202,6 +235,9 @@ export const useServersStore = defineStore('servers', () => {
     previewDeleteServer,
     deleteServer,
     testConnection,
+    hostKey,
+    previewNewHostKey,
+    trustNewHostKey,
     agentStatus,
     listForProject,
     listProjectsOf,

@@ -4,7 +4,7 @@
 // built yet opens Overview. Adding a tab: its id in ServerTabId, a row (in display order), its
 // component in ServerDetail.vue's panel, and `servers.tabs.<id>` in en and vi.
 
-export type ServerTabId = 'overview' | 'config' | 'projects' | 'activity'
+export type ServerTabId = 'overview' | 'config' | 'projects' | 'activity' | 'security'
 
 export interface ServerTab {
   id: ServerTabId
@@ -18,6 +18,7 @@ export const SERVER_TABS: readonly ServerTab[] = [
   { id: 'config', labelKey: 'servers.tabs.config', showForDraft: true },
   { id: 'projects', labelKey: 'servers.tabs.projects', showForDraft: false },
   { id: 'activity', labelKey: 'servers.tabs.activity', showForDraft: false },
+  { id: 'security', labelKey: 'servers.tabs.security', showForDraft: false },
 ]
 
 export const DEFAULT_SERVER_TAB: ServerTabId = 'overview'

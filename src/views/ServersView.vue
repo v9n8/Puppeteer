@@ -316,6 +316,31 @@ async function probe(id: string, reload: boolean): Promise<TestConnectionResult>
   return result
 }
 
+// Trusting a new host key ends in a test, so it is the server's one test in flight: a Test
+// or Test all meanwhile shares it, and it never rejects either. A refusal (the key changed
+// again, an entry shared with other hosts) says why and keeps the last result.
+function trustHostKey(id: string, expected: string) {
+  if (inFlight.has(id)) return
+  const trust = trustAndProbe(id, expected).finally(() => inFlight.delete(id))
+  inFlight.set(id, trust)
+}
+
+async function trustAndProbe(id: string, expected: string): Promise<TestConnectionResult> {
+  const seq = testSeq.get(id)
+  testingIds.add(id)
+  let result: TestConnectionResult
+  try {
+    result = await store.trustNewHostKey(id, expected)
+  } catch (e) {
+    toastError(e, { summary: t('servers.security.trust.failed') })
+    return testResults.get(id) ?? { ok: false, message: errorText(e, t), code: null, detail: null }
+  } finally {
+    testingIds.delete(id)
+  }
+  if (testSeq.get(id) === seq) testResults.set(id, result)
+  return result
+}
+
 async function testSelected() {
   if (!selectedId.value) return
   await runTest(selectedId.value)
@@ -458,6 +483,7 @@ async function handleDelete(server: VpsServer) {
       @update:tab="selectTab"
       @saved="onSaved"
       @test="testSelected"
+      @trust-host-key="trustHostKey"
       @delete="selectedServer && handleDelete(selectedServer)"
       @duplicate="duplicate"
     />

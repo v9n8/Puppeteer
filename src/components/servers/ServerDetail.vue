@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Right pane of the Servers screen: one server's header (status dot, title that
 // follows the Label field, address and status, ⋯ menu) over its tabs
-// (lib/serverTabs): Overview, Configuration, Projects. A new draft (`server`
+// (lib/serverTabs): Overview, Configuration, Projects, Activity, Security. A new draft (`server`
 // null) shows only the form, with no tab strip. The tab is the host's (it lives
 // in the URL); the form stays mounted on every tab, so switching tabs never
 // loses what is being typed, and `dirty` still guards leaving the server.
@@ -17,6 +17,7 @@ import ServerConfigForm, { type ServerPrefill } from '@/components/servers/Serve
 import ServerActivity from '@/components/servers/ServerActivity.vue'
 import ServerOverview from '@/components/servers/ServerOverview.vue'
 import ServerProjects from '@/components/servers/ServerProjects.vue'
+import ServerSecurity from '@/components/servers/ServerSecurity.vue'
 import ServerStatusDot from '@/components/servers/ServerStatusDot.vue'
 import { serverCheckAge, serverDot, serverStaleAge, serverStatus, sshCommand } from '@/lib/serverRows'
 import { DEFAULT_SERVER_TAB, serverTabFromQuery, visibleServerTabs, type ServerTabId } from '@/lib/serverTabs'
@@ -43,6 +44,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   saved: [server: VpsServer, created: boolean]
   test: []
+  trustHostKey: [serverId: string, expected: string]
   delete: []
   duplicate: []
   'update:tab': [tab: ServerTabId]
@@ -193,9 +195,11 @@ async function copySsh() {
           @test="emit('test')"
           @copy-ssh="copySsh"
           @open-projects="openProjects"
+          @trust-host-key="(id, expected) => emit('trustHostKey', id, expected)"
         />
         <ServerProjects v-else-if="server && active === 'projects'" :server-id="server.id" />
         <ServerActivity v-else-if="server && active === 'activity'" :server-id="server.id" />
+        <ServerSecurity v-else-if="server && active === 'security'" :server="server" />
       </div>
     </div>
   </section>

@@ -4,6 +4,7 @@
     "config": "Configuration",
     "projects": "Projects",
     "activity": "Activity",
+    "security": "Security",
     "unsaved": "Unsaved changes"
   },
   "empty": {
@@ -78,7 +79,7 @@
       "host_key_changed": {
         "title": "Host key changed",
         "explain": "The key {host} presents is not the one this computer saved. The server may have been reinstalled, or someone may be in the middle.",
-        "fix": "If you expect the change (server reinstalled), confirm the new key with the server's owner, then remove the old entry from known_hosts."
+        "fix": "If you expect the change (server reinstalled), confirm the new key with the server's owner, then use Trust new host key below."
       },
       "key_unreadable": {
         "title": "Private key file unreadable",
@@ -180,6 +181,29 @@
     "openSession": "Open Session",
     "loadMore": "Load more",
     "loadFailed": "Could not load the commands: {error}"
+  },
+  "security": {
+    "title": "Host key",
+    "hint": "SSH checks this fingerprint on every connection. It is stored in ~/.ssh/known_hosts on this computer.",
+    "known": "Known fingerprint",
+    "none": "Never connected yet; the first connection will trust the host key.",
+    "copy": "Copy fingerprint",
+    "copied": "Fingerprint copied",
+    "loadFailed": "Couldn't read known_hosts: {error}",
+    "locked": "Turn on \"VPS / SSH servers\" in Features to see the host key.",
+    "trust": {
+      "button": "Trust new host key",
+      "title": "Trust the new host key?",
+      "warning": "Only trust it if you just reinstalled this server or changed its SSH keys. Otherwise someone may be intercepting the connection.",
+      "compare": "Fingerprints",
+      "old": "Old (known_hosts)",
+      "new": "New (from the server now)",
+      "noOld": "none",
+      "confirm": "Trust and test",
+      "previewFailed": "Couldn't read the server's new host key",
+      "failed": "Couldn't trust the new host key",
+      "locked": "\"VPS / SSH servers\" is turned off in Features"
+    }
   },
   "detail": {
     "newTitle": "New server",
