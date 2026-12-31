@@ -6,6 +6,7 @@ import { monthGridBounds, addDays, sameDay, parseEventTime } from '@/lib/calenda
 import { WEEKDAY_KEYS, weekdayOrder } from '@/lib/calendarGrid'
 import { useWeekStart } from '@/composables/useWeekStart'
 import { lunarInfo } from '@/lib/lunar'
+import { isDeclined } from '@/lib/calendarRsvp'
 
 const props = defineProps<{
   anchorDate: Date
@@ -122,6 +123,7 @@ function hhmm(d: Date) {
             :key="ev.id + ev.calendar_id"
             type="button"
             class="flex items-center gap-1 rounded px-1 py-0.5 text-left text-2xs leading-tight hover:bg-accent transition-colors"
+            :class="isDeclined(ev) && 'opacity-60 line-through'"
             :title="ev.title || t('calendar.noTitle')"
             @click="emit('select', ev)"
           >

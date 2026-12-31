@@ -30,6 +30,9 @@ mod error;
 pub use error::AccountErrorCode;
 use error::{check_reply, retry_after_secs, FetchError};
 
+#[path = "gcalendar_rsvp.rs"]
+pub(crate) mod rsvp;
+
 /// Cap on simultaneous in-flight Google API requests (across all accounts and
 /// calendars) so a user with many calendars doesn't trip Google's rate limits.
 const MAX_CONCURRENCY: usize = 8;

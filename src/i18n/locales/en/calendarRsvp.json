@@ -1,0 +1,9 @@
+{
+  "question": "Going?",
+  "group": "Reply to invitation",
+  "accepted": "Yes",
+  "tentative": "Maybe",
+  "declined": "No",
+  "hideDeclined": "Hide events I declined",
+  "failed": "Couldn't send your reply."
+}

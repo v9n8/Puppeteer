@@ -17,6 +17,7 @@ import { stripHtml } from '@/lib/calendarText'
 import { solarToLunar } from '@/lib/lunar'
 import { useMinuteClock } from '@/composables/useMinuteClock'
 import { isOngoing, minutesLeft } from '@/lib/calendarNow'
+import EventRsvpRow from './EventRsvpRow.vue'
 
 const props = defineProps<{
   event: CalEvent | null
@@ -201,6 +202,9 @@ function openForAccount(url: string) {
           {{ t('calendar.view.joinMeet') }}
         </Button>
       </div>
+
+      <!-- Only where I can write: on a calendar I just read, Google's `self` guest is its owner, not me. -->
+      <EventRsvpRow v-if="canEdit" :event="selected" />
 
       <!-- Info rows -->
       <div class="flex flex-col gap-1 p-3">

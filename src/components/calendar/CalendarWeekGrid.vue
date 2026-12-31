@@ -9,6 +9,7 @@ import { allDayByDay } from '@/lib/calendarAllDay'
 import { WEEKDAY_KEYS, weekdayOrder } from '@/lib/calendarGrid'
 import { useWeekStart } from '@/composables/useWeekStart'
 import { useMinuteClock } from '@/composables/useMinuteClock'
+import { isDeclined } from '@/lib/calendarRsvp'
 
 const props = defineProps<{
   anchorDate: Date
@@ -182,6 +183,7 @@ onMounted(() => {
             :key="p.ev.id + p.ev.calendar_id"
             type="button"
             class="truncate rounded px-1 py-0.5 text-left text-2xs"
+            :class="isDeclined(p.ev) && 'opacity-60 line-through'"
             :style="{ backgroundColor: colorFor(p.ev.account_id), color: readableTextOn(colorFor(p.ev.account_id)) }"
             :title="titleOf(p.ev)"
             @click="emit('select', p.ev)"
@@ -243,7 +245,7 @@ onMounted(() => {
               :key="b.ev.id + b.ev.calendar_id"
               type="button"
               class="absolute overflow-hidden rounded px-1 py-0.5 text-left text-2xs leading-tight hover:brightness-110 transition"
-              :class="isOngoing(b.ev, today) ? 'ring-[1.5px] ring-info' : 'ring-1 ring-black/10'"
+              :class="[isOngoing(b.ev, today) ? 'ring-[1.5px] ring-info' : 'ring-1 ring-black/10', isDeclined(b.ev) && 'opacity-60 line-through']"
               :style="{
                 top: `${b.top}px`,
                 height: `${b.height}px`,

@@ -2,7 +2,8 @@
 // "Calendars (N) ▾" button + popover of the Calendar header: which calendars the
 // grid shows, per account (one tick for the whole account, the dash when only some
 // are on). The choice is the app setting `calendar.shown_calendars`, shared by every
-// window (store `setShownCalendars`; rules in lib/calendarPicker.ts). The lunar and
+// window (store `setShownCalendars`; rules in lib/calendarPicker.ts). Below the
+// accounts sits the "hide events I declined" tick (lib/calendarRsvp.ts). The lunar and
 // auto-translate switches sit at the end, behind the same ▾, as the header keeps no
 // options button for them. Built like NotesOptionsPopover: Esc / outside click
 // close it, focus goes back to the button. The view opens it from the empty state.
@@ -74,6 +75,14 @@ function setAccount(accountId: string, on: boolean) {
   void save(withAccount(store.calendars, store.shownCalendars, accountId, on))
 }
 
+async function setHideDeclined(on: boolean) {
+  try {
+    await store.setHideDeclined(on)
+  } catch (e) {
+    toastError(e, { summary: t('errors.settings.saveFailed') })
+  }
+}
+
 // Its name in the UI language ("Vietnamese" / "Tiếng Việt"); a code Intl refuses is shown as is.
 const jsLocale = computed(() => intlLocale(locale.value))
 const targetLangName = computed(() => {
@@ -143,6 +152,18 @@ const targetLangName = computed(() => {
           />
           <span class="min-w-0 flex-1 truncate text-sm text-foreground" aria-hidden="true" :title="c.summary">{{ c.summary }}</span>
           <span v-if="isReadOnlyCalendar(c)" class="shrink-0 text-2xs text-muted-foreground">{{ t('calendarPicker.readOnly') }}</span>
+        </label>
+      </div>
+
+      <div class="mt-3 border-t border-border/60 pt-3">
+        <label :for="`${uid}-declined`" class="flex cursor-pointer items-center gap-2 rounded-md px-1 py-1">
+          <Checkbox
+            :id="`${uid}-declined`"
+            :label="t('calendarRsvp.hideDeclined')"
+            :model-value="store.hideDeclined"
+            @update:model-value="setHideDeclined"
+          />
+          <span class="min-w-0 flex-1 text-sm text-foreground" aria-hidden="true">{{ t('calendarRsvp.hideDeclined') }}</span>
         </label>
       </div>
 

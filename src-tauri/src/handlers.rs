@@ -259,6 +259,7 @@ macro_rules! register_commands {
             create_google_calendar_event,
             update_google_calendar_event,
             delete_google_calendar_event,
+            crate::commands::gcalendar::rsvp::respond_google_calendar_event,
             list_vps_servers,
             create_vps_server,
             update_vps_server,

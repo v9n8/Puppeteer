@@ -189,6 +189,9 @@ pub struct AppSettings {
     /// Machine state, not in a backup: an import can give an account a new id.
     #[serde(rename = "calendar.shown_calendars")]
     pub calendar_shown_calendars: String,
+    /// "1" (default): the Calendar grid hides events the user declined; "0" shows them faded.
+    #[serde(rename = "calendar.hide_declined")]
+    pub calendar_hide_declined: String,
 }
 
 /// [`AppSettings::claude_fallback_model`] while the key is unset.
@@ -266,6 +269,8 @@ pub const PORTABLE_SETTING_KEYS: &[&str] = &[
     crate::pr_inbox::auto_done::AUTO_DONE_KEY,
     // GitHub Mentions mutes (DV-64); its run links and opened marks are machine state and stay.
     crate::github_mentions::MUTED_KEY,
+    // Calendar "hide events I declined" switch: a preference, unlike the shown calendars.
+    crate::commands::gcalendar::rsvp::HIDE_DECLINED_KEY,
 ];
 
 /// Key prefixes whose every row travels in a settings backup, for UI preferences stored as a
@@ -358,6 +363,7 @@ pub(crate) async fn read_settings(db: &Db) -> Result<AppSettings, String> {
         pr_inbox_rereview_prompt: String::new(),
         pr_inbox_auto_done: "false".to_string(),
         calendar_shown_calendars: String::new(),
+        calendar_hide_declined: "1".to_string(),
     };
 
     for row in rows {
@@ -433,6 +439,7 @@ pub(crate) async fn read_settings(db: &Db) -> Result<AppSettings, String> {
             crate::pr_inbox::rereview::REREVIEW_PROMPT_KEY => settings.pr_inbox_rereview_prompt = value,
             crate::pr_inbox::auto_done::AUTO_DONE_KEY => settings.pr_inbox_auto_done = value,
             crate::commands::gcalendar::SHOWN_CALENDARS_KEY => settings.calendar_shown_calendars = value,
+            crate::commands::gcalendar::rsvp::HIDE_DECLINED_KEY => settings.calendar_hide_declined = value,
             _ => {}
         }
     }

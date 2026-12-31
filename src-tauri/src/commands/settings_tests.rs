@@ -81,6 +81,17 @@ async fn calendar_shown_calendars_is_empty_until_set_and_not_portable() {
     assert!(!is_portable_setting(SHOWN_CALENDARS_KEY));
 }
 
+/// Declined events are hidden until switched off, and the choice follows a backup.
+#[tokio::test]
+async fn calendar_hide_declined_is_on_until_set_and_portable() {
+    use crate::commands::gcalendar::rsvp::HIDE_DECLINED_KEY;
+    let db = db().await;
+    assert_eq!(read_settings(&db).await.unwrap().calendar_hide_declined, "1");
+    set_setting(&db, HIDE_DECLINED_KEY, "0").await.unwrap();
+    assert_eq!(read_settings(&db).await.unwrap().calendar_hide_declined, "0");
+    assert!(is_portable_setting(HIDE_DECLINED_KEY));
+}
+
 #[tokio::test]
 async fn get_setting_reads_a_key_and_is_none_when_it_is_missing() {
     let db = db().await;

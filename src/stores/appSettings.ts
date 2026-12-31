@@ -103,6 +103,8 @@ export interface AppSettings {
   'pr_inbox.auto_done': string
   /** Calendars the Calendar screen shows, JSON array of `"<accountId>|<calendarId>"` ('' = Google's choice); read with `parseShownCalendars` (lib/calendarPicker.ts). */
   'calendar.shown_calendars': string
+  /** '1' (default): the Calendar grid hides events I declined; '0' shows them faded. Read with `parseHideDeclined` (lib/calendarRsvp.ts). */
+  'calendar.hide_declined': string
 }
 
 export const useAppSettingsStore = defineStore('appSettings', () => {

@@ -14,6 +14,7 @@ import { useAppSettingsStore } from '@/stores/appSettings'
 import {
   SHOWN_CALENDARS_SETTING, calendarsForBackend, eventsOfShownCalendars, parseShownCalendars, shownCount,
 } from '@/lib/calendarPicker'
+import { HIDE_DECLINED_SETTING, parseHideDeclined, withoutDeclined, type RsvpResponse } from '@/lib/calendarRsvp'
 
 /**
  * State for the unified Google Calendar screen. Events for ALL connected
@@ -266,8 +267,25 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
     }
   }
 
-  // The backend already reads only the shown calendars.
-  const visibleEvents = computed(() => events.value)
+  /** "Hide events I declined" (app setting, every window): on unless turned off. */
+  const hideDeclined = computed(() => parseHideDeclined(appSettings.settings?.[HIDE_DECLINED_SETTING]))
+
+  /** Save the switch (applied at once, nothing to reload); on failure re-read the settings and rethrow. */
+  async function setHideDeclined(on: boolean) {
+    await appSettings.ensureLoaded()
+    const value = on ? '1' : '0'
+    if (appSettings.settings) appSettings.settings[HIDE_DECLINED_SETTING] = value
+    try {
+      await invoke('update_setting', { key: HIDE_DECLINED_SETTING, value })
+      void appSettings.notifyChanged([HIDE_DECLINED_SETTING])
+    } catch (e) {
+      await appSettings.refresh().catch(err => console.warn('[calendar] settings reload failed', err))
+      throw e
+    }
+  }
+
+  // The backend already reads only the shown calendars; declined events drop out here.
+  const visibleEvents = computed(() => withoutDeclined(events.value, hideDeclined.value))
 
   // ── Auto-translate ────────────────────────────────────────────────────────
   const autoTranslate = ref(false)
@@ -758,6 +776,17 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
     await invalidateAndRefetch()
   }
 
+  /** Answer an invitation (the instance shown); the organizer is mailed, as Google Calendar does. */
+  async function respondToEvent(
+    accountId: string,
+    calendarId: string,
+    eventId: string,
+    response: RsvpResponse,
+  ): Promise<void> {
+    await invoke('respond_google_calendar_event', { accountId, calendarId, eventId, response, sendUpdates: 'all' })
+    await invalidateAndRefetch()
+  }
+
   function setViewMode(m: ViewMode) {
     if (m === viewMode.value) return
     viewMode.value = m
@@ -827,6 +856,9 @@ export const useGoogleCalendarStore = defineStore('googleCalendar', () => {
     createEvent,
     updateEvent,
     deleteEvent,
+    respondToEvent,
+    hideDeclined,
+    setHideDeclined,
     setViewMode,
     today,
     step,

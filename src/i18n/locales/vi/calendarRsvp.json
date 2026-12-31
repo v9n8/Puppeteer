@@ -1,0 +1,9 @@
+{
+  "question": "Bạn tham dự?",
+  "group": "Trả lời lời mời",
+  "accepted": "Có",
+  "tentative": "Có thể",
+  "declined": "Không",
+  "hideDeclined": "Ẩn sự kiện tôi đã từ chối",
+  "failed": "Không gửi được câu trả lời."
+}
