@@ -26,6 +26,7 @@ mod agent_core;
 mod agent_leases;
 mod passphrases;
 pub(crate) mod owner_acl;
+pub(crate) mod probe_agent;
 pub(crate) mod win_agent;
 
 /// One project-mapped server, ready to render into an ssh config `Host` block.
@@ -294,8 +295,7 @@ impl SshAccessGuard {
         self.notice.as_deref()
     }
 
-    /// A guard of `dir` alone (no agent), for tests of its lifetime.
-    #[cfg(test)]
+    /// A guard of `dir` alone; the caller adds the agent or lease it starts.
     pub(crate) fn of_dir(dir: PathBuf) -> Self {
         SshAccessGuard { agent_pid: None, dir, _proc: None, lease: None, notice: None }
     }
@@ -370,6 +370,8 @@ pub async fn prepare_ssh_access(
         use std::os::unix::fs::PermissionsExt;
         let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
     }
+    // Owns the dir (and the agent below) from here: an error return cleans up.
+    let mut guard = SshAccessGuard::of_dir(dir.clone());
 
     // Capture the user's OWN ssh-agent socket (if any) BEFORE we override
     // SSH_AUTH_SOCK on `cmd`, so agent-auth servers can keep inheriting it via a
@@ -383,13 +385,12 @@ pub async fn prepare_ssh_access(
     // BEFORE writing the config so the config can pin key-auth Hosts at the
     // per-run agent only when it actually came up (fail-soft: if the agent did
     // not start, key servers still fall back to their IdentityFile).
-    let sock_path = dir.join("agent.sock");
-    let agent_pid = spawn_agent(&sock_path).await;
-    let per_run_sock = if agent_pid.is_some() {
-        Some(sock_path.to_string_lossy().into_owned())
-    } else {
-        None
-    };
+    // ssh-agent daemonizes (its own session), so it is tracked by pid alone.
+    let spec = crate::procs::ProcSpec::new(crate::procs::ProcKind::SshAgent, "ssh-agent")
+        .run(run_id, project_id)
+        .no_group();
+    let agent_sock = start_private_agent(&mut guard, spec).await;
+    let per_run_sock = agent_sock.as_ref().map(|s| s.to_string_lossy().into_owned());
 
     // Write the ssh config (0600). Contains no secret.
     let servers: Vec<MappedServer> = mapped.iter().map(|m| m.server.clone()).collect();
@@ -403,7 +404,7 @@ pub async fn prepare_ssh_access(
     }
 
     // Load passphrase-protected keys into the agent via askpass. Fail-soft.
-    if let Some(_pid) = agent_pid {
+    if let Some(sock_path) = &agent_sock {
         for m in &mapped {
             if m.server.auth_method != "key" || !m.server.has_passphrase {
                 continue; // agent auth / no passphrase → nothing to add here.
@@ -412,30 +413,27 @@ pub async fn prepare_ssh_access(
             else {
                 continue;
             };
-            add_key(app, db, &sock_path, &m.server_id, key_path).await;
+            // Fail-soft: add_key logged why; ssh then fails at use time with its own error.
+            let _logged = add_key(app, db, sock_path, &m.server_id, key_path).await;
         }
     }
 
     // Point the sidecar (and the ssh/scp shim) at this run's config + agent.
     cmd.env("PUPPETEER_SSH_CONFIG", &config_path);
-    if agent_pid.is_some() {
-        cmd.env("SSH_AUTH_SOCK", &sock_path);
+    if let Some(sock_path) = &agent_sock {
+        cmd.env("SSH_AUTH_SOCK", sock_path);
     }
+    Ok(Some(guard))
+}
 
-    // ssh-agent daemonizes (its own session), so it is tracked by pid alone.
-    let proc = crate::procs::track(
-        crate::procs::ProcSpec::new(crate::procs::ProcKind::SshAgent, "ssh-agent")
-            .run(run_id, project_id)
-            .no_group(),
-        agent_pid,
-    );
-    Ok(Some(SshAccessGuard {
-        agent_pid,
-        dir,
-        _proc: proc,
-        lease: None,
-        notice: None,
-    }))
+/// Start a private `ssh-agent` in `guard`'s dir and hand it to the guard, so
+/// every exit path kills it. Returns its socket when it came up. Shared by the
+/// run and the connection test.
+async fn start_private_agent(guard: &mut SshAccessGuard, spec: crate::procs::ProcSpec) -> Option<PathBuf> {
+    let sock = guard.dir.join("agent.sock");
+    guard.agent_pid = spawn_agent(&sock).await;
+    guard._proc = crate::procs::track(spec, guard.agent_pid);
+    guard.agent_pid.map(|_| sock)
 }
 
 /// Spawn `ssh-agent -a <sock>` and return its pid. Returns `None` (fail-soft) if
@@ -477,21 +475,42 @@ fn parse_agent_pid(text: &str) -> Option<u32> {
     None
 }
 
+/// Why `ssh-add` did not load a key. Not a secret, no path.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum KeyLoadError {
+    /// `has_passphrase` is set but the store returned none.
+    NoStoredPassphrase,
+    /// The puppeteer-askpass helper was not found.
+    AskpassMissing,
+    /// `ssh-add` exited non-zero or was cut at `SSH_ADD_TIMEOUT`: wrong
+    /// passphrase, unreadable key or a wedged agent (stderr is discarded).
+    Rejected,
+}
+
 /// Run `ssh-add <key>` against the per-run agent, supplying the passphrase via
 /// the child's `PUPPETEER_ASKPASS_PASS` env + the puppeteer-askpass helper (the
-/// passphrase is never on argv, never in a file, never logged). Fail-soft;
-/// bounded by `SSH_ADD_TIMEOUT`, the child is killed when cut off.
-async fn add_key(app: &AppHandle, _db: &Db, sock_path: &std::path::Path, server_id: &str, key_path: &str) {
+/// passphrase is never on argv, never in a file, never logged). Returns why the
+/// key was not loaded: a run goes on without it, the connection test reports it.
+/// Bounded by `SSH_ADD_TIMEOUT`, the child is killed when cut off.
+async fn add_key(
+    app: &AppHandle,
+    _db: &Db,
+    sock_path: &std::path::Path,
+    server_id: &str,
+    key_path: &str,
+) -> Result<(), KeyLoadError> {
     // Read the passphrase from the Keychain-backed store at the last moment.
     let Some(passphrase) = passphrases::get(server_id.to_string()).await else {
-        return; // has_passphrase was true but value missing → skip (fail-soft).
+        // has_passphrase was true but the value is missing (never log a value).
+        tracing::warn!(event = "ssh_passphrase_missing", "no stored passphrase for a mapped key; key not loaded");
+        return Err(KeyLoadError::NoStoredPassphrase);
     };
 
     let askpass = match resolve_askpass(app) {
         Some(p) => p,
         None => {
             tracing::warn!(event = "ssh_askpass_missing", "askpass helper not found; key with passphrase not loaded");
-            return;
+            return Err(KeyLoadError::AskpassMissing);
         }
     };
 
@@ -511,7 +530,9 @@ async fn add_key(app: &AppHandle, _db: &Db, sock_path: &std::path::Path, server_
     if !status_within(&mut cmd, win_agent::SSH_ADD_TIMEOUT).await {
         // NEVER log the passphrase; only that the add failed or timed out.
         tracing::warn!(event = "ssh_add_failed", "ssh-add failed or timed out for a mapped key; transparent ssh degraded");
+        return Err(KeyLoadError::Rejected);
     }
+    Ok(())
 }
 
 /// `cmd.status()` bounded by `limit`, true only on a zero exit. The child is

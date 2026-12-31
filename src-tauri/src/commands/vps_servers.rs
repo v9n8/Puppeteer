@@ -10,6 +10,7 @@
 use crate::db::Db;
 use crate::secrets;
 use crate::procs::HideConsole;
+use crate::runs::ssh_access::probe_agent::{self, AgentRef};
 use serde::{Deserialize, Serialize};
 use sqlx::Row;
 use std::{
@@ -604,15 +605,22 @@ const SSH_TIMEOUT: Duration = Duration::from_secs(12);
 /// puppeteer-ok`. `ok` requires exit 0 AND stdout containing `puppeteer-ok`. The result
 /// (`online`/`offline`) plus `last_checked_at` is written back to the row. Never
 /// logs the passphrase or raw ssh stdout.
+///
+/// A key with a stored passphrase is first loaded into a temporary ssh-agent
+/// the way a run loads it (`probe_agent::load_key`), so the probe tests the
+/// same auth a run uses; a failed load answers with its own reason. Cap: 12 s,
+/// plus up to 35 s of key loading on macOS / Linux; on Windows each `ssh-add`
+/// into the agent service is cut at 30 s instead.
 #[tauri::command]
 pub async fn test_vps_connection(
+    app: AppHandle,
     db: State<'_, Db>,
     id: String,
 ) -> Result<TestConnectionResult, String> {
     crate::features::require(db.inner(), FEATURE).await?;
     let server = fetch_server(db.inner(), &id).await?;
 
-    let result = run_ssh_probe(&server).await;
+    let result = run_ssh_probe(&app, db.inner(), &server).await;
 
     let status = if result.ok { "online" } else { "offline" };
     let now = chrono::Utc::now().to_rfc3339();
@@ -626,13 +634,18 @@ pub async fn test_vps_connection(
     Ok(result)
 }
 
-/// Spawn the non-interactive SSH probe under a hard timeout. Returns a concise
-/// `TestConnectionResult`; deliberately does NOT include raw stdout/stderr in
-/// the message so no server-side output can leak here.
-async fn run_ssh_probe(server: &VpsServer) -> TestConnectionResult {
-    use tokio::process::Command;
+/// The key to load into a temporary ssh-agent before the probe: key auth with a
+/// stored passphrase and a key path. Otherwise none, and ssh runs as before.
+fn probe_key_path(server: &VpsServer) -> Option<&str> {
+    if server.auth_method != "key" || !server.has_passphrase {
+        return None;
+    }
+    server.private_key_path.as_deref().filter(|p| !p.is_empty())
+}
 
-    let mut cmd = Command::new("ssh");
+/// The probe's ssh command. `agent` points ssh at the agent holding the loaded key.
+fn probe_command(server: &VpsServer, agent: Option<&AgentRef>) -> tokio::process::Command {
+    let mut cmd = tokio::process::Command::new("ssh");
     cmd.hide_console();
     cmd.arg("-o")
         .arg("BatchMode=yes")
@@ -642,6 +655,17 @@ async fn run_ssh_probe(server: &VpsServer) -> TestConnectionResult {
         .arg("StrictHostKeyChecking=accept-new")
         .arg("-p")
         .arg(server.port.to_string());
+    match agent {
+        Some(AgentRef::Sock(sock)) => {
+            // An `IdentityAgent` in the user's ssh config would beat the env alone;
+            // the command line wins over config files, as a run's own config pins it.
+            cmd.env("SSH_AUTH_SOCK", sock).arg("-o").arg("IdentityAgent=SSH_AUTH_SOCK");
+        }
+        Some(AgentRef::Pipe(pipe)) => {
+            cmd.arg("-o").arg(format!("IdentityAgent={pipe}"));
+        }
+        None => {}
+    }
     // Only pass an identity file for key auth (agent auth relies on ssh-agent).
     if server.auth_method == "key" {
         if let Some(path) = server.private_key_path.as_ref().filter(|p| !p.is_empty()) {
@@ -658,6 +682,22 @@ async fn run_ssh_probe(server: &VpsServer) -> TestConnectionResult {
         .stderr(std::process::Stdio::piped())
         // A timed-out probe drops the `output()` future: the ssh process must die with it.
         .kill_on_drop(true);
+    cmd
+}
+
+/// Spawn the non-interactive SSH probe under a hard timeout. Returns a concise
+/// `TestConnectionResult`; deliberately does NOT include raw stdout/stderr in
+/// the message so no server-side output can leak here.
+async fn run_ssh_probe(app: &AppHandle, db: &Db, server: &VpsServer) -> TestConnectionResult {
+    // Held until ssh exits: dropping it kills the temporary agent / releases the key.
+    let loaded = match probe_key_path(server) {
+        None => None,
+        Some(key) => match probe_agent::load_key(app, db, server, key).await {
+            Ok(agent) => Some(agent),
+            Err(e) => return TestConnectionResult { ok: false, message: e.message() },
+        },
+    };
+    let mut cmd = probe_command(server, loaded.as_ref().map(|a| &a.agent));
 
     let output = match tokio::time::timeout(SSH_TIMEOUT, cmd.output()).await {
         Ok(Ok(o)) => o,
@@ -922,7 +962,7 @@ mod tests {
     #[test]
     fn ssh_probe_dies_with_its_timeout() {
         let src = include_str!("vps_servers.rs");
-        let probe = &src[src.find("async fn run_ssh_probe(").unwrap()..];
+        let probe = &src[src.find("fn probe_command(").unwrap()..];
         let probe = &probe[..probe.find(".output()").unwrap()];
         assert!(probe.contains(".kill_on_drop(true)"), "a timed-out ssh must be killed");
     }
@@ -1108,3 +1148,7 @@ mod tests {
         assert_eq!(mapped().await, 1);
     }
 }
+
+#[cfg(test)]
+#[path = "vps_probe_tests.rs"]
+mod probe_tests;

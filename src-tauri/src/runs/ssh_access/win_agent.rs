@@ -215,6 +215,10 @@ pub(crate) struct WinPrepared {
     pub lease: u64,
     /// Run-log line when passphrase keys could not be loaded.
     pub notice: Option<String>,
+    /// Passphrase keys wanted but not loaded although the agent answered (no
+    /// passphrase, no askpass, ssh-add failed). A run only logs them; the
+    /// connection test fails on them.
+    pub not_loaded: usize,
 }
 
 /// The Windows body of `prepare_ssh_access`. `dir` exists
@@ -252,7 +256,7 @@ pub(super) async fn prepare_run(
     };
     if keys.is_empty() {
         write_config(false)?;
-        return Ok(WinPrepared { config_path, lease, notice: None });
+        return Ok(WinPrepared { config_path, lease, notice: None, not_loaded: 0 });
     }
 
     let _op = AGENT_OP.lock().await;
@@ -267,18 +271,24 @@ pub(super) async fn prepare_run(
                 "ssh agent not available; passphrase keys not loaded"
             );
             let notice = Some(agent_core::unavailable_notice(&aliases, &reason));
-            return Ok(WinPrepared { config_path, lease, notice });
+            return Ok(WinPrepared { config_path, lease, notice, not_loaded: 0 });
         }
     };
     write_config(true)?;
     remove_pending(dir, &mut listing);
 
     let record = dir.join(RECORD_FILE);
+    let mut not_loaded = 0;
     for m in keys {
         let Some(path) = key_path(m) else { continue };
-        let Some(passphrase) = secret(&m.server_id) else { continue };
+        let Some(passphrase) = secret(&m.server_id) else {
+            tracing::warn!(event = "ssh_passphrase_missing", "no stored passphrase for a mapped key; key not loaded");
+            not_loaded += 1;
+            continue;
+        };
         let Some(askpass) = askpass.as_deref() else {
             tracing::warn!(event = "ssh_askpass_missing", "askpass helper not found; key with passphrase not loaded");
+            not_loaded += 1;
             continue;
         };
         let blob = key_blob(&path);
@@ -292,11 +302,13 @@ pub(super) async fn prepare_run(
             }
             if append_blobs(&record, std::slice::from_ref(b)).is_err() {
                 tracing::warn!(event = "ssh_identity_record_failed", "could not record an ssh identity; key not loaded");
+                not_loaded += 1;
                 continue;
             }
         }
         if !add_one(&path, askpass, &passphrase).await {
             tracing::warn!(event = "ssh_add_failed", "ssh-add failed or timed out for a mapped key; transparent ssh degraded");
+            not_loaded += 1;
             continue;
         }
         let added = match blob {
@@ -320,7 +332,7 @@ pub(super) async fn prepare_run(
             }
         }
     }
-    Ok(WinPrepared { config_path, lease, notice: None })
+    Ok(WinPrepared { config_path, lease, notice: None, not_loaded })
 }
 
 /// Remove identities a startup sweep could not, unless a live run holds them.
