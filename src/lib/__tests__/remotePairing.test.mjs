@@ -159,3 +159,32 @@ test('pairing texts exist in en and vi, and the controller asks for the pairing 
   assert.equal(locale('en', 'remote').overview.pair.title, 'Pair a phone')
   assert.equal(locale('vi', 'remote').overview.pair.title, 'Ghép điện thoại')
 })
+
+// Body of a top-level `async function <name>(` up to its closing `}` line.
+const fnBody = (src, name) => {
+  const i = src.indexOf(`async function ${name}(`)
+  assert.ok(i >= 0, name)
+  return src.slice(i, src.indexOf('\n}\n', i))
+}
+
+test('a panel closed while it waits makes no link and changes nothing', () => {
+  const panel = read(PANEL)
+  const open = fnBody(panel, 'openFlow')
+  // Every await on the way to a new link is followed by the unmount check.
+  assert.match(open, /const s = await store\.refreshStatus\(\)\n\s+(\/\/[^\n]*\n\s+)*if \(disposed\) return\n/)
+  assert.match(open, /\}\n\s+if \(disposed\) return\n\s+await createLink\(\)\s*$/)
+  assert.match(fnBody(panel, 'createLink'), /= await store\.createSessionLink\([^)]*\)\n\s+(\/\/[^\n]*\n\s+)*if \(disposed\) return\n/)
+  assert.match(fnBody(panel, 'enableAndCreate'), /await store\.enable\(\)\n\s+if \(disposed\) return\n/)
+  assert.match(fnBody(panel, 'onPhoneLeft'), /const s = await store\.refreshStatus\(\)\n\s+if \(disposed\) return\n/)
+  assert.match(fnBody(panel, 'pairAnother'), /if \(!ok \|\| disposed\) return/)
+  assert.match(panel, /await subscribe\(\)\n\s+if \(disposed\) return\n\s+await openFlow\(\)/)
+})
+
+test('pairing errors are logged, never swallowed', () => {
+  const panel = read(PANEL)
+  assert.match(panel, /import \{ logIgnored \} from '@\/lib\/globalErrors'/)
+  assert.match(fnBody(panel, 'openFlow'), /catch \(e\) \{\n(\s+\/\/[^\n]*\n)*\s+logIgnored\('remote\.pairingStatus', e\)/)
+  // No empty or comment-only catch block, and no silent promise catch.
+  assert.doesNotMatch(panel, /catch\s*(\([^)]*\))?\s*\{\s*((\/\/[^\n]*|\/\*[\s\S]*?\*\/)\s*)*\}/)
+  assert.doesNotMatch(panel, /\.catch\(\(\)\s*=>\s*(\{\s*\}|undefined|null|void 0)\s*\)/)
+})

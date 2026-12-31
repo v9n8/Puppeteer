@@ -27,6 +27,7 @@ import { Button, Spinner } from '@/components/ui'
 import { useToast } from '@/composables/useToast'
 import { useConfirm } from '@/composables/useConfirm'
 import { backendErrorText } from '@/lib/backendError'
+import { logIgnored } from '@/lib/globalErrors'
 import { useRemoteControlStore, type SessionLink } from '@/stores/remoteControl'
 import PairingQr from './PairingQr.vue'
 import {
@@ -187,6 +188,8 @@ async function createLink() {
   authReason.value = ''
   try {
     const l = await store.createSessionLink(props.runId ?? null)
+    // Closed while minting: keep the link secret out of a dead panel.
+    if (disposed) return
     link.value = l
     linkUrl.value = buildLinkUrl(l)
     phase.value = 'waiting-for-scan'
@@ -206,7 +209,7 @@ async function pairAnother() {
       confirmLabel: t('remote.session.confirmPairAnother.confirmLabel'),
       variant: 'destructive',
     })
-    if (!ok) return
+    if (!ok || disposed) return
   }
   await createLink()
 }
@@ -225,6 +228,8 @@ async function showPairedOrCreate(s: PairedStatus) {
 async function openFlow() {
   try {
     const s = await store.refreshStatus()
+    // Closed while waiting: a link made now would sign a phone out behind the owner's back.
+    if (disposed) return
     if (s.session_authenticated) {
       sessionIdleExpiresAt.value = s.session_idle_expires_at
       phase.value = 'connected'
@@ -238,9 +243,11 @@ async function openFlow() {
     }
     await showPairedOrCreate(s)
     return
-  } catch {
-    // Status unavailable — fall through to create a fresh link.
+  } catch (e) {
+    // Status unavailable: log it and still try a fresh link, which shows its own error.
+    logIgnored('remote.pairingStatus', e)
   }
+  if (disposed) return
   await createLink()
 }
 
@@ -252,6 +259,7 @@ async function enableAndCreate() {
   enabling.value = true
   try {
     await store.enable()
+    if (disposed) return
     const s = store.status
     if (s) await showPairedOrCreate(s)
     else await createLink()
@@ -270,8 +278,9 @@ function goToSettings() {
 async function stopControl() {
   try {
     await store.endSession()
-  } catch {
-    // best-effort
+  } catch (e) {
+    // Best-effort: the panel closes either way.
+    logIgnored('remote.pairingEnd', e)
   }
   emit('cancel')
 }
@@ -281,6 +290,7 @@ async function stopControl() {
 async function onPhoneLeft() {
   try {
     const s = await store.refreshStatus()
+    if (disposed) return
     if (hasPairedPhone(s, now.value)) {
       sessionIdleExpiresAt.value = s.session_idle_expires_at
       phase.value = 'paired'
@@ -338,7 +348,7 @@ async function subscribe() {
         .then((s) => {
           sessionIdleExpiresAt.value = s.session_idle_expires_at
         })
-        .catch(() => {})
+        .catch((e) => logIgnored('remote.pairingIdle', e))
     }),
   )
   keep(
@@ -377,6 +387,7 @@ onMounted(async () => {
     now.value = Math.floor(Date.now() / 1000)
   }, 1000)
   await subscribe()
+  if (disposed) return
   await openFlow()
 })
 
@@ -388,8 +399,8 @@ onBeforeUnmount(() => {
   for (const un of unlisteners) {
     try {
       un()
-    } catch {
-      // ignore
+    } catch (e) {
+      logIgnored('remote.pairingUnlisten', e)
     }
   }
 })
