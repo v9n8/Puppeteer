@@ -2,7 +2,7 @@
 // Run: node --test src/lib/__tests__/remoteIndicator.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { remoteTone, isControlled, phoneControlled } from '../remoteIndicator.ts'
+import { remoteTone, isControlled, phoneControlled, shouldWatchRemote, REMOTE_FEATURE } from '../remoteIndicator.ts'
 
 const base = {
   enabled: true,
@@ -37,4 +37,22 @@ test('the phone row shows once the bound session is authenticated', () => {
   assert.equal(phoneControlled(null), false)
   assert.equal(phoneControlled(base), false)
   assert.equal(phoneControlled({ ...base, session_authenticated: true }), true)
+})
+
+test('the dot asks for the status only while the Remote control switch is on', () => {
+  const remote = (enabled, effective, unavailable = false) => [{
+    module: 'remote', enabled, locked: false, unavailable,
+    props: [{
+      id: REMOTE_FEATURE, stored: null, effective, locked: false, unavailable,
+      default: true, degraded: [], reason_key: null,
+    }],
+  }]
+  assert.equal(REMOTE_FEATURE, 'remote.remote_control')
+  assert.equal(shouldWatchRemote(remote(true, true)), true)
+  assert.equal(shouldWatchRemote(remote(true, false)), false)
+  assert.equal(shouldWatchRemote(remote(false, false)), false)
+  assert.equal(shouldWatchRemote(remote(false, false, true)), false)
+  // Tree not loaded (or failed to) and a tree without the module: off.
+  assert.equal(shouldWatchRemote([]), false)
+  assert.equal(shouldWatchRemote([{ module: 'app', enabled: true, locked: false, unavailable: false, props: [] }]), false)
 })

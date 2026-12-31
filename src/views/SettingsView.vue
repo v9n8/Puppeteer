@@ -13,7 +13,8 @@ import { useI18n } from 'vue-i18n'
 import DetachButton from '@/components/app/DetachButton.vue'
 import MergeBackButton from '@/components/app/MergeBackButton.vue'
 import { Banner, BetaBadge, Button, InfoTip, Skeleton } from '@/components/ui'
-import DevicesSettings, { type DevicesTab } from '@/components/DevicesSettings.vue'
+import DevicesSettings from '@/components/DevicesSettings.vue'
+import SettingsBackup from '@/components/SettingsBackup.vue'
 import FeaturesSettings from '@/components/FeaturesSettings.vue'
 import GeneralSettings from '@/components/settings/GeneralSettings.vue'
 import ConnectionsSettings from '@/components/settings/ConnectionsSettings.vue'
@@ -79,7 +80,6 @@ const activeSection = computed<SettingsSectionId>(() => place.value.section)
 
 // A link with a tab or filter (`/settings/connections?type=google`, e.g. the
 // "Google settings" button on the MCP Servers screen's built-in row) opens on it.
-const devicesTab = ref<DevicesTab>('remote')
 const shortcutsTab = ref<ShortcutsTab>('keymap')
 const connectionsFilter = ref<ConnectionFilter>('all')
 // The Limits tab is not in the URL: the search sets it before it opens the section.
@@ -87,7 +87,6 @@ const limitsTab = ref<LimitsTab>('context')
 // Same for Routing; it is unmounted when another section opens but this ref is not, so reset it there.
 const routingTab = ref<RoutingTab>('config')
 watch(place, (p) => {
-  if (p.devicesTab) devicesTab.value = p.devicesTab
   if (p.shortcutsTab) shortcutsTab.value = p.shortcutsTab
   if (p.connectionsFilter) connectionsFilter.value = p.connectionsFilter
   if (p.section !== 'routing') routingTab.value = 'config'
@@ -109,7 +108,6 @@ const mcpSelection = computed(() =>
 /** Where the user is now, tab and filter included: what the other window opens on. */
 const currentPlace = computed<SettingsPlace>(() => {
   const p: SettingsPlace = { section: activeSection.value }
-  if (p.section === 'devices') p.devicesTab = devicesTab.value
   if (p.section === 'shortcuts') p.shortcutsTab = shortcutsTab.value
   if (p.section === 'connections' && connectionsFilter.value !== 'all') p.connectionsFilter = connectionsFilter.value
   return p
@@ -217,7 +215,6 @@ async function openSearchResult(entry: SearchEntry): Promise<void> {
   const next: SettingsPlace = { section: entry.section }
   const prevLimitsTab = limitsTab.value
   if (entry.tab) {
-    if (entry.section === 'devices') next.devicesTab = entry.tab as 'remote' | 'backup'
     if (entry.section === 'shortcuts') next.shortcutsTab = entry.tab as 'palette' | 'keymap'
     if (entry.section === 'limits') limitsTab.value = entry.tab as LimitsTab
     if (entry.section === 'routing') routingTab.value = entry.tab as RoutingTab
@@ -366,9 +363,14 @@ const mergePath = computed(() => settingsHref(settingsLocation(currentPlace.valu
           </div>
         </div>
 
-        <!-- Remote Control + Sync & backup under their shared relay / device name / master password -->
+        <!-- Export / import of the whole configuration, plus the automatic backup. -->
+        <div v-if="!loading && activeSection === 'backup'" class="max-w-4xl">
+          <SettingsBackup />
+        </div>
+
+        <!-- Remote Control under its relay / device name / master password card -->
         <div v-if="!loading && activeSection === 'devices'" class="max-w-4xl">
-          <DevicesSettings v-model:tab="devicesTab" />
+          <DevicesSettings />
         </div>
 
         <!-- Module → prop switches. Mounted only while shown: it re-reads the tree on open. -->

@@ -228,7 +228,7 @@ Bật / tắt từng nhóm trong **Settings → Features**. Session, Agent libra
 - Nhiều account Claude, Codex, GitHub, GitLab, AWS và Azure, gắn theo từng Project. Claude và Codex có thể tự chia tải: account mặc định chuyển sang account còn nhiều quota nhất.
 - Google (Gmail, Drive, Calendar) qua MCP Google có sẵn, bật / tắt theo từng Project.
 - VPS / SSH server mà agent có thể chạy lệnh trên đó (Beta).
-- **Backup**: export / import toàn bộ cấu hình (settings, library, MCP và VPS server, thông tin account, Notes, Project) trong Settings → Devices → Backup.
+- **Backup**: export / import toàn bộ cấu hình (settings, library, MCP và VPS server, thông tin account, Notes, Project) trong Settings → Backup & restore.
 
 **Usage**
 - Thống kê token và chi phí, context meter, budget guardrail, và tab Storage trong Stats để dọn dữ liệu cũ.

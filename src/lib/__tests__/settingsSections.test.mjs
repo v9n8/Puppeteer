@@ -17,6 +17,7 @@ const treeAll = (on) => [
   { module: 'infra_access', enabled: on, locked: false, props: [prop('infra_access.aws', on), prop('infra_access.azure', on)] },
   { module: 'integrations', enabled: on, locked: false, props: [prop('integrations.google', on)] },
   { module: 'productivity', enabled: on, locked: false, props: [prop('productivity.notes', on)] },
+  { module: 'remote', enabled: on, locked: false, props: [prop('remote.remote_control', on)] },
 ]
 const shape = (nav) => nav.map((g) => [g.id, g.sections.map((s) => s.id)])
 
@@ -31,7 +32,7 @@ test('settingsNav: all features on → four groups in order, every section liste
     ['general', ['general', 'flags', 'features', 'shortcuts']],
     ['ai', ['engines', 'model', 'ai', 'styles', 'translate', 'memory', 'limits', 'routing']],
     ['connections', ['connections', 'mcp']],
-    ['system', ['devices', 'storage', 'about']],
+    ['system', ['backup', 'devices', 'storage', 'about']],
   ])
 })
 
@@ -40,8 +41,24 @@ test('settingsNav: features off hide their sections, ungated ones stay', () => {
     ['general', ['general', 'flags', 'features']],
     ['ai', ['engines', 'model', 'ai', 'styles', 'translate', 'memory', 'limits', 'routing']],
     ['connections', ['connections', 'mcp']],
-    ['system', ['devices', 'storage', 'about']],
+    ['system', ['backup', 'storage', 'about']],
   ])
+})
+
+test('settingsNav: Remote control shows only while its switch is on; Backup always shows', () => {
+  const system = (tree) => settingsNav(SETTINGS_SECTIONS, tree).find((g) => g.id === 'system').sections.map((s) => s.id)
+  const remote = (enabled, effective, unavailable = false) => [
+    { module: 'remote', enabled, locked: false, unavailable, props: [{ ...prop('remote.remote_control', effective), unavailable }] },
+  ]
+  assert.deepEqual(system(remote(true, true)), ['backup', 'devices', 'storage', 'about'])
+  // Module on, the Remote control switch off.
+  assert.deepEqual(system(remote(true, false)), ['backup', 'storage', 'about'])
+  // Module off (its props read off too).
+  assert.deepEqual(system(remote(false, false)), ['backup', 'storage', 'about'])
+  // Locked off for this release.
+  assert.deepEqual(system(remote(false, false, true)), ['backup', 'storage', 'about'])
+  // Tree not loaded yet.
+  assert.deepEqual(system([]), ['backup', 'storage', 'about'])
 })
 
 test('settingsNav: a group whose sections are all off gets no heading', () => {
@@ -78,8 +95,9 @@ test('resolveSettingsPlace: current ids, merged old ids, tabs and connection fil
   assert.deepEqual(resolveSettingsPlace('usage'), { section: 'limits' })
   assert.deepEqual(resolveSettingsPlace('sessions'), { section: 'limits' })
   assert.deepEqual(resolveSettingsPlace('limits'), { section: 'limits' })
-  assert.deepEqual(resolveSettingsPlace('remote'), { section: 'devices', devicesTab: 'remote' })
-  assert.deepEqual(resolveSettingsPlace('sync'), { section: 'devices', devicesTab: 'backup' })
+  assert.deepEqual(resolveSettingsPlace('remote'), { section: 'devices' })
+  assert.deepEqual(resolveSettingsPlace('sync'), { section: 'backup' })
+  assert.deepEqual(resolveSettingsPlace('backup'), { section: 'backup' })
   assert.deepEqual(resolveSettingsPlace('palette'), { section: 'shortcuts', shortcutsTab: 'palette' })
   assert.deepEqual(resolveSettingsPlace('keymap'), { section: 'shortcuts', shortcutsTab: 'keymap' })
   assert.deepEqual(resolveSettingsPlace('shortcuts'), { section: 'shortcuts' })
@@ -113,9 +131,9 @@ test('settingsRedirect: every old id of resolveSettingsPlace lands on its route'
     engine: ['/settings/engines', {}],
     usage: ['/settings/limits', {}],
     sessions: ['/settings/limits', {}],
-    remote: ['/settings/devices', { tab: 'remote' }],
-    sync: ['/settings/devices', { tab: 'backup' }],
-    backup: ['/settings/devices', { tab: 'backup' }],
+    remote: ['/settings/devices', {}],
+    sync: ['/settings/backup', {}],
+    backup: ['/settings/backup', {}],
     palette: ['/settings/shortcuts', { tab: 'palette' }],
     keymap: ['/settings/shortcuts', { tab: 'keymap' }],
     github: ['/settings/connections', { type: 'github' }],
@@ -147,7 +165,7 @@ test("settingsRedirect: the link's other query keys are kept", () => {
 
 test('settingsPlaceFromRoute: section, tab and filter from the route', () => {
   assert.deepEqual(settingsPlaceFromRoute({ section: 'memory' }, {}), { section: 'memory' })
-  assert.deepEqual(settingsPlaceFromRoute({ section: 'devices' }, { tab: 'backup' }), { section: 'devices', devicesTab: 'backup' })
+  assert.deepEqual(settingsPlaceFromRoute({ section: 'devices' }, { tab: 'backup' }), { section: 'backup' })
   assert.deepEqual(
     settingsPlaceFromRoute({ section: 'connections' }, { type: 'google' }),
     { section: 'connections', connectionsFilter: 'google' },
@@ -167,7 +185,8 @@ test('settingsPlaceFromRoute: section, tab and filter from the route', () => {
 test('settingsLocation / settingsHref round-trip through settingsPlaceFromRoute', () => {
   const places = [
     { section: 'general' },
-    { section: 'devices', devicesTab: 'remote' },
+    { section: 'devices' },
+    { section: 'backup' },
     { section: 'shortcuts', shortcutsTab: 'keymap' },
     { section: 'connections', connectionsFilter: 'azure' },
   ]
@@ -176,7 +195,36 @@ test('settingsLocation / settingsHref round-trip through settingsPlaceFromRoute'
     assert.deepEqual(settingsPlaceFromRoute({ section: loc.path.split('/')[2] }, loc.query), p)
   }
   assert.equal(settingsHref(settingsLocation({ section: 'memory' })), '/settings/memory')
-  assert.equal(settingsHref(settingsLocation({ section: 'devices', devicesTab: 'backup' })), '/settings/devices?tab=backup')
+  assert.equal(settingsHref(settingsLocation({ section: 'backup', row: 'devices-backup' })), '/settings/backup?row=devices-backup')
+})
+
+test('old Backup links (a tab of Devices, once Sync) land on the Backup section', () => {
+  const land = (query) => {
+    const loc = settingsRedirect(query)
+    return settingsPlaceFromRoute({ section: loc.path.split('/')[2] }, loc.query)
+  }
+  assert.deepEqual(settingsPlaceFromRoute({ section: 'devices' }, { tab: 'backup' }), { section: 'backup' })
+  assert.deepEqual(
+    settingsPlaceFromRoute({ section: 'devices' }, { tab: 'backup', row: 'devices-backup' }),
+    { section: 'backup', row: 'devices-backup' },
+  )
+  assert.deepEqual(
+    settingsPlaceFromRoute({ section: 'devices' }, { row: 'devices-backup' }),
+    { section: 'backup', row: 'devices-backup' },
+  )
+  assert.deepEqual(settingsPlaceFromRoute({ section: 'sync' }, {}), { section: 'backup' })
+  assert.deepEqual(settingsPlaceFromRoute({ section: 'backup' }, {}), { section: 'backup' })
+  assert.deepEqual(land({ section: 'sync' }), { section: 'backup' })
+  assert.deepEqual(land({ section: 'backup' }), { section: 'backup' })
+  assert.deepEqual(land({ section: 'devices', tab: 'backup' }), { section: 'backup' })
+  // The Remote tab is all that is left of Devices; any other tab is ignored.
+  assert.deepEqual(settingsPlaceFromRoute({ section: 'devices' }, { tab: 'remote' }), { section: 'devices' })
+  assert.deepEqual(settingsPlaceFromRoute({ section: 'devices' }, { tab: 'garbage' }), { section: 'devices' })
+  assert.deepEqual(land({ section: 'remote' }), { section: 'devices' })
+  assert.deepEqual(land({ section: 'devices' }), { section: 'devices' })
+  // Back to a link: no `tab=` is written for either section any more.
+  assert.equal(settingsHref(settingsLocation(land({ section: 'devices', tab: 'backup' }))), '/settings/backup')
+  assert.equal(settingsHref(settingsLocation(land({ section: 'remote' }))), '/settings/devices')
 })
 
 test('isSettingsSectionId and settingsCrumbKeys', () => {
@@ -284,7 +332,7 @@ test('features: ?feature= drops empty, malformed and repeated ids, and caps the 
 
 test('features: ?feature= belongs to Features only, other places keep their shape', () => {
   assert.deepEqual(settingsPlaceFromRoute({ section: 'general' }, { feature: 'remote' }), { section: 'general' })
-  assert.deepEqual(settingsPlaceFromRoute({ section: 'devices' }, { tab: 'backup', feature: 'remote' }), { section: 'devices', devicesTab: 'backup' })
+  assert.deepEqual(settingsPlaceFromRoute({ section: 'devices' }, { tab: 'backup', feature: 'remote' }), { section: 'backup' })
   assert.deepEqual(settingsLocation({ section: 'features', features: [] }), { path: '/settings/features', query: {} })
   assert.deepEqual(settingsLocation({ section: 'connections', connectionsFilter: 'aws' }), { path: '/settings/connections', query: { type: 'aws' } })
 })
@@ -295,7 +343,7 @@ test('row: a link names the row to light in any section, ?row= both ways', () =>
   assert.equal(settingsHref(settingsLocation(place)), '/settings/ai?row=ai-blockUserHooks')
   assert.deepEqual(settingsPlaceFromRoute({ section: 'ai' }, { row: 'ai-blockUserHooks' }), place)
   assert.deepEqual(settingsPlaceFromRoute({ section: 'devices' }, { tab: 'backup', row: 'devices-x.y' }), {
-    section: 'devices', devicesTab: 'backup', row: 'devices-x.y',
+    section: 'backup', row: 'devices-x.y',
   })
 })
 

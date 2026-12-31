@@ -1,5 +1,18 @@
 // State of the sidebar Remote Control dot (components/RemoteIndicator.vue), from
 // the `remote_status` snapshot. Pure so it can be unit-tested.
+import { isFeatureOn, type FeatureTree } from './featureGate.ts'
+
+/** Feature id the Remote screen, dot and Settings rows check (backend `remote::FEATURE`). */
+export const REMOTE_FEATURE = 'remote.remote_control'
+
+/**
+ * Whether the sidebar dot may ask `remote_status`: only while Remote is switched on.
+ * A locked module, or a tree not loaded yet, counts as off, so nothing polls for a
+ * feature the user cannot reach.
+ */
+export function shouldWatchRemote(tree: FeatureTree): boolean {
+  return isFeatureOn(tree, REMOTE_FEATURE)
+}
 
 /** The `RemoteStatus` fields the dot reads (see stores/remoteControl.ts). */
 export interface RemoteDotStatus {

@@ -1,4 +1,4 @@
-// Wire types for Settings → Devices → Backup (file backup). Mirrors
+// Wire types for Settings → Backup & restore (file backup). Mirrors
 // `src-tauri/src/commands/settings_backup.rs`.
 
 import { formatDateTimeFull } from './dateFormat.ts'

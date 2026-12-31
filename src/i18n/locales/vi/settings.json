@@ -12,7 +12,8 @@
     "memory": "Memory",
     "limits": "Giới hạn",
     "routing": "Định tuyến model",
-    "devices": "Thiết bị",
+    "backup": "Sao lưu & khôi phục",
+    "devices": "Điều khiển từ xa",
     "features": "Tính năng",
     "connections": "Kết nối",
     "mcp": "MCP",
@@ -25,10 +26,6 @@
     "ai": "AI",
     "connections": "Kết nối",
     "system": "Hệ thống"
-  },
-  "devicesTabs": {
-    "remote": "Điều khiển từ xa",
-    "backup": "Sao lưu"
   },
   "devicesBeta": {
     "notice": "Điều khiển từ xa đang tắt trong bản này: relay chưa được triển khai và test đầy đủ. Tính năng sẽ được mở lại khi sẵn sàng. Sao lưu vẫn dùng bình thường."

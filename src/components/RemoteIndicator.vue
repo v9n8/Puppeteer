@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'radix-vue'
@@ -8,8 +8,9 @@ import { BetaBadge, Button } from '@/components/ui'
 import { popoverContent } from '@/components/ui/calendarStyles'
 import { useEscapeClose } from '@/composables/useEscapeClose'
 import { useToast } from '@/composables/useToast'
+import { useFeaturesStore } from '@/stores/features'
 import { useRemoteControlStore } from '@/stores/remoteControl'
-import { REMOTE_DOT_CLASS, isControlled, phoneControlled, remoteTone } from '@/lib/remoteIndicator'
+import { REMOTE_DOT_CLASS, isControlled, phoneControlled, remoteTone, shouldWatchRemote } from '@/lib/remoteIndicator'
 import RemoteSessionModal from '@/components/remote/RemoteSessionModal.vue'
 
 /**
@@ -18,7 +19,8 @@ import RemoteSessionModal from '@/components/remote/RemoteSessionModal.vue'
  * cuts the controller off and rotates its session token away, so it has to sign in
  * again), "Pair a device…" and a Settings link.
  *
- * Hidden while Remote Control is off.
+ * Hidden while Remote Control is off; while its feature switch is off it does not even ask
+ * for the status.
  */
 
 /** `compact`: just the dot, in the icon rail. */
@@ -28,6 +30,7 @@ const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const store = useRemoteControlStore()
+const features = useFeaturesStore()
 const { toast } = useToast()
 const open = ref(false)
 useEscapeClose(open)
@@ -39,7 +42,9 @@ const pairRunId = ref<string | null>(null)
 
 const status = computed(() => store.status)
 const tone = computed(() => remoteTone(status.value))
-const visible = computed(() => tone.value !== 'off')
+const watching = computed(() => shouldWatchRemote(features.tree))
+// The last status may be stale once the switch goes off: the switch decides first.
+const visible = computed(() => watching.value && tone.value !== 'off')
 
 const relayLine = computed(() => {
   const s = status.value
@@ -80,9 +85,10 @@ function openSettings() {
 }
 
 let stopWatch: (() => void) | null = null
-onMounted(() => {
-  stopWatch = store.watchStatus()
-})
+watch(watching, (on) => {
+  stopWatch?.()
+  stopWatch = on ? store.watchStatus() : null
+}, { immediate: true })
 onBeforeUnmount(() => stopWatch?.())
 </script>
 

@@ -55,7 +55,7 @@ onMounted(async () => {
         // Re-checked: the payload crossed a window boundary.
         const p = e.payload ?? {}
         void view.value?.openPlace(settingsPlaceFromRoute({ section: p.section }, {
-          tab: p.devicesTab ?? p.shortcutsTab,
+          tab: p.shortcutsTab,
           type: p.connectionsFilter,
           release: p.release,
           id: p.mcpServerId,

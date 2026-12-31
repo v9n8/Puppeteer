@@ -118,15 +118,18 @@ export const SETTINGS_SEARCH_ROWS: Record<SettingsSectionId, SearchRow[]> = {
   mcp: [
     { id: 'mcp-servers', labelKey: 'settings.search.rows.mcpServers', keywordsKey: kw('mcp') },
   ],
+  // Id kept from when Backup was a tab of Devices, so old `?row=devices-backup` links still land.
+  backup: [
+    { id: 'devices-backup', labelKey: 'settings.backup.title', keywordsKey: kw('backup') },
+  ],
   devices: [
     { id: 'devices-relayUrl', labelKey: 'remote.settings.relayUrl', keywordsKey: kw('relay'), module: 'remote' },
     { id: 'devices-authToken', labelKey: 'remote.settings.authToken', keywordsKey: kw('relay'), module: 'remote' },
     { id: 'devices-deviceName', labelKey: 'remote.settings.deviceName', module: 'remote' },
     { id: 'devices-masterPassword', labelKey: 'remote.settings.masterPassword', module: 'remote' },
     { id: 'devices-legacyLoginSalt', labelKey: 'remote.settings.legacySalt', module: 'remote' },
-    { id: 'devices-remoteKeepAwake', labelKey: 'remote.settings.keepAwake', tab: 'remote', module: 'remote' },
+    { id: 'devices-remoteKeepAwake', labelKey: 'remote.settings.keepAwake', module: 'remote' },
     { id: 'devices-checkRelay', labelKey: 'remote.settings.checkRelay', keywordsKey: kw('relay'), module: 'remote' },
-    { id: 'devices-backup', labelKey: 'settings.backup.title', tab: 'backup', keywordsKey: kw('backup') },
   ],
   storage: [
     { id: 'storage-days', labelKey: 'storageCleanup.settings.days', keywordsKey: kw('storage') },

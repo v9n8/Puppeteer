@@ -12,7 +12,8 @@
     "memory": "Memory",
     "limits": "Limits",
     "routing": "Routing",
-    "devices": "Devices",
+    "backup": "Backup & restore",
+    "devices": "Remote control",
     "features": "Features",
     "connections": "Connections",
     "mcp": "MCP",
@@ -25,10 +26,6 @@
     "ai": "AI",
     "connections": "Connections",
     "system": "System"
-  },
-  "devicesTabs": {
-    "remote": "Remote Control",
-    "backup": "Backup"
   },
   "devicesBeta": {
     "notice": "Remote Control is turned off in this release: the relay is not deployed or fully tested yet. It will come back once ready. Backup works as usual."

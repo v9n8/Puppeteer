@@ -1,4 +1,4 @@
-// Wire types and pure rules for Settings → Devices → Backup → Automatic backup. Mirrors
+// Wire types and pure rules for Settings → Backup & restore → Automatic backup. Mirrors
 // `src-tauri/src/commands/settings_backup/auto.rs`.
 
 export type AutoBackupInterval = 'daily' | 'weekly'

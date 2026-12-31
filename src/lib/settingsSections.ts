@@ -1,6 +1,6 @@
 import {
   Cpu, Palette, Sparkles, Plug, Gauge, Radio,
-  ToggleRight, Keyboard, Languages, Brain, Flag, Info, Boxes, Server, Route, HardDrive,
+  ToggleRight, Keyboard, Languages, Brain, Flag, Info, Boxes, Server, Route, HardDrive, ArchiveRestore,
 } from 'lucide-vue-next'
 import { MessageSquareText } from 'lucide-vue-next'
 import { filterByFeature, type FeatureTree } from './featureGate.ts'
@@ -46,7 +46,10 @@ export const SETTINGS_SECTIONS = [
   { id: 'connections', group: 'connections', labelKey: 'settings.sections.connections', icon: Plug },
   // MCP servers, defined once for the app (V3-51); per Project they are switched in Project > Connections.
   { id: 'mcp', group: 'connections', labelKey: 'settings.sections.mcp', icon: Server },
-  { id: 'devices', group: 'system', labelKey: 'settings.sections.devices', icon: Radio, beta: 'remote' },
+  // Was the Backup tab of Devices; old `?tab=backup` / `?section=sync` links land here.
+  { id: 'backup', group: 'system', labelKey: 'settings.sections.backup', icon: ArchiveRestore },
+  // Remote control only, until it gets its own screen; hidden while Remote is off or locked.
+  { id: 'devices', group: 'system', labelKey: 'settings.sections.devices', icon: Radio, beta: 'remote', feature: 'remote.remote_control' },
   // Auto-clean age of old files (storage_cleanup); the overview is on the Stats page.
   { id: 'storage', group: 'system', labelKey: 'settings.sections.storage', icon: HardDrive },
   { id: 'about', group: 'system', labelKey: 'settings.sections.about', icon: Info },
@@ -89,7 +92,6 @@ export function settingsNav<S extends { group: SettingsGroupId; feature?: string
 /** Where a Settings link lands: the section, plus the tab or filter it implies. */
 export interface SettingsPlace {
   section: SettingsSectionId
-  devicesTab?: 'remote' | 'backup'
   shortcutsTab?: 'palette' | 'keymap'
   connectionsFilter?: ConnectionTypeId
   /** MCP: the server to select (`?id=`), or the add form (`?new=1`). */
@@ -108,15 +110,15 @@ export function featuresPlace(ids: string[]): SettingsPlace {
   return ids.length ? { section: 'features', features: [...ids] } : { section: 'features' }
 }
 
-// Remote Control and Backup (once Sync) were sections of their own: now tabs of `devices`.
-const DEVICES_TAB_OF: Record<string, 'remote' | 'backup'> = { remote: 'remote', sync: 'backup', backup: 'backup' }
 // The command palette and Keyboard shortcuts were sections of their own: now tabs of `shortcuts`.
 const SHORTCUTS_TAB_OF: Record<string, 'palette' | 'keymap'> = { palette: 'palette', keymap: 'keymap' }
 // Claude Accounts and Engine Paths were sections of their own: now the engine cards of `engines`.
 // Usage & Budget, then AI › Sessions, are now AI › Limits. Notes' only option moved into the
-// Notes screen: its old links open Features, where the note switches are.
+// Notes screen: its old links open Features, where the note switches are. Remote Control lives
+// in `devices`; Backup (once Sync) has its own section again.
 const MERGED_INTO: Record<string, SettingsSectionId> = {
   claude: 'engines', engine: 'engines', usage: 'limits', sessions: 'limits', notes: 'features',
+  remote: 'devices', sync: 'backup',
 }
 
 /**
@@ -127,7 +129,6 @@ const MERGED_INTO: Record<string, SettingsSectionId> = {
 export function resolveSettingsPlace(target: unknown): SettingsPlace | null {
   if (typeof target !== 'string') return null
   const id = MERGED_INTO[target] ?? target
-  if (DEVICES_TAB_OF[id]) return { section: 'devices', devicesTab: DEVICES_TAB_OF[id] }
   if (SHORTCUTS_TAB_OF[id]) return { section: 'shortcuts', shortcutsTab: SHORTCUTS_TAB_OF[id] }
   if (isConnectionTypeId(id)) return { section: 'connections', connectionsFilter: id }
   return isSettingsSectionId(id) ? { section: id } : null
@@ -138,7 +139,7 @@ export function isSettingsSectionId(id: unknown): id is SettingsSectionId {
   return typeof id === 'string' && SETTINGS_SECTIONS.some((s) => s.id === id)
 }
 
-/** A Settings route: `/settings/<section>` plus its query (`?tab=` of Devices, `?type=` of Connections, …). */
+/** A Settings route: `/settings/<section>` plus its query (`?tab=` of Shortcuts, `?type=` of Connections, …). */
 export interface SettingsLocation {
   path: string
   query: Record<string, string>
@@ -147,7 +148,6 @@ export interface SettingsLocation {
 /** The route of a place; `extra` carries the caller's other query keys (`?new=1`…). */
 export function settingsLocation(place: SettingsPlace, extra: Record<string, string> = {}): SettingsLocation {
   const query = { ...extra }
-  if (place.devicesTab) query.tab = place.devicesTab
   if (place.shortcutsTab) query.tab = place.shortcutsTab
   if (place.connectionsFilter) query.type = place.connectionsFilter
   if (place.mcpServerId) query.id = place.mcpServerId
@@ -178,8 +178,8 @@ export function mcpLegacyLocation(query: Record<string, unknown>, id?: string): 
 
 /**
  * Where an old `/settings?section=<id>` link goes: the section's route, old ids
- * through resolveSettingsPlace (`github` → Connections `?type=github`, `remote` →
- * Devices `?tab=remote`…). No or an unknown id → General. The link's other query
+ * through resolveSettingsPlace (`github` → Connections `?type=github`, `sync` →
+ * Backup…). No or an unknown id → General. The link's other query
  * keys are kept, so the caller's intent (`?new=1`) survives.
  */
 export function settingsRedirect(query: Record<string, unknown>): SettingsLocation {
@@ -208,13 +208,14 @@ const ROW_ID = /^[\w.-]{1,64}$/
 
 /**
  * The place `/settings/:section` shows. An old id in the path resolves like a
- * deep link; an unknown one shows General. `?tab=` / `?type=` pick the Devices or
- * Shortcuts tab, or the Connections filter; `?id=` / `?new=1` the MCP selection;
+ * deep link; an unknown one shows General. `?tab=` / `?type=` pick the Shortcuts
+ * tab or the Connections filter (old Devices `?tab=backup` opens Backup); `?id=` / `?new=1` the MCP selection;
  * `?feature=` the Features switches to open and light; `?row=` the row to light in any section.
  */
 export function settingsPlaceFromRoute(params: Record<string, unknown>, query: Record<string, unknown>): SettingsPlace {
   const place: SettingsPlace = { ...(resolveSettingsPlace(params.section) ?? { section: 'general' }) }
-  if (place.section === 'devices' && (query.tab === 'remote' || query.tab === 'backup')) place.devicesTab = query.tab
+  // Backup was a tab of Devices: its old links (the tab, or its card's row) keep landing on it.
+  if (place.section === 'devices' && (query.tab === 'backup' || query.row === 'devices-backup')) place.section = 'backup'
   if (place.section === 'shortcuts' && (query.tab === 'palette' || query.tab === 'keymap')) place.shortcutsTab = query.tab
   if (place.section === 'connections' && isConnectionTypeId(query.type)) place.connectionsFilter = query.type
   if (place.section === 'mcp' && typeof query.id === 'string' && query.id) place.mcpServerId = query.id

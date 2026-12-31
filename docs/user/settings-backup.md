@@ -4,7 +4,7 @@
 Carry your whole Puppeteer setup to another machine in one file, and keep automatic copies of it.
 
 ## How to use
-Open **Settings → Devices**. The backup is the **File backup** card (export and import) and the **Automatic backup** card. The backup writes a local file and does not need Remote Control, so it works while Remote Control is turned off.
+Open **Settings → Backup & restore**. The backup is the **File backup** card (export and import) and the **Automatic backup** card.
 
 **Export**
 1. Press **Export** and pick where to save the `*.puppeteer-backup` file.
@@ -31,7 +31,7 @@ Open **Settings → Devices**. The backup is the **File backup** card (export an
 - The file holds your notes: keep it private.
 
 ## Related settings
-**Settings → Devices**. The automatic folder and its password stay on this machine and are not part of a backup.
+**Settings → Backup & restore**. The automatic folder and its password stay on this machine and are not part of a backup.
 
 ## Claude and Codex, and OS
 Claude and Codex accounts travel as details only; the sign-in does not. The backup file is the same on every OS; project paths under the old home folder are moved under this machine's home.

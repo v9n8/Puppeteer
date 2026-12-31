@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Settings → Devices → Backup → Automatic backup: the same file as a manual export, written on a
+// Settings → Backup & restore → Automatic backup: the same file as a manual export, written on a
 // schedule into a folder the user picks. Every setting is per computer (never in a backup); the
 // password for the secrets lives in the OS secret store, never in the UI after it is set.
 import { computed, onMounted, onUnmounted, ref, useId } from 'vue'

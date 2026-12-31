@@ -4,7 +4,7 @@
 // each section is found by its own name on top of them, and each Features switch from the tree.
 import { foldText } from './commandPalette.ts'
 import {
-  featureLabelKey, featureRows, filterByFeature, isFeatureOn, isModuleAvailable, type FeatureTree,
+  featureLabelKey, featureRows, filterByFeature, isFeatureOn, isFeatureUnavailable, isModuleAvailable, type FeatureTree,
 } from './featureGate.ts'
 import { featureRowId, switchesToFlip } from './featureHint.ts'
 import type { SearchRow } from './settingsSearchRows.ts'
@@ -16,7 +16,6 @@ export const MAX_SEARCH_RESULTS = 20
 /** i18n key of a tab's name, for the "Group › Section › Tab" path of a result. */
 export const TAB_LABEL_KEY: Partial<Record<SettingsSectionId, Record<string, string>>> = {
   shortcuts: { palette: 'settings.shortcuts.tabs.palette', keymap: 'settings.shortcuts.tabs.keymap' },
-  devices: { remote: 'settings.devicesTabs.remote', backup: 'settings.devicesTabs.backup' },
   limits: {
     context: 'settings.sessions.contextTitle',
     quota: 'settings.sessions.quotaTitle',
@@ -60,7 +59,7 @@ export interface SearchEntry {
  * Entries for every section (by name), every declared row and, right after the
  * rows of Features, every module and visible switch of `tree`. A row of a module
  * the tree does not offer (locked off, or the tree not loaded) is left out, as
- * its screen does not show it.
+ * its screen does not show it; so is a section whose own switch is locked off.
  */
 export function settingsSearchIndex(
   sections: readonly SectionLike[],
@@ -71,6 +70,8 @@ export function settingsSearchIndex(
 ): SearchEntry[] {
   const out: SearchEntry[] = []
   for (const s of sections) {
+    // A section behind a locked switch: nothing turns it on, so it would lead nowhere.
+    if (s.feature && isFeatureUnavailable(tree, s.feature)) continue
     const sectionName = t(s.labelKey)
     const base = { section: s.id, group: s.group, sectionLabelKey: s.labelKey, feature: s.feature }
     out.push({
