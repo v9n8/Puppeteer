@@ -420,7 +420,7 @@
   },
   "backup": {
     "title": "Sao lưu ra file",
-    "help": "Xuất toàn bộ cấu hình Puppeteer ra một file và nhập trên máy khác: cài đặt, thư viện Skills / Rules kèm nhóm, MCP server, VPS server, tài khoản (GitHub, GitLab, AWS, Azure, Google, Claude), ghi chú và Project (repo, Skills / Rules / nhóm, MCP và VPS server đã bật, tài khoản gắn kèm). Lịch sử Session vẫn ở máy này.",
+    "help": "Xuất toàn bộ cấu hình Puppeteer ra một file và nhập trên máy khác: cài đặt, thư viện Skills / Rules kèm nhóm, MCP server, máy chủ SSH, tài khoản (GitHub, GitLab, AWS, Azure, Google, Claude), ghi chú và Project (repo, Skills / Rules / nhóm, MCP và máy chủ SSH đã bật, tài khoản gắn kèm). Lịch sử Session vẫn ở máy này.",
     "exportFailed": "Không xuất được bản sao lưu.",
     "readFailed": "Không đọc được file sao lưu.",
     "importFailed": "Không nhập được bản sao lưu.",
@@ -471,7 +471,7 @@
       "agents": "Agent",
       "commands": "Command",
       "mcpServers": "MCP server",
-      "vpsServers": "VPS server",
+      "vpsServers": "Máy chủ SSH",
       "githubAccounts": "Tài khoản GitHub",
       "gitlabAccounts": "Tài khoản GitLab",
       "awsAccounts": "Tài khoản AWS",
