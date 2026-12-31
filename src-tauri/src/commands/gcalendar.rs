@@ -62,6 +62,10 @@ pub struct CalendarMeta {
     pub access_role: Option<String>,
 }
 
+#[path = "gcalendar_event.rs"]
+mod event;
+pub use event::{CalAttendee, CalReminders};
+
 /// A single (flattened) calendar event across accounts/calendars.
 #[derive(Serialize)]
 pub struct CalEvent {
@@ -84,6 +88,15 @@ pub struct CalEvent {
     /// Google Meet / video-conference join URL, if any.
     pub meet_link: Option<String>,
     pub attachments: Vec<CalAttachment>,
+    pub attendees: Vec<CalAttendee>,
+    pub organizer_email: Option<String>,
+    /// Id of the series when this is one instance of a recurring event.
+    pub recurring_event_id: Option<String>,
+    /// `start.timeZone` (IANA); None for all-day events or when Google omits it.
+    pub time_zone: Option<String>,
+    pub reminders: Option<CalReminders>,
+    /// The calendar owner's own `response_status`; None when they are not on the guest list.
+    pub self_response: Option<String>,
 }
 
 /// A Google Drive (or other) file attached to an event.
@@ -182,6 +195,14 @@ struct EventEntry {
     conference_data: Option<ConferenceData>,
     #[serde(default)]
     attachments: Vec<AttachmentEntry>,
+    #[serde(default)]
+    attendees: Vec<event::AttendeeEntry>,
+    #[serde(default)]
+    organizer: Option<event::OrganizerEntry>,
+    #[serde(default, rename = "recurringEventId")]
+    recurring_event_id: Option<String>,
+    #[serde(default)]
+    reminders: Option<event::RemindersEntry>,
 }
 
 #[derive(Deserialize)]
@@ -190,6 +211,8 @@ struct EventDateTime {
     date_time: Option<String>,
     #[serde(default)]
     date: Option<String>,
+    #[serde(default, rename = "timeZone")]
+    time_zone: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -271,9 +294,27 @@ pub struct EventDateTimePayload {
     pub time_zone: Option<String>,
 }
 
+/// PATCH replaces the attendee list, so a kept guest comes back with its
+/// fields; a new guest carries only `email`.
 #[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Attendee {
     pub email: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub display_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub response_status: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub organizer: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub optional: Option<bool>,
+    /// Google ignores it after the first add; resent so a room never reads as a person.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resource: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub comment: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub additional_guests: Option<i64>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -281,7 +322,9 @@ pub struct Attendee {
 pub struct Reminders {
     /// false when custom overrides are supplied; true to use calendar defaults.
     pub use_default: bool,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    /// Always sent, even empty: a PATCH merges objects, so a missing list would
+    /// keep the old overrides.
+    #[serde(default)]
     pub overrides: Vec<ReminderOverride>,
 }
 
@@ -586,6 +629,8 @@ fn map_event_entry(
             icon_link: a.icon_link,
         })
         .collect();
+    let time_zone = ev.start.as_ref().and_then(|s| s.time_zone.clone());
+    let people = event::people(ev.attendees, ev.organizer);
     Some(CalEvent {
         id: ev.id,
         account_id: account_id.to_string(),
@@ -602,6 +647,12 @@ fn map_event_entry(
         description: ev.description,
         meet_link,
         attachments,
+        attendees: people.attendees,
+        organizer_email: people.organizer_email,
+        recurring_event_id: ev.recurring_event_id,
+        time_zone,
+        reminders: ev.reminders.map(event::reminders),
+        self_response: people.self_response,
     })
 }
 

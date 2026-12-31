@@ -239,8 +239,6 @@ test('UR-37: remaining screens put their explanations behind an InfoTip and drop
     ['components/stats/StorageTab.vue', 'storageCleanup.viewOnly.note'],
     ['components/prInbox/PrInboxBotAccountsModal.vue', 'prInbox.botAccounts.hint'],
     ['components/ImageCompareView.vue', 'files.compare.hint'],
-    ['components/calendar/EventEditorModal.vue', 'calendar.editor.attendeesEditHint'],
-    ['components/calendar/EventEditorModal.vue', 'calendar.editor.remindersEditHint'],
     ['components/calendar/EventEditorModal.vue', 'calendar.editor.recurrenceEditHint'],
   ]
   for (const [file, key] of tips) {

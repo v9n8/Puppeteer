@@ -2,9 +2,9 @@
 // Create / edit a Google Calendar event. Uses the shared UI primitives
 // (Modal/Input/Textarea/Button/Badge/AppSelect/DatePicker/TimePicker) and the
 // write actions on the googleCalendar store. Edit mode prefills the fields
-// carried by CalEvent (title, time, location, description, all-day);
-// attendees/reminders/recurrence are not carried by CalEvent so they start
-// empty and a PATCH only sends what the user changes.
+// carried by CalEvent (title, time, location, description, all-day, guests,
+// Google reminders); guests and reminders go out only when changed, since a
+// PATCH replaces the whole list. Recurrence is not carried, so it starts empty.
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Plus, X, Video, CalendarClock } from 'lucide-vue-next'
@@ -17,10 +17,13 @@ import {
   type EventPayload,
   type EventDateTimePayload,
   type EventReminderOverride,
+  type CalAttendee,
+  type CalReminders,
 } from '@/stores/googleCalendar'
 import { useToast } from '@/composables/useToast'
 import { backendErrorText } from '@/lib/backendError'
 import { parseEventTime, fmtLocal, addDays } from '@/lib/calendar'
+import { attendeeEmails, reminderRows, guestAndReminderPatch } from '@/lib/calendarEdit'
 import { DATE_PATTERNS, dateFieldFormat } from '@/lib/datePickerInput'
 import { enterUnlessIme } from '@/lib/imeKey'
 
@@ -91,6 +94,8 @@ function emptyForm(): FormState {
 
 const form = reactive<FormState>(emptyForm())
 const submitting = ref(false)
+// Guests and reminders as Google had them when the editor opened; the payload diffs against this.
+let initial: { attendees: CalAttendee[]; reminders: CalReminders | null } = { attendees: [], reminders: null }
 
 // ── Pickers (writable calendars only) ─────────────────────────────────────
 const writableAccountOptions = computed(() => {
@@ -127,6 +132,7 @@ watch(
 // ── Reset / prefill whenever the modal opens ──────────────────────────────
 function reset() {
   Object.assign(form, emptyForm())
+  initial = { attendees: [], reminders: null }
 
   if (props.mode === 'edit' && props.event) {
     const ev = props.event
@@ -143,6 +149,9 @@ function reset() {
     }
     form.location = ev.location ?? ''
     form.description = ev.description ?? ''
+    initial = { attendees: ev.attendees, reminders: ev.reminders }
+    form.attendees = attendeeEmails(ev.attendees)
+    form.reminders = reminderRows(ev.reminders)
     return
   }
 
@@ -300,13 +309,7 @@ function buildPayload(): EventPayload {
     end: buildEndDateTime(),
   }
 
-  if (form.attendees.length) {
-    payload.attendees = form.attendees.map(email => ({ email }))
-  }
-
-  if (form.reminders.length) {
-    payload.reminders = { useDefault: false, overrides: form.reminders.map(r => ({ ...r })) }
-  }
+  Object.assign(payload, guestAndReminderPatch(initial, form.attendees, form.reminders))
 
   const rec = recurrenceLines()
   if (rec) payload.recurrence = rec
@@ -427,7 +430,7 @@ const isEdit = computed(() => props.mode === 'edit')
       </FormField>
 
       <!-- Attendees -->
-      <FormField :label="t('calendar.editor.attendees')" group :tip="isEdit ? t('calendar.editor.attendeesEditHint') : undefined">
+      <FormField :label="t('calendar.editor.attendees')" group>
         <div class="flex flex-col gap-1.5">
           <div v-if="form.attendees.length" class="flex flex-wrap gap-1.5">
             <Badge v-for="email in form.attendees" :key="email" tone="neutral" size="sm">
@@ -462,7 +465,7 @@ const isEdit = computed(() => props.mode === 'edit')
       </FormField>
 
       <!-- Reminders -->
-      <FormField :label="t('calendar.editor.reminders')" group :tip="isEdit ? t('calendar.editor.remindersEditHint') : undefined">
+      <FormField :label="t('calendar.editor.reminders')" group>
         <div class="flex flex-col gap-1.5">
           <div v-for="(r, i) in form.reminders" :key="i" class="flex items-center gap-2">
             <AppSelect

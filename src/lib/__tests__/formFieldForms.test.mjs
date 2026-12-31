@@ -56,9 +56,9 @@ test('every field of the event editor sits in a FormField', () => {
   const fields = tags(tpl, 'FormField')
   assert.equal(fields.length, 10)
   assert.equal(fields.filter((f) => /\sgroup\b/.test(f)).length, 5, 'start, end, attendees, reminders, recurrence')
-  for (const key of ['attendeesEditHint', 'remindersEditHint', 'recurrenceEditHint']) {
-    assert.ok(fields.some((f) => f.includes(`:tip="isEdit ? t('calendar.editor.${key}') : undefined"`)), key)
-  }
+  // Edit mode prefills guests and reminders, so only recurrence still explains an empty field.
+  assert.ok(fields.some((f) => f.includes(`:tip="isEdit ? t('calendar.editor.recurrenceEditHint') : undefined"`)))
+  assert.equal(fields.filter((f) => f.includes(':tip=')).length, 1, 'no tip on guests or reminders')
   assert.match(tpl, /@keydown\.enter="enterUnlessIme\(\$event, addAttendee\)"/)
   assert.match(tpl, /:disabled="!canSubmit"/)
   assert.match(tpl, /<span v-if="firstError" class="mr-auto text-xs text-destructive">\{\{ firstError \}\}<\/span>/)

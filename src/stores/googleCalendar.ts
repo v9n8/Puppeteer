@@ -68,6 +68,14 @@ export interface EventDateTimePayload {
 }
 export interface EventAttendee {
   email: string
+  // A kept guest is sent back whole: PATCH replaces the attendee list.
+  displayName?: string
+  responseStatus?: CalResponseStatus
+  organizer?: boolean
+  optional?: boolean
+  resource?: boolean
+  comment?: string
+  additionalGuests?: number
 }
 export interface EventReminderOverride {
   method: 'email' | 'popup'
@@ -123,6 +131,35 @@ export interface CalEvent {
   description: string | null
   meet_link: string | null
   attachments: CalAttachment[]
+  attendees: CalAttendee[]
+  organizer_email: string | null
+  /** Id of the series when this is one instance of a recurring event. */
+  recurring_event_id: string | null
+  /** `start.timeZone` (IANA); null for all-day events or when Google omits it. */
+  time_zone: string | null
+  reminders: CalReminders | null
+  /** The calendar owner's own `response_status`; null when they are not on the guest list. */
+  self_response: string | null
+}
+
+export type CalResponseStatus = 'needsAction' | 'declined' | 'tentative' | 'accepted'
+
+export interface CalAttendee {
+  email: string
+  display_name: string | null
+  response_status: CalResponseStatus
+  organizer: boolean
+  is_self: boolean
+  optional: boolean
+  /** A room or other resource, not a person. */
+  resource: boolean
+  comment: string | null
+  additional_guests: number
+}
+
+export interface CalReminders {
+  use_default: boolean
+  overrides: EventReminderOverride[]
 }
 
 export interface CalAttachment {
