@@ -207,6 +207,11 @@ pub struct AppSettings {
     /// Machine state, not in a backup.
     #[serde(rename = "calendar.reminder_blocked")]
     pub calendar_reminder_blocked: String,
+    /// `"<accountId>|<calendarId>"` the user last created an event in: the event editor's and
+    /// quick create's default calendar ("" = the first writable account's primary).
+    /// Machine state, not in a backup: an import can give an account a new id.
+    #[serde(rename = "calendar.last_calendar")]
+    pub calendar_last_calendar: String,
 }
 
 /// [`AppSettings::claude_fallback_model`] while the key is unset.
@@ -387,6 +392,7 @@ pub(crate) async fn read_settings(db: &Db) -> Result<AppSettings, String> {
         calendar_reminder_lead_minutes: String::new(),
         calendar_remind_all_day: String::new(),
         calendar_reminder_blocked: String::new(),
+        calendar_last_calendar: String::new(),
     };
 
     for row in rows {
@@ -467,6 +473,7 @@ pub(crate) async fn read_settings(db: &Db) -> Result<AppSettings, String> {
             "calendar.reminder_lead_minutes" => settings.calendar_reminder_lead_minutes = value,
             "calendar.remind_all_day" => settings.calendar_remind_all_day = value,
             "calendar.reminder_blocked" => settings.calendar_reminder_blocked = value,
+            "calendar.last_calendar" => settings.calendar_last_calendar = value,
             _ => {}
         }
     }

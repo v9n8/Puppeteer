@@ -52,12 +52,7 @@ const whenText = computed(() => {
   })
 })
 
-// Read loosely: the settings type lists the key only once the backend declares it; until
-// then it reads as unset and the default below applies.
-const lastCalendar = computed(() => {
-  const settings: Partial<Record<string, string>> = { ...appSettings.settings }
-  return settings[LAST_CALENDAR_SETTING]
-})
+const lastCalendar = computed(() => appSettings.settings?.[LAST_CALENDAR_SETTING])
 const calendarKey = computed(() => quickCreateDefaultCalendar(store.writableCalendars, lastCalendar.value, store.accounts))
 const calendar = computed(() => {
   const key = splitCalendarKey(calendarKey.value)

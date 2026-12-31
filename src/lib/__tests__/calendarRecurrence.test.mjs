@@ -309,10 +309,14 @@ test('the editor asks the scope before writing and sends the computed options', 
   assert.ok(ask > 0, 'asks the scope')
   assert.ok(ask < src.indexOf('submitting.value = true'), 'before anything is sent')
   assert.match(src, /if \(!choice\) return\n/)
-  assert.match(src, /props\.event\?\.recurring_event_id/)
+  assert.match(src, /const instance = computed\(\(\) => !!editing\.value\?\.recurring_event_id\)/)
   assert.match(src, /seriesPayload\(before, payload, props\.event!\.time_zone\)/)
-  assert.match(src, /const sendUpdates = defaultSendUpdates\(before, \{/)
-  assert.match(src, /store\.createEvent\(form\.accountId, form\.calendarId, payload, \{ sendUpdates \}\)/)
+  // The footer box decides; its default is GC-06's rule on what the edit sends.
+  assert.match(src, /defaultSendUpdates\(before, writeSnapshot\(payloadFor\(''\), people\(\), form\.meet\)\) === 'all'/)
+  // Untouched, the rule judges the payload actually sent (after seriesPayload).
+  assert.match(src, /const sendUpdates = saveSendUpdates\(sendTouched\.value \? sendChoice\.value : null, before, payload, people\(\), form\.meet\)/)
+  assert.ok(src.indexOf('const sendUpdates = saveSendUpdates(') > src.indexOf('payload = seriesPayload(before, payload'))
+  assert.match(src, /store\.createEvent\(cal\.accountId, cal\.calendarId, payload, \{ sendUpdates \}\)/)
   assert.match(src, /payload,\n\s*\{ sendUpdates, scope \},\n\s*\)/)
   assert.match(src, /<EventScopeDialog mode="save" :open="!!scopeAsk"/)
 })

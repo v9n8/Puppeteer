@@ -16,12 +16,13 @@ test('the event editor ignores overlay clicks but still closes on Esc, X and Can
   const src = read('components/calendar/EventEditorModal.vue')
   const modal = src.match(/<Modal\b[^>]*>/)?.[0] ?? ''
   assert.match(modal, /:dismiss-on-overlay="false"/, 'a stray click outside does not dismiss')
-  assert.match(modal, /@close="emit\('close'\)"/, 'Esc and the X still close')
-  assert.match(src, /@click="emit\('close'\)">\{\{ t\('common\.cancel'\) \}\}/, 'Cancel still closes')
+  // Through requestClose: it closes at once, or asks first when the form changed.
+  assert.match(modal, /@close="requestClose"/, 'Esc and the X still close')
+  assert.match(src, /@click="requestClose">\{\{ t\('common\.cancel'\) \}\}/, 'Cancel still closes')
 })
 
 const FORMS = [
-  ['components/calendar/EventEditorModal.vue', 4, 2],
+  ['components/calendar/EventEditorModal.vue', 2, 2],
   ['components/mcp/McpServerDetail.vue', 1, 0],
   ['components/servers/ServerDetail.vue', 0, 0],
 ]
@@ -48,8 +49,18 @@ test('every AppSelect and DatePicker in the forms carries an aria-label or a For
   }
 })
 
-test('the event editor names every field through FormField', () => {
-  assert.doesNotMatch(template(read('components/calendar/EventEditorModal.vue')), /<label\b/)
+test('the event editor names every field: its own aria-label, or a label pointing at its checkbox', () => {
+  for (const path of ['EventEditorModal', 'RecurrencePicker', 'TimeZoneSelect'].map((n) => `components/calendar/${n}.vue`)) {
+    const tpl = template(read(path))
+    for (const m of tpl.matchAll(/<(Input|Textarea|AppSelect|DatePicker|TimePicker)\b[^>]*>/g)) {
+      assert.match(m[0], /\s:aria-label=/, `${path}: ${m[0].slice(0, 50)} has aria-label`)
+    }
+    for (const label of tpl.match(/<label\b[\s\S]*?<\/label>/g) ?? []) {
+      const forAttr = label.match(/^<label\b(?:[^>"]|"[^"]*")*\s:for="([^"]+)"/)?.[1]
+      const named = forAttr ? new RegExp(`<Checkbox\\b[^>]*\\s:id="${forAttr}"`).test(label) : /<input\b[^>]*type="radio"/.test(label)
+      assert.ok(named, `${path}: ${label.slice(0, 60)} wraps its field`)
+    }
+  }
 })
 
 test('every field of the forms is named: by its FormField, its own aria-label, or a label that wraps it', () => {

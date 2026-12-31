@@ -269,7 +269,7 @@ fn the_series_is_read_in_the_zone_of_the_change() {
 }
 
 #[tokio::test]
-async fn an_instance_update_sends_the_payload_unchanged() {
+async fn an_instance_update_sends_the_payload_without_a_request() {
     let payload = EventPayload {
         summary: Some("Renamed".into()),
         start: Some(timed("2026-12-30T15:00:00", HCM)),
@@ -281,7 +281,11 @@ async fn an_instance_update_sends_the_payload_unchanged() {
         .await
         .unwrap();
     assert_eq!(id, "S_20261230T063000Z");
-    assert_eq!(body, serde_json::to_value(&payload).unwrap());
+    // The payload as is, plus the other kind of time cleared (see `clear_other_kind`).
+    let mut want = serde_json::to_value(&payload).unwrap();
+    want["start"]["date"] = Value::Null;
+    want["end"]["date"] = Value::Null;
+    assert_eq!(body, want);
 }
 
 #[tokio::test]
@@ -290,4 +294,21 @@ async fn an_instance_delete_targets_the_given_id() {
         .await
         .unwrap();
     assert_eq!(id, "S_20261230T063000Z");
+}
+
+#[test]
+fn an_occurrence_update_clears_the_other_kind_of_time() {
+    let mut body = json!({ "start": { "date": "2026-12-30" }, "end": { "date": "2026-12-31" }, "summary": "x" });
+    clear_other_kind(&mut body);
+    assert_eq!(body["start"], json!({ "date": "2026-12-30", "dateTime": null, "timeZone": null }));
+    assert_eq!(body["end"], json!({ "date": "2026-12-31", "dateTime": null, "timeZone": null }));
+
+    let mut body = json!({ "start": { "dateTime": "2026-12-30T14:00:00", "timeZone": NY } });
+    clear_other_kind(&mut body);
+    assert_eq!(body["start"], json!({ "dateTime": "2026-12-30T14:00:00", "timeZone": NY, "date": null }));
+
+    // No new time: nothing is added.
+    let mut body = json!({ "summary": "x" });
+    clear_other_kind(&mut body);
+    assert_eq!(body, json!({ "summary": "x" }));
 }

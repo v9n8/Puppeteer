@@ -9,11 +9,10 @@ const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), '
 const template = (src) => src.slice(src.indexOf('<template>'))
 const count = (src, re) => (src.match(re) ?? []).length
 
-// Full-row switches in popovers / the event editor, per file.
+// Full-row switches in popovers, per file (the event editor's all-day and email boxes are checkboxes).
 const ROWS = {
   'components/calendar/CalendarPicker.vue': 2,
   'components/prInbox/PrInboxDisplayPopover.vue': 2,
-  'components/calendar/EventEditorModal.vue': 2,
 }
 
 test('ToggleSwitch: `indicator` draws a hidden span and keeps the button for the normal mode', () => {

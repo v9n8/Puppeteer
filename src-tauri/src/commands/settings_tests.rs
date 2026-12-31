@@ -125,6 +125,16 @@ async fn calendar_reminder_blocked_is_machine_state() {
     assert!(!is_portable_setting("calendar.reminder_blocked"));
 }
 
+/// The last calendar names an account id, which a backup import may change: machine state.
+#[tokio::test]
+async fn calendar_last_calendar_is_empty_until_set_and_not_portable() {
+    let db = db().await;
+    assert_eq!(read_settings(&db).await.unwrap().calendar_last_calendar, "");
+    set_setting(&db, "calendar.last_calendar", "a|work").await.unwrap();
+    assert_eq!(read_settings(&db).await.unwrap().calendar_last_calendar, "a|work");
+    assert!(!is_portable_setting("calendar.last_calendar"));
+}
+
 #[tokio::test]
 async fn get_setting_reads_a_key_and_is_none_when_it_is_missing() {
     let db = db().await;

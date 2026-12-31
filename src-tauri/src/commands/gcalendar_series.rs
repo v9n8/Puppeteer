@@ -229,6 +229,22 @@ async fn get_event(
         .map_err(|e| FetchError::from_reqwest("Failed to parse event", e).into_write_error())
 }
 
+/// PATCH merges the `start` / `end` objects, so a new all-day value clears the
+/// event's `dateTime` / `timeZone` and a new timed value its `date`: an event
+/// switched between all-day and timed would otherwise keep both and be refused.
+/// Clearing a key the event does not have changes nothing.
+fn clear_other_kind(body: &mut Value) {
+    for key in ["start", "end"] {
+        let Some(at) = body.get_mut(key).and_then(Value::as_object_mut) else { continue };
+        if at.contains_key("date") {
+            at.insert("dateTime".into(), Value::Null);
+            at.insert("timeZone".into(), Value::Null);
+        } else if at.contains_key("dateTime") {
+            at.insert("date".into(), Value::Null);
+        }
+    }
+}
+
 /// The id and body of an update. `Instance` sends the payload to the given id
 /// without a request; `Series` reads the series id (and, for a time change, the
 /// series itself) from Google first.
@@ -242,6 +258,7 @@ pub(super) async fn update_target(
 ) -> Result<(String, Value), String> {
     let mut body = serde_json::to_value(payload).map_err(|e| fail(format!("could not encode the event: {e}")))?;
     if scope == Scope::Instance {
+        clear_other_kind(&mut body);
         return Ok((event_id.to_string(), body));
     }
     let probe = get_event(client, account_id, calendar_id, event_id, None).await?;

@@ -113,6 +113,8 @@ export interface AppSettings {
   'calendar.remind_all_day': string
   /** '1' while this machine refused the last calendar reminder (the bell popover's warning). */
   'calendar.reminder_blocked': string
+  /** `"<accountId>|<calendarId>"` of the last event created in the editor ('' = none); read with `quickCreateDefaultCalendar` (lib/calendarQuickCreate.ts). */
+  'calendar.last_calendar': string
 }
 
 export const useAppSettingsStore = defineStore('appSettings', () => {

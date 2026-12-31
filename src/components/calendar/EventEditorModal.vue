@@ -1,32 +1,31 @@
 <script setup lang="ts">
-// Create / edit a Google Calendar event. Uses the shared UI primitives
-// (Modal/Input/Textarea/Button/Badge/AppSelect/DatePicker/TimePicker) and the
-// write actions on the googleCalendar store. Edit mode prefills the fields
-// carried by CalEvent (title, time, location, description, all-day, guests,
-// Google reminders); guests and reminders go out only when changed, since a
-// PATCH replaces the whole list. Recurrence is not carried, so it starts empty.
-// Saving an occurrence of a recurring event asks "this event / all events"
-// first; guests are emailed only for changes that matter to them.
-import { computed, reactive, ref, watch } from 'vue'
+// Create / edit a Google Calendar event. Title, time, zone line and calendar
+// always show; every other field shows only once it has a value, and the
+// fields without one sit as chips in the "Add:" row. Moving the start keeps
+// the length. Closing with changes asks first. An edit sends only what
+// changed (lib/calendarEditor.ts): guests and reminders whole when changed,
+// since a PATCH replaces the list. Saving an occurrence of a recurring event
+// asks "this event / all events" first; the footer box decides whether guests
+// get an email (on by default for changes that matter to them).
+import { computed, nextTick, reactive, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Plus, X, Video, CalendarClock } from 'lucide-vue-next'
-import { Modal, Button, FormField, Input, Textarea, Badge, AppSelect, ToggleSwitch, TimePicker } from '@/components/ui'
+import { AlignLeft, Bell, Clock, MapPin, Plus, Repeat, Users, Video as VideoIcon, X } from 'lucide-vue-next'
+import { Modal, Button, Input, Textarea, AppSelect, Checkbox, TimePicker } from '@/components/ui'
 import DatePicker from '@/components/ui/DatePicker.vue'
 import {
   useGoogleCalendarStore,
   type CalEvent,
-  type EventPayload,
-  type EventDateTimePayload,
-  type EventReminderOverride,
   type CalAttendee,
   type CalReminders,
   type WriteScope,
 } from '@/stores/googleCalendar'
 import { useToast } from '@/composables/useToast'
+import { useConfirm } from '@/composables/useConfirm'
+import { useLastCalendar } from '@/composables/useLastCalendar'
 import { backendErrorText } from '@/lib/backendError'
-import { parseEventTime, fmtLocal, addDays } from '@/lib/calendar'
-import { attendeeEmails, reminderRows, guestAndReminderPatch } from '@/lib/calendarEdit'
-import { splitCalendarKey } from '@/lib/calendarQuickCreate'
+import { parseEventTime, fmtLocal } from '@/lib/calendar'
+import { attendeeEmails, reminderRows } from '@/lib/calendarEdit'
+import { quickCreateDefaultCalendar, quickCreateRange, splitCalendarKey } from '@/lib/calendarQuickCreate'
 import {
   defaultSendUpdates,
   guestEmails,
@@ -36,7 +35,32 @@ import {
   type ScopeChoice,
   type WriteSnapshot,
 } from '@/lib/calendarRecurrence'
+import { noRecurrence, recurrenceProblem, type RecurrenceChoice } from '@/lib/calendarRRule'
+import {
+  addChips,
+  addGuest,
+  badNewGuest,
+  buildEventPayload,
+  cloneSnapshot,
+  descriptionPrefill,
+  eventTimes,
+  fieldHasValue,
+  isDirty,
+  isNewGuest,
+  keepDuration,
+  nextDay,
+  saveSendUpdates,
+  withAllDay,
+  withEndTime,
+  writeSnapshot,
+  type EditorField,
+  type EditorSnapshot,
+  type TimeFields,
+} from '@/lib/calendarEditor'
+import { localTimeZone, originalZoneNote, zonedInstant } from '@/lib/calendarTimeZone'
 import EventScopeDialog from './EventScopeDialog.vue'
+import RecurrencePicker from './RecurrencePicker.vue'
+import TimeZoneSelect from './TimeZoneSelect.vue'
 import { DATE_PATTERNS, dateFieldFormat } from '@/lib/datePickerInput'
 import { enterUnlessIme } from '@/lib/imeKey'
 
@@ -59,107 +83,108 @@ const emit = defineEmits<{
 }>()
 
 const store = useGoogleCalendarStore()
+const { lastCalendar, rememberCalendar } = useLastCalendar()
 const { toast } = useToast()
+const { confirm } = useConfirm()
 const { t, locale } = useI18n()
+const allDayId = useId()
+const sendId = useId()
 
-interface FormState {
-  title: string
-  accountId: string
-  calendarId: string
-  allDay: boolean
-  startDate: string
-  startTime: string
-  endDate: string
-  endTime: string
-  location: string
-  description: string
-  attendees: string[]
-  attendeeDraft: string
-  reminders: EventReminderOverride[]
-  recurrencePreset: 'none' | 'daily' | 'weekly' | 'monthly' | 'custom'
-  customRRule: string
-  addMeet: boolean
-}
+const ICON = 'mt-2 h-4 w-4 shrink-0 text-muted-foreground'
+const CHIP = 'h-7 cursor-pointer rounded-full border border-dashed border-input px-2.5 text-xs text-foreground hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring'
 
 function hhmm(d: Date): string {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
-function emptyForm(): FormState {
+function rangeFields(r: { start: Date; end: Date }): TimeFields {
+  return { allDay: false, startDate: fmtLocal(r.start), startTime: hhmm(r.start), endDate: fmtLocal(r.end), endTime: hhmm(r.end) }
+}
+
+function emptyForm(): EditorSnapshot {
   const now = new Date()
   now.setMinutes(0, 0, 0)
-  const later = new Date(now.getTime() + 60 * 60 * 1000)
   return {
     title: '',
-    accountId: '',
-    calendarId: '',
-    allDay: false,
-    startDate: fmtLocal(now),
-    startTime: hhmm(now),
-    endDate: fmtLocal(later),
-    endTime: hhmm(later),
+    calendar: '',
+    ...rangeFields(quickCreateRange(now)),
+    timeZone: localTimeZone(),
+    recurrence: noRecurrence(),
+    guests: [],
+    guestDraft: '',
+    meet: false,
     location: '',
     description: '',
-    attendees: [],
-    attendeeDraft: '',
     reminders: [],
-    recurrencePreset: 'none',
-    customRRule: '',
-    addMeet: false,
   }
 }
 
-const form = reactive<FormState>(emptyForm())
+const form = reactive<EditorSnapshot>(emptyForm())
 const submitting = ref(false)
+// The form as it opened: closing asks only when it changed, and an edit sends only what changed.
+let baseline: EditorSnapshot = cloneSnapshot(form)
 // Guests and reminders as Google had them when the editor opened; the payload diffs against this.
 let initial: { attendees: CalAttendee[]; reminders: CalReminders | null } = { attendees: [], reminders: null }
 // The event as the form first showed it (edit only); decides whether guests are emailed.
 let before: WriteSnapshot | null = null
+// Rows opened from a chip that have no value yet.
+const opened = reactive(new Set<EditorField>())
+const hadHtml = ref(false)
+const guestInput = ref(false)
+const sendTouched = ref(false)
+const sendChoice = ref(false)
+// Typed guest text Save could not add: shown as the form's error until edited.
+const draftError = ref(false)
+// The end date was moved to the next day by an end time before the start, not picked.
+let endRolled = false
 
-// ── Pickers (writable calendars only) ─────────────────────────────────────
-const writableAccountOptions = computed(() => {
-  const ids = new Set(store.writableCalendars.map(c => c.account_id))
-  return store.accounts
-    .filter(a => ids.has(a.id))
-    .map(a => ({ value: a.id, label: a.label }))
-})
+const titleEl = ref<{ $el?: HTMLElement } | null>(null)
+const guestEl = ref<{ $el?: HTMLElement } | null>(null)
+const locationEl = ref<{ $el?: HTMLElement } | null>(null)
+const descriptionEl = ref<{ $el?: HTMLElement } | null>(null)
 
+const isEdit = computed(() => props.mode === 'edit')
+const editing = computed(() => (isEdit.value ? props.event ?? null : null))
+// An occurrence of a recurring event: Google refuses a repeat rule on it.
+const instance = computed(() => !!editing.value?.recurring_event_id)
+
+// ── Calendar (writable ones, grouped by account) ──────────────────────────
 const calendarOptions = computed(() =>
-  store.writableCalendars
-    .filter(c => c.account_id === form.accountId)
-    .map(c => ({ value: c.calendar_id, label: c.summary || c.calendar_id })),
+  store.accounts.flatMap(a => {
+    const cals = store.writableCalendars.filter(c => c.account_id === a.id)
+    if (!cals.length) return []
+    return [
+      { value: `account:${a.id}`, label: a.email, header: true },
+      ...cals.map(c => ({ value: `${c.account_id}|${c.calendar_id}`, label: c.summary || c.calendar_id })),
+    ]
+  }),
 )
-
-function defaultCalendarFor(accountId: string): string {
-  const cals = store.writableCalendars.filter(c => c.account_id === accountId)
-  const primary = cals.find(c => c.primary)
-  return primary?.calendar_id ?? cals[0]?.calendar_id ?? ''
-}
-
-// When the account changes, reset the calendar to that account's primary.
-watch(
-  () => form.accountId,
-  (id) => {
-    if (!id) return
-    const stillValid = store.writableCalendars.some(
-      c => c.account_id === id && c.calendar_id === form.calendarId,
-    )
-    if (!stillValid) form.calendarId = defaultCalendarFor(id)
-  },
-)
+const accountId = computed(() => splitCalendarKey(form.calendar)?.accountId ?? editing.value?.account_id ?? '')
+const calendarLabel = computed(() => {
+  const key = splitCalendarKey(form.calendar)
+  const cal = store.calendars.find(c => c.account_id === key?.accountId && c.calendar_id === key?.calendarId)
+  const email = store.accounts.find(a => a.id === key?.accountId)?.email
+  const name = cal?.summary || editing.value?.calendar_summary || key?.calendarId
+  return name ? [name, email].filter(Boolean).join(' · ') : undefined
+})
 
 // ── Reset / prefill whenever the modal opens ──────────────────────────────
 function reset() {
   Object.assign(form, emptyForm())
   initial = { attendees: [], reminders: null }
   before = null
+  opened.clear()
+  hadHtml.value = false
+  guestInput.value = false
+  sendTouched.value = false
+  draftError.value = false
+  endRolled = false
 
-  if (props.mode === 'edit' && props.event) {
-    const ev = props.event
+  const ev = editing.value
+  if (ev) {
     const p = parseEventTime(ev)
     form.title = ev.title
-    form.accountId = ev.account_id
-    form.calendarId = ev.calendar_id
+    form.calendar = `${ev.account_id}|${ev.calendar_id}`
     form.allDay = p.allDay
     form.startDate = fmtLocal(p.start)
     form.endDate = fmtLocal(p.end)
@@ -168,69 +193,144 @@ function reset() {
       form.endTime = hhmm(p.end)
     }
     form.location = ev.location ?? ''
-    form.description = ev.description ?? ''
+    const description = descriptionPrefill(ev.description ?? '')
+    form.description = description.text
+    hadHtml.value = description.hadHtml
     initial = { attendees: ev.attendees, reminders: ev.reminders }
-    form.attendees = attendeeEmails(ev.attendees)
+    form.guests = attendeeEmails(ev.attendees)
     form.reminders = reminderRows(ev.reminders)
-    before = {
-      start: buildDateTime(form.startDate, form.startTime),
-      end: buildEndDateTime(),
-      location: form.location,
-      ...people(),
-      meet: !!ev.meet_link,
-    }
+    form.meet = !!ev.meet_link
+    baseline = cloneSnapshot(form)
+    before = { ...eventTimes(form), location: form.location, ...people(), meet: form.meet }
     return
   }
 
-  // Create mode — seed the first writable account/calendar.
-  const firstAcc = writableAccountOptions.value[0]?.value ?? ''
-  form.accountId = firstAcc
-  form.calendarId = defaultCalendarFor(firstAcc)
-
-  if (props.defaultStart) {
-    const start = props.defaultStart
-    const end = new Date(start.getTime() + 60 * 60 * 1000)
-    form.startDate = fmtLocal(start)
-    form.startTime = hhmm(start)
-    form.endDate = fmtLocal(end)
-    form.endTime = hhmm(end)
-  }
-
-  // From quick create: keep what was typed and the calendar it showed.
-  const cal = props.defaultCalendar ? splitCalendarKey(props.defaultCalendar) : null
-  if (cal && store.writableCalendars.some(c => c.account_id === cal.accountId && c.calendar_id === cal.calendarId)) {
-    form.accountId = cal.accountId
-    form.calendarId = cal.calendarId
-  }
+  if (props.defaultStart) Object.assign(form, rangeFields(quickCreateRange(props.defaultStart)))
+  // From quick create: the calendar it showed; else the last one used, else the default.
+  const writable = store.writableCalendars
+  const quick = props.defaultCalendar ?? ''
+  form.calendar = writable.some(c => `${c.account_id}|${c.calendar_id}` === quick)
+    ? quick
+    : quickCreateDefaultCalendar(writable, lastCalendar(), store.accounts)
+  // Taken before the quick-create title: closing asks before that typed title is lost.
+  baseline = cloneSnapshot(form)
   if (props.defaultTitle) form.title = props.defaultTitle
 }
 
 watch(
   () => props.open,
   (open) => {
-    if (open) reset()
+    if (!open) return
+    reset()
+    void nextTick(() => titleEl.value?.$el?.focus())
   },
 )
 
-// ── Attendees (email chips) ───────────────────────────────────────────────
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+// ── Times: the start drags the end, keeping the length ────────────────────
+const times = (): TimeFields => ({
+  allDay: form.allDay,
+  startDate: form.startDate,
+  startTime: form.startTime,
+  endDate: form.endDate,
+  endTime: form.endTime,
+})
+function moveStart(next: Pick<TimeFields, 'startDate' | 'startTime'>) {
+  Object.assign(form, keepDuration(times(), next))
+  endRolled = false
+}
+const startDate = computed({ get: () => form.startDate, set: v => moveStart({ startDate: v, startTime: form.startTime }) })
+const startTime = computed({ get: () => form.startTime, set: v => moveStart({ startDate: form.startDate, startTime: v }) })
+const endDate = computed({
+  get: () => form.endDate,
+  set: (v) => {
+    form.endDate = v
+    endRolled = false
+  },
+})
+const endTime = computed({
+  get: () => form.endTime,
+  set: (v) => {
+    const sameDay = form.endDate === form.startDate
+    Object.assign(form, withEndTime(times(), v, endRolled))
+    endRolled = form.endDate === nextDay(form.startDate) && (endRolled || sameDay)
+  },
+})
+const allDay = computed({ get: () => form.allDay, set: v => Object.assign(form, withAllDay(times(), v)) })
+// One date for a same-day timed event, as drawn; a second one once it spans days or is all-day.
+const showEndDate = computed(() => form.allDay || form.endDate !== form.startDate)
+
+const startInstant = computed(() => zonedInstant(form.startDate, form.startTime, form.timeZone))
+const originalNote = computed(() => {
+  const ev = editing.value
+  if (!ev || form.allDay) return null
+  const p = parseEventTime(ev)
+  return originalZoneNote(ev.time_zone, form.timeZone, p.start, p.end)
+})
+
+// ── Optional rows and the "Add:" chips ────────────────────────────────────
+const rowShown = (f: EditorField) => opened.has(f) || fieldHasValue(form, f)
+const chips = computed(() => addChips(form, opened, instance.value))
+
+async function openField(f: EditorField) {
+  opened.add(f)
+  if (f === 'meet') form.meet = true
+  if (f === 'recurrence') form.recurrence = { ...noRecurrence(), preset: 'weekly' }
+  if (f === 'reminders') addReminder()
+  if (f === 'guests') guestInput.value = true
+  await nextTick()
+  const field: Partial<Record<EditorField, typeof titleEl>> = { guests: guestEl, location: locationEl, description: descriptionEl }
+  field[f]?.value?.$el?.focus()
+}
+
+function clearField(f: EditorField) {
+  opened.delete(f)
+  if (f === 'meet') form.meet = false
+  if (f === 'recurrence') form.recurrence = noRecurrence()
+  if (f === 'location') form.location = ''
+  if (f === 'description') form.description = ''
+  if (f === 'reminders') form.reminders = []
+}
+
+function setRecurrence(c: RecurrenceChoice) {
+  form.recurrence = c
+  // "Does not repeat" is the same as the ✕.
+  if (c.preset === 'none') opened.delete('recurrence')
+}
+
+// ── Guests (email chips) ──────────────────────────────────────────────────
+const isNew = (email: string) => isEdit.value && isNewGuest(initial.attendees, email)
 
 function addAttendee() {
-  const email = form.attendeeDraft.trim()
-  if (!email) return
-  if (!EMAIL_RE.test(email)) {
+  const next = addGuest(form.guests, form.guestDraft)
+  if (next === 'invalid') {
     toast.error(t('calendar.editor.invalidEmail'))
     return
   }
-  if (!form.attendees.includes(email)) form.attendees.push(email)
-  form.attendeeDraft = ''
+  form.guests = next
+  form.guestDraft = ''
 }
 
-function removeAttendee(email: string) {
-  form.attendees = form.attendees.filter(e => e !== email)
+async function openGuestInput() {
+  guestInput.value = true
+  await nextTick()
+  guestEl.value?.$el?.focus()
 }
 
-// ── Reminders ─────────────────────────────────────────────────────────────
+watch(() => form.guestDraft, () => { draftError.value = false })
+
+function onGuestBlur() {
+  addAttendee()
+  if (form.guestDraft) return
+  guestInput.value = false
+  if (!form.guests.length) opened.delete('guests')
+}
+
+function removeGuest(email: string) {
+  form.guests = form.guests.filter(e => e !== email)
+  if (!form.guests.length && !guestInput.value) opened.delete('guests')
+}
+
+// ── Google reminders ──────────────────────────────────────────────────────
 const REMINDER_METHODS = computed(() => [
   { value: 'popup', label: t('calendar.editor.reminderPopup') },
   { value: 'email', label: t('calendar.editor.reminderEmail') },
@@ -242,16 +342,8 @@ function addReminder() {
 
 function removeReminder(i: number) {
   form.reminders.splice(i, 1)
+  if (!form.reminders.length) opened.delete('reminders')
 }
-
-// ── Recurrence ────────────────────────────────────────────────────────────
-const RECURRENCE_OPTIONS = computed(() => [
-  { value: 'none', label: t('calendar.editor.recNone') },
-  { value: 'daily', label: t('calendar.editor.recDaily') },
-  { value: 'weekly', label: t('calendar.editor.recWeekly') },
-  { value: 'monthly', label: t('calendar.editor.recMonthly') },
-  { value: 'custom', label: t('calendar.editor.recCustom') },
-])
 
 // ── Validation ────────────────────────────────────────────────────────────
 // A picker keeps its last good value while its typed text is invalid; Save must not send that.
@@ -265,7 +357,7 @@ function onEndDateInvalid(bad: boolean, outOfRange: boolean) {
 
 const validationErrors = computed<string[]>(() => {
   const errs: string[] = []
-  if (!form.calendarId) errs.push(t('calendar.editor.errChooseCalendar'))
+  if (!splitCalendarKey(form.calendar)) errs.push(t('calendar.editor.errChooseCalendar'))
 
   if (badDate.start || (badDate.end && !badDate.endBeforeStart)) {
     errs.push(t('dateTimePicker.dateInvalid', { format: DATE_PATTERNS[dateFieldFormat(locale.value)] }))
@@ -279,23 +371,22 @@ const validationErrors = computed<string[]>(() => {
   } else if (badTime.start || badTime.end) {
     errs.push(t('dateTimePicker.timeInvalid'))
   } else {
-    const start = new Date(`${form.startDate}T${form.startTime}:00`)
-    const end = new Date(`${form.endDate}T${form.endTime}:00`)
-    if (!(end.getTime() > start.getTime())) {
+    // Wall clocks in the picked zone, compared as text (same format).
+    const start = `${form.startDate}T${form.startTime}`
+    const end = `${form.endDate}T${form.endTime}`
+    if (end <= start) {
       errs.push(t('calendar.editor.errEndBeforeStartTime'))
     }
   }
 
-  for (const email of form.attendees) {
-    if (!EMAIL_RE.test(email)) {
-      errs.push(t('calendar.editor.errInvalidEmail', { email }))
-      break
-    }
-  }
+  // Guests Google already had are not re-checked: an odd address there must not block a save.
+  const badGuest = draftError.value ? form.guestDraft.trim() : badNewGuest(initial.attendees, form.guests)
+  if (badGuest) errs.push(t('calendar.editor.errInvalidEmail', { email: badGuest }))
 
-  if (form.recurrencePreset === 'custom' && !/^RRULE:/i.test(form.customRRule.trim())) {
-    errs.push(t('calendar.editor.errRRule'))
-  }
+  const rec = instance.value ? null : recurrenceProblem(form.recurrence, form.startDate)
+  if (rec === 'raw') errs.push(t('calendar.editor.errRRule'))
+  else if (rec === 'count') errs.push(t('calendarEditor.rec.errCount'))
+  else if (rec === 'until') errs.push(t('calendarEditor.rec.errUntil'))
 
   return errs
 })
@@ -303,72 +394,46 @@ const validationErrors = computed<string[]>(() => {
 const firstError = computed(() => validationErrors.value[0] ?? '')
 const canSubmit = computed(() => validationErrors.value.length === 0 && !submitting.value)
 
-// ── Build the EventPayload ────────────────────────────────────────────────
-const LOCAL_TZ = Intl.DateTimeFormat().resolvedOptions().timeZone
-
-function buildDateTime(dateStr: string, timeStr: string): EventDateTimePayload {
-  if (form.allDay) return { date: dateStr }
-  return { dateTime: `${dateStr}T${timeStr}:00`, timeZone: LOCAL_TZ }
-}
-
-function buildEndDateTime(): EventDateTimePayload {
-  if (form.allDay) {
-    // Google end date is EXCLUSIVE → push the picked day forward by one.
-    const exclusive = addDays(new Date(`${form.endDate}T00:00:00`), 1)
-    return { date: fmtLocal(exclusive) }
-  }
-  return { dateTime: `${form.endDate}T${form.endTime}:00`, timeZone: LOCAL_TZ }
-}
-
-function recurrenceLines(): string[] | undefined {
-  switch (form.recurrencePreset) {
-    case 'daily':
-      return ['RRULE:FREQ=DAILY']
-    case 'weekly':
-      return ['RRULE:FREQ=WEEKLY']
-    case 'monthly':
-      return ['RRULE:FREQ=MONTHLY']
-    case 'custom':
-      return [form.customRRule.trim()]
-    default:
-      return undefined
-  }
-}
-
-function buildPayload(): EventPayload {
-  const payload: EventPayload = {
-    summary: form.title,
-    location: form.location,
-    description: form.description,
-    start: buildDateTime(form.startDate, form.startTime),
-    end: buildEndDateTime(),
-  }
-
-  Object.assign(payload, guestAndReminderPatch(initial, form.attendees, form.reminders))
-
-  const rec = recurrenceLines()
-  if (rec) payload.recurrence = rec
-
-  if (form.addMeet) {
-    payload.conferenceData = {
-      createRequest: {
-        requestId: crypto.randomUUID(),
-        conferenceSolutionKey: { type: 'hangoutsMeet' },
-      },
-    }
-  }
-
-  return payload
+// ── Payload and who gets an email ─────────────────────────────────────────
+function payloadFor(meetRequestId: string) {
+  return buildEventPayload({ mode: props.mode, baseline, form, initial, instance: instance.value, meetRequestId })
 }
 
 /** Who can be mailed (people other than me) and the whole list other than me (rooms included). */
 function people(): Pick<WriteSnapshot, 'guests' | 'attendees'> {
-  const ev = props.event ?? null
-  const email = store.accounts.find(a => a.id === (ev?.account_id ?? form.accountId))?.email ?? null
+  const ev = editing.value
+  const email = store.accounts.find(a => a.id === accountId.value)?.email ?? null
   return {
-    guests: guestEmails(form.attendees, notGuestEmails(ev, email)),
-    attendees: guestEmails(form.attendees, selfEmails(ev, email)),
+    guests: guestEmails(form.guests, notGuestEmails(ev, email)),
+    attendees: guestEmails(form.guests, selfEmails(ev, email)),
   }
+}
+
+const guestCount = computed(() => people().guests.length)
+// The box follows the default until the user clicks it; then their choice stays.
+const autoSend = computed(() => defaultSendUpdates(before, writeSnapshot(payloadFor(''), people(), form.meet)) === 'all')
+const sendEmail = computed({
+  get: () => (sendTouched.value ? sendChoice.value : autoSend.value),
+  set: (v) => {
+    sendTouched.value = true
+    sendChoice.value = v
+  },
+})
+
+// ── Close: ask before losing changes ──────────────────────────────────────
+async function requestClose() {
+  if (submitting.value) return
+  if (!isDirty(baseline, form)) {
+    emit('close')
+    return
+  }
+  const discard = await confirm({
+    message: t('calendarEditor.discard'),
+    confirmLabel: t('calendarEditor.discardConfirm'),
+    cancelLabel: t('calendarEditor.discardKeep'),
+    focusCancel: true,
+  })
+  if (discard) emit('close')
 }
 
 // ── Scope question (an occurrence of a recurring event) ───────────────────
@@ -385,9 +450,20 @@ function answerScope(choice: ScopeChoice | null) {
 
 // ── Submit ────────────────────────────────────────────────────────────────
 async function submit() {
-  if (!canSubmit.value || scopeAsk.value) return
+  const cal = splitCalendarKey(form.calendar)
+  if (!canSubmit.value || scopeAsk.value || !cal) return
+  // Text still in the guest field is a guest too: added, or the editor stays open on it.
+  if (form.guestDraft.trim()) {
+    const next = addGuest(form.guests, form.guestDraft)
+    if (next === 'invalid') {
+      draftError.value = true
+      return
+    }
+    form.guests = next
+    form.guestDraft = ''
+  }
   let scope: WriteScope = 'instance'
-  if (isEdit.value && props.event?.recurring_event_id) {
+  if (instance.value) {
     const choice = await askScope()
     // Cancel: nothing is written and the form keeps what was typed.
     if (!choice) return
@@ -395,20 +471,13 @@ async function submit() {
   }
   submitting.value = true
   try {
-    let payload = buildPayload()
+    let payload = payloadFor(crypto.randomUUID())
     if (scope === 'series' && before) payload = seriesPayload(before, payload, props.event!.time_zone)
-    // Judged on what is actually sent: an "all events" edit that drops the times mails nobody for them.
-    const sendUpdates = defaultSendUpdates(before, {
-      start: payload.start,
-      end: payload.end,
-      location: payload.location,
-      recurrence: payload.recurrence,
-      ...people(),
-      meet: (before?.meet ?? false) || form.addMeet,
-    })
+    // An untouched box is judged again on what is sent: "all events" may drop a date-only change.
+    const sendUpdates = saveSendUpdates(sendTouched.value ? sendChoice.value : null, before, payload, people(), form.meet)
     const ev =
       props.mode === 'create'
-        ? await store.createEvent(form.accountId, form.calendarId, payload, { sendUpdates })
+        ? await store.createEvent(cal.accountId, cal.calendarId, payload, { sendUpdates })
         : await store.updateEvent(
             props.event!.account_id,
             props.event!.calendar_id,
@@ -417,6 +486,8 @@ async function submit() {
             { sendUpdates, scope },
           )
     toast.success(props.mode === 'create' ? t('calendar.editor.createSuccess') : t('calendar.editor.updateSuccess'))
+    // The next "+ Create" opens on this calendar, in every window.
+    if (props.mode === 'create') void rememberCalendar(form.calendar)
     emit('saved', ev)
     emit('close')
   } catch (e) {
@@ -429,123 +500,132 @@ async function submit() {
 }
 
 const modalTitle = computed(() => (props.mode === 'create' ? t('calendar.editor.createTitle') : t('calendar.editor.editTitle')))
-const isEdit = computed(() => props.mode === 'edit')
 </script>
 
 <template>
-  <Modal :open="open" :title="modalTitle" size="lg" scroll-body :dismiss-on-overlay="false" @close="emit('close')">
+  <Modal :open="open" :title="modalTitle" size="md" scroll-body :dismiss-on-overlay="false" @close="requestClose">
     <div class="flex flex-col gap-3 p-4">
-      <!-- Title -->
-      <FormField :label="t('calendar.editor.titleLabel')">
-        <Input v-model="form.title" size="sm" :placeholder="t('calendar.editor.titlePlaceholder')" />
-      </FormField>
+      <Input
+        ref="titleEl"
+        v-model="form.title"
+        size="md"
+        :aria-label="t('calendarEditor.title')"
+        :placeholder="t('calendarEditor.titlePlaceholder')"
+      />
 
-      <!-- Account + calendar -->
-      <div class="grid grid-cols-2 gap-3">
-        <FormField :label="t('calendar.editor.accountLabel')">
-          <AppSelect
-            v-model="form.accountId"
-            :options="writableAccountOptions"
-            size="sm"
-            :placeholder="t('calendar.editor.accountPlaceholder')"
-            :disabled="isEdit"
-          />
-        </FormField>
-        <FormField :label="t('calendar.editor.calendarLabel')">
-          <AppSelect
-            v-model="form.calendarId"
-            :options="calendarOptions"
-            size="sm"
-            :placeholder="t('calendar.editor.calendarPlaceholder')"
-            :disabled="isEdit"
-          />
-        </FormField>
+      <div class="flex flex-wrap items-start gap-2">
+        <Clock :class="ICON" aria-hidden="true" />
+        <DatePicker v-model="startDate" :aria-label="t('calendar.editor.start')" class="w-36" @invalid-change="badDate.start = $event" />
+        <TimePicker v-if="!form.allDay" v-model="startTime" :clearable="false" :aria-label="t('calendar.editor.startTime')" class="shrink-0" @invalid-change="badTime.start = $event" />
+        <span class="mt-1.5 text-muted-foreground" aria-hidden="true">–</span>
+        <DatePicker v-if="showEndDate" v-model="endDate" :min="form.startDate" :aria-label="t('calendar.editor.end')" class="w-36" @invalid-change="onEndDateInvalid" />
+        <TimePicker v-if="!form.allDay" v-model="endTime" :clearable="false" :aria-label="t('calendar.editor.endTime')" class="shrink-0" @invalid-change="badTime.end = $event" />
+        <label :for="allDayId" class="ml-auto mt-2 flex cursor-pointer items-center gap-1.5">
+          <Checkbox :id="allDayId" v-model="allDay" :label="t('calendar.editor.allDay')" />
+          <span class="text-sm" aria-hidden="true">{{ t('calendar.editor.allDay') }}</span>
+        </label>
+      </div>
+      <TimeZoneSelect v-if="!form.allDay" v-model="form.timeZone" :at="startInstant" :original="originalNote" class="-mt-1.5" />
+
+      <div class="flex items-center gap-2">
+        <span class="flex w-4 shrink-0 justify-center" aria-hidden="true">
+          <span class="h-2.5 w-2.5 rounded-full" :style="{ backgroundColor: store.colorFor(accountId) }" />
+        </span>
+        <AppSelect
+          v-model="form.calendar"
+          :options="calendarOptions"
+          size="sm"
+          :trigger-label="calendarLabel"
+          :aria-label="t('calendarEditor.calendar')"
+          :placeholder="t('calendar.editor.calendarPlaceholder')"
+          :disabled="isEdit"
+          class="min-w-0 flex-1"
+        />
       </div>
 
-      <!-- All-day toggle -->
-      <button
-        type="button"
-        role="switch"
-        :aria-checked="form.allDay"
-        class="flex w-full items-center gap-2 rounded-md px-1 py-1 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        @click="form.allDay = !form.allDay"
-      >
-        <CalendarClock class="h-4 w-4 shrink-0 text-muted-foreground" />
-        <span class="min-w-0 flex-1 text-sm text-foreground">{{ t('calendar.editor.allDay') }}</span>
-        <ToggleSwitch indicator :checked="form.allDay" />
-      </button>
-
-      <!-- Start / end -->
-      <div class="grid grid-cols-2 gap-3">
-        <FormField :label="t('calendar.editor.start')" group>
-          <div class="flex items-start gap-2">
-            <DatePicker v-model="form.startDate" :aria-label="t('calendar.editor.start')" class="min-w-0 flex-1" @invalid-change="badDate.start = $event" />
-            <TimePicker v-if="!form.allDay" v-model="form.startTime" :clearable="false" :aria-label="t('calendar.editor.startTime')" class="shrink-0" @invalid-change="badTime.start = $event" />
-          </div>
-        </FormField>
-        <FormField :label="t('calendar.editor.end')" group>
-          <div class="flex items-start gap-2">
-            <DatePicker v-model="form.endDate" :min="form.startDate" :aria-label="t('calendar.editor.end')" class="min-w-0 flex-1" @invalid-change="onEndDateInvalid" />
-            <TimePicker v-if="!form.allDay" v-model="form.endTime" :clearable="false" :aria-label="t('calendar.editor.endTime')" class="shrink-0" @invalid-change="badTime.end = $event" />
-          </div>
-        </FormField>
+      <div v-if="!instance && rowShown('recurrence')" class="flex items-start gap-2">
+        <Repeat :class="ICON" aria-hidden="true" />
+        <RecurrencePicker :model-value="form.recurrence" :start-date="form.startDate" :time-zone="form.timeZone" @update:model-value="setRecurrence" />
+        <Button variant="ghost" size="icon" :aria-label="t('calendarEditor.remove.recurrence')" :title="t('calendarEditor.remove.recurrence')" @click="clearField('recurrence')">
+          <X class="h-3.5 w-3.5" />
+        </Button>
       </div>
 
-      <!-- Location -->
-      <FormField :label="t('calendar.editor.locationLabel')">
-        <Input v-model="form.location" size="sm" :placeholder="t('calendar.editor.locationPlaceholder')" />
-      </FormField>
-
-      <!-- Description -->
-      <FormField :label="t('calendar.editor.descriptionLabel')">
-        <Textarea v-model="form.description" size="sm" rows="3" :placeholder="t('calendar.editor.descriptionPlaceholder')" />
-      </FormField>
-
-      <!-- Attendees -->
-      <FormField :label="t('calendar.editor.attendees')" group>
-        <div class="flex flex-col gap-1.5">
-          <div v-if="form.attendees.length" class="flex flex-wrap gap-1.5">
-            <Badge v-for="email in form.attendees" :key="email" tone="neutral" size="sm">
-              {{ email }}
-              <button
-                type="button"
-                class="ml-0.5 cursor-pointer hover:text-destructive"
-                :title="t('common.delete')"
-                :aria-label="t('common.delete')"
-                @click="removeAttendee(email)"
-              >
-                <X class="h-3 w-3" />
-              </button>
-            </Badge>
-          </div>
-          <div class="flex gap-2">
-            <Input
-              v-model="form.attendeeDraft"
-              size="sm"
-              type="email"
-              :aria-label="t('calendar.editor.attendees')"
-              placeholder="email@example.com"
-              class="flex-1"
-              @keydown.enter="enterUnlessIme($event, addAttendee)"
-              @blur="addAttendee"
-            />
-            <Button variant="outline" size="sm" @click="addAttendee">
-              <Plus class="h-3.5 w-3.5" /> {{ t('calendar.editor.addAttendee') }}
-            </Button>
-          </div>
+      <div v-if="rowShown('guests')" class="flex items-start gap-2">
+        <Users :class="ICON" aria-hidden="true" />
+        <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+          <span
+            v-for="email in form.guests"
+            :key="email"
+            class="inline-flex max-w-full items-center gap-1 rounded-full py-1 pl-2.5 pr-1.5 text-xs text-foreground"
+            :class="isNew(email) ? 'bg-primary/15' : 'bg-muted'"
+          >
+            <span class="min-w-0 truncate">{{ email }}<template v-if="isNew(email)"> · {{ t('calendarEditor.newGuest') }}</template></span>
+            <button
+              type="button"
+              class="cursor-pointer rounded-full text-muted-foreground hover:text-destructive focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              :aria-label="t('calendarEditor.removeGuest', { email })"
+              :title="t('calendarEditor.removeGuest', { email })"
+              @click="removeGuest(email)"
+            >
+              <X class="h-3 w-3" />
+            </button>
+          </span>
+          <Input
+            v-if="guestInput"
+            ref="guestEl"
+            v-model="form.guestDraft"
+            size="sm"
+            type="email"
+            :aria-label="t('calendarEditor.guestEmail')"
+            placeholder="email@example.com"
+            class="w-52"
+            @keydown.enter="enterUnlessIme($event, addAttendee)"
+            @blur="onGuestBlur"
+          />
+          <button v-else type="button" :class="CHIP" @click="openGuestInput">{{ t('calendarEditor.addEmail') }}</button>
         </div>
-      </FormField>
+      </div>
 
-      <!-- Reminders -->
-      <FormField :label="t('calendar.editor.reminders')" group>
-        <div class="flex flex-col gap-1.5">
+      <div v-if="rowShown('meet')" class="flex items-center gap-2">
+        <VideoIcon class="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <span class="text-sm text-foreground">{{ t('calendarEditor.hasMeet') }}</span>
+        <!-- An existing Meet stays: removing it is a different request to Google. -->
+        <Button v-if="!editing?.meet_link" variant="ghost" size="icon" :aria-label="t('calendarEditor.remove.meet')" :title="t('calendarEditor.remove.meet')" @click="clearField('meet')">
+          <X class="h-3.5 w-3.5" />
+        </Button>
+      </div>
+
+      <div v-if="rowShown('location')" class="flex items-start gap-2">
+        <MapPin :class="ICON" aria-hidden="true" />
+        <Input ref="locationEl" v-model="form.location" size="sm" :aria-label="t('calendarEditor.location')" :placeholder="t('calendarEditor.location')" class="min-w-0 flex-1" />
+        <Button variant="ghost" size="icon" :aria-label="t('calendarEditor.remove.location')" :title="t('calendarEditor.remove.location')" @click="clearField('location')">
+          <X class="h-3.5 w-3.5" />
+        </Button>
+      </div>
+
+      <div v-if="rowShown('description')" class="flex items-start gap-2">
+        <AlignLeft :class="ICON" aria-hidden="true" />
+        <div class="flex min-w-0 flex-1 flex-col gap-1">
+          <Textarea ref="descriptionEl" v-model="form.description" size="sm" rows="3" :aria-label="t('calendarEditor.description')" :placeholder="t('calendarEditor.description')" />
+          <p v-if="hadHtml" class="text-xs text-muted-foreground">{{ t('calendarEditor.htmlWarning') }}</p>
+        </div>
+        <Button variant="ghost" size="icon" :aria-label="t('calendarEditor.remove.description')" :title="t('calendarEditor.remove.description')" @click="clearField('description')">
+          <X class="h-3.5 w-3.5" />
+        </Button>
+      </div>
+
+      <div v-if="rowShown('reminders')" class="flex items-start gap-2">
+        <Bell :class="ICON" aria-hidden="true" />
+        <div class="flex min-w-0 flex-1 flex-col gap-1.5">
+          <span class="mt-2 text-xs text-muted-foreground">{{ t('calendarEditor.googleReminders') }}</span>
           <div v-for="(r, i) in form.reminders" :key="i" class="flex items-center gap-2">
             <AppSelect
               :model-value="r.method"
               :options="REMINDER_METHODS"
               size="sm"
-              :aria-label="t('calendar.editor.reminders')"
-              class="w-36"
+              :aria-label="t('calendarEditor.googleReminders')"
+              class="w-32"
               @update:model-value="v => (r.method = v as 'popup' | 'email')"
             />
             <Input
@@ -553,62 +633,42 @@ const isEdit = computed(() => props.mode === 'edit')
               type="number"
               size="sm"
               :aria-label="t('calendar.editor.minutesBefore')"
-              class="w-24"
+              class="w-20"
               @update:model-value="v => (r.minutes = Number(v))"
             />
             <span class="text-xs text-muted-foreground">{{ t('calendar.editor.minutesBefore') }}</span>
-            <Button variant="destructive-ghost" size="icon" :title="t('common.delete')" :aria-label="t('common.delete')" @click="removeReminder(i)">
+            <Button variant="ghost" size="icon" :aria-label="t('calendarEditor.remove.reminders')" :title="t('calendarEditor.remove.reminders')" @click="removeReminder(i)">
               <X class="h-3.5 w-3.5" />
             </Button>
           </div>
           <div>
-            <Button variant="outline" size="sm" @click="addReminder">
-              <Plus class="h-3.5 w-3.5" /> {{ t('calendar.editor.addReminder') }}
+            <Button variant="ghost" size="xs" @click="addReminder">
+              <Plus class="h-3.5 w-3.5" /> {{ t('calendarEditor.addReminder') }}
             </Button>
           </div>
         </div>
-      </FormField>
+      </div>
 
-      <!-- Recurrence -->
-      <FormField :label="t('calendar.editor.recurrence')" group :tip="isEdit ? t('calendar.editor.recurrenceEditHint') : undefined">
-        <div class="flex flex-col gap-1.5">
-          <AppSelect
-            v-model="form.recurrencePreset"
-            :options="RECURRENCE_OPTIONS"
-            size="sm"
-            :aria-label="t('calendar.editor.recurrence')"
-            class="w-full"
-          />
-          <Input
-            v-if="form.recurrencePreset === 'custom'"
-            v-model="form.customRRule"
-            size="sm"
-            :aria-label="t('calendar.editor.recurrence')"
-            placeholder="RRULE:FREQ=WEEKLY;BYDAY=MO,WE"
-          />
-        </div>
-      </FormField>
-
-      <!-- Google Meet -->
-      <button
-        type="button"
-        role="switch"
-        :aria-checked="form.addMeet"
-        class="flex w-full items-center gap-2 rounded-md px-1 py-1 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        @click="form.addMeet = !form.addMeet"
-      >
-        <Video class="h-4 w-4 shrink-0 text-muted-foreground" />
-        <span class="min-w-0 flex-1 text-sm text-foreground">{{ t('calendar.editor.addMeet') }}</span>
-        <ToggleSwitch indicator :checked="form.addMeet" />
-      </button>
+      <div v-if="chips.length" class="flex flex-wrap items-center gap-1.5 pt-1">
+        <span class="mr-0.5 text-xs text-muted-foreground">{{ t('calendarEditor.addLabel') }}</span>
+        <button v-for="f in chips" :key="f" type="button" :class="CHIP" @click="openField(f)">{{ t(`calendarEditor.chips.${f}`) }}</button>
+      </div>
     </div>
 
     <template #footer>
-      <span v-if="firstError" class="mr-auto text-xs text-destructive">{{ firstError }}</span>
-      <Button variant="ghost" size="sm" :disabled="submitting" @click="emit('close')">{{ t('common.cancel') }}</Button>
-      <Button variant="primary" size="sm" :disabled="!canSubmit" @click="submit">
-        {{ mode === 'create' ? t('calendar.editor.create') : t('calendar.editor.save') }}
-      </Button>
+      <div class="flex w-full flex-col gap-2">
+        <p v-if="firstError" class="text-xs text-destructive">{{ firstError }}</p>
+        <div class="flex items-center gap-2">
+          <label v-if="guestCount > 0" :for="sendId" class="flex cursor-pointer items-center gap-1.5">
+            <Checkbox :id="sendId" v-model="sendEmail" :label="t('calendarEditor.sendEmail')" />
+            <span class="text-sm" aria-hidden="true">{{ t('calendarEditor.sendEmail') }}</span>
+          </label>
+          <Button variant="ghost" size="sm" class="ml-auto" :disabled="submitting" @click="requestClose">{{ t('common.cancel') }}</Button>
+          <Button variant="primary" size="sm" :disabled="!canSubmit" @click="submit">
+            {{ mode === 'create' ? t('calendar.editor.create') : t('calendar.editor.save') }}
+          </Button>
+        </div>
+      </div>
     </template>
   </Modal>
   <EventScopeDialog mode="save" :open="!!scopeAsk" :event="event ?? null" @confirm="answerScope" @cancel="answerScope(null)" />

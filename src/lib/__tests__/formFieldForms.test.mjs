@@ -49,28 +49,15 @@ test('the Google add-account form uses FormField, SectionLabel and a form-level 
   assert.doesNotMatch(src, /AlertTriangle/)
 })
 
-test('every field of the event editor sits in a FormField', () => {
+test('the event editor is the compact form of the drawing: no field labels, every control names itself', () => {
   const tpl = template(read('components/calendar/EventEditorModal.vue'))
-  assert.doesNotMatch(tpl, /<label\b/)
+  assert.equal(tags(tpl, 'FormField').length, 0)
   assert.doesNotMatch(tpl, /<span class="text-xs font-medium/, 'no hand-written label span')
-  const fields = tags(tpl, 'FormField')
-  assert.equal(fields.length, 10)
-  assert.equal(fields.filter((f) => /\sgroup\b/.test(f)).length, 5, 'start, end, attendees, reminders, recurrence')
-  // Edit mode prefills guests and reminders, so only recurrence still explains an empty field.
-  assert.ok(fields.some((f) => f.includes(`:tip="isEdit ? t('calendar.editor.recurrenceEditHint') : undefined"`)))
-  assert.equal(fields.filter((f) => f.includes(':tip=')).length, 1, 'no tip on guests or reminders')
+  for (const tag of [...tags(tpl, 'AppSelect'), ...tags(tpl, 'DatePicker'), ...tags(tpl, 'TimePicker'), ...tags(tpl, 'Input'), ...tags(tpl, 'Textarea')]) {
+    assert.match(tag, /\s:aria-label=/, tag.slice(0, 60))
+  }
   assert.match(tpl, /@keydown\.enter="enterUnlessIme\(\$event, addAttendee\)"/)
   assert.match(tpl, /:disabled="!canSubmit"/)
-  assert.match(tpl, /<span v-if="firstError" class="mr-auto text-xs text-destructive">\{\{ firstError \}\}<\/span>/)
-})
-
-test('the event editor controls of a group field keep their own names', () => {
-  const tpl = template(read('components/calendar/EventEditorModal.vue'))
-  const groups = tpl.match(/<FormField\b[^>]*\sgroup\b[^>]*>[\s\S]*?<\/FormField>/g) ?? []
-  assert.equal(groups.length, 5)
-  for (const g of groups) {
-    for (const tag of [...tags(g, 'AppSelect'), ...tags(g, 'DatePicker'), ...tags(g, 'TimePicker'), ...tags(g, 'Input')]) {
-      assert.match(tag, /\s:aria-label=/, tag.slice(0, 60))
-    }
-  }
+  // The error has its own line above the footer row.
+  assert.match(tpl, /<p v-if="firstError" class="text-xs text-destructive">\{\{ firstError \}\}<\/p>\s*<div class="flex items-center gap-2">/)
 })

@@ -154,8 +154,11 @@ test('a guest-only edit has attendees but no reminders', () => {
 test('the editor prefills from the event and diffs against it', () => {
   const src = readFileSync(new URL('../../components/calendar/EventEditorModal.vue', import.meta.url), 'utf8')
   assert.match(src, /initial = \{ attendees: ev\.attendees, reminders: ev\.reminders \}/)
-  assert.match(src, /form\.attendees = attendeeEmails\(ev\.attendees\)/)
+  assert.match(src, /form\.guests = attendeeEmails\(ev\.attendees\)/)
   assert.match(src, /form\.reminders = reminderRows\(ev\.reminders\)/)
-  assert.match(src, /guestAndReminderPatch\(initial, form\.attendees, form\.reminders\)/)
-  assert.doesNotMatch(src, /form\.attendees\.map\(email => \(\{ email \}\)\)/, 'no longer bare emails only')
+  assert.match(src, /buildEventPayload\(\{ mode: props\.mode, baseline, form, initial,/)
+  // The payload builder diffs guests and reminders against what Google had.
+  const lib = readFileSync(new URL('../calendarEditor.ts', import.meta.url), 'utf8')
+  assert.match(lib, /guestAndReminderPatch\(i\.initial, form\.guests, form\.reminders\)/)
+  assert.doesNotMatch(src + lib, /\.map\(email => \(\{ email \}\)\)/, 'no longer bare emails only')
 })

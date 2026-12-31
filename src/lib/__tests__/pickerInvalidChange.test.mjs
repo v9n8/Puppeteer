@@ -112,7 +112,8 @@ test('the event editor uses TimePicker for both times and wires every picker to 
   times.forEach((tag, i) => {
     const side = ['start', 'end'][i]
     assert.match(tag, /\sv-if="!form\.allDay"/)
-    assert.match(tag, new RegExp(`\\sv-model="form\\.${side}Time"`))
+    // The start time keeps the length, the end time rolls an overnight end to the next day.
+    assert.match(tag, new RegExp(`\\sv-model="${side}Time"`))
     assert.match(tag, /\s:clearable="false"/)
     assert.match(tag, new RegExp(`\\s:aria-label="t\\('calendar\\.editor\\.${side}Time'\\)"`))
     assert.match(tag, new RegExp(`\\s@invalid-change="badTime\\.${side} = \\$event"`))
@@ -121,7 +122,8 @@ test('the event editor uses TimePicker for both times and wires every picker to 
   assert.equal(dates.length, 2)
   dates.forEach((tag, i) => {
     const side = ['start', 'end'][i]
-    assert.match(tag, new RegExp(`\\sv-model="form\\.${side}Date"`))
+    // Setters: the start date keeps the length, the end date ends an automatic overnight roll.
+    assert.match(tag, new RegExp(`\\sv-model="${side}Date"`))
   })
   assert.match(dates[0], /\s@invalid-change="badDate\.start = \$event"/)
   // End's `min` is the start date: it also says when the typed end is before the start.
