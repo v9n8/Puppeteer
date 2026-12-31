@@ -37,6 +37,9 @@ const TICK: Duration = Duration::from_secs(30);
 const FIRST_TICK: Duration = Duration::from_secs(20);
 /// `last_message` is shown in a list row.
 const MAX_MESSAGE_CHARS: usize = 500;
+/// Coded skip messages (the screen translates them); no run id on screen.
+const STILL_RUNNING: &str = "schedule_last_running: The session this schedule opened last time is still running.";
+const CHECK_FAILED: &str = "schedule_last_check_failed: Could not check whether the last session is still running.";
 /// Emitted per schedule that came due but could not start its session; the
 /// frontend shows the desktop notification (`desktop_notify.schedule`).
 pub const FAILED_EVENT: &str = "schedule:failed";
@@ -153,10 +156,11 @@ where
         // The slot is claimed already: without the check a start could overlap
         // the last session, so a failed check skips this slot (with a trace).
         let skip = match still_running(db, s.last_run_id.as_deref()).await {
-            Ok(running) => running.map(|run_id| format!("session {run_id} is still running")),
+            Ok(running) => running.map(|_| STILL_RUNNING.to_string()),
             Err(e) => {
+                // The raw DB error stays in the log, not on screen.
                 tracing::warn!(event = "schedule_check_failed", schedule_id = %s.id, error = %e);
-                Some(format!("could not check the last session: {e}"))
+                Some(CHECK_FAILED.to_string())
             }
         };
         if let Some(message) = skip {
@@ -215,7 +219,7 @@ where
 {
     let s = super::get(db, id).await?;
     if s.proposed {
-        return Err("Save the proposed schedule before running it".into());
+        return Err("schedule_proposed_unsaved: Save the proposed schedule before running it.".into());
     }
     if let Some(run_id) = still_running(db, s.last_run_id.as_deref()).await? {
         return Ok(RunNowOutcome::StillRunning { run_id });
@@ -542,7 +546,8 @@ mod tests {
         let id = due_schedule(&db, "2099-01-01T00:00:00+00:00").await;
         sqlx::query("UPDATE schedules SET proposed = 1 WHERE id = ?").bind(&id).execute(&db).await.unwrap();
         let (seen, fire) = recorder();
-        assert!(run_now_with(&db, &id, fire).await.is_err());
+        let err = run_now_with(&db, &id, fire).await.unwrap_err();
+        assert!(err.starts_with("schedule_proposed_unsaved: "), "{err}");
         assert!(seen.lock().unwrap().is_empty());
     }
 
@@ -671,6 +676,8 @@ mod tests {
         assert!(seen.lock().unwrap().is_empty());
         let s = get(&db, &id).await.unwrap();
         assert_eq!(s.last_status.as_deref(), Some("skipped"));
+        assert_eq!(s.last_message.as_deref(), Some(STILL_RUNNING), "coded, with no run id");
+        assert!(STILL_RUNNING.starts_with("schedule_last_running: "));
         assert_eq!(s.last_run_id.as_deref(), Some("r1"));
         assert!(parse_stamp(s.next_run_at.as_deref().unwrap()).unwrap() > Utc::now(), "the slot is used up");
     }
@@ -848,7 +855,8 @@ mod tests {
         assert_eq!(seen.lock().unwrap().len(), 1);
         let s = get(&db, &first).await.unwrap();
         assert_eq!(s.last_status.as_deref(), Some("skipped"));
-        assert!(s.last_message.unwrap().starts_with("could not check the last session: "));
+        assert_eq!(s.last_message.as_deref(), Some(CHECK_FAILED), "coded, no raw DB error on screen");
+        assert!(CHECK_FAILED.starts_with("schedule_last_check_failed: "));
     }
 
     #[tokio::test]

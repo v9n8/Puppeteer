@@ -93,10 +93,10 @@ async fn a_missing_run_pin_is_still_refused() {
     for engine in ENGINES {
         let db = db().await;
         add_account(&db, engine, "d", true).await;
-        let refused = resolve(&db, engine, Some("gone")).await.unwrap_err();
-        assert!(refused.contains("no longer exists"), "{engine}: {refused}");
-        let refused = resolved_account(&db, engine, "p1", Some("gone")).await.unwrap_err();
-        assert!(refused.contains("no longer exists"), "{engine}: {refused}");
+        // Coded and naming the engine, so the screen translates it (no id on screen).
+        let want = format!("session_account_missing: The '{engine}' account saved on this run no longer exists.");
+        assert_eq!(resolve(&db, engine, Some("gone")).await.unwrap_err(), want);
+        assert_eq!(resolved_account(&db, engine, "p1", Some("gone")).await.unwrap_err(), want);
     }
 }
 

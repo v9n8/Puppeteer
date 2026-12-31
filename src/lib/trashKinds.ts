@@ -32,7 +32,7 @@ export interface TrashItem {
   /** When it went to the Trash (RFC 3339). */
   deleted_at: string
   created_at: string
-  /** A short extra line (host, path, …), if the kind has one. */
+  /** A short extra line (host, path, …), if the kind has one; a schedule's is its `Timing` as JSON, worded by the screen. */
   detail: string | null
 }
 

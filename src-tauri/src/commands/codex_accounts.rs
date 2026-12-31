@@ -685,7 +685,7 @@ pub(crate) async fn resolve_runtime_account_with(
         .map_err(|e| e.to_string())?;
     let Some(home_dir) = home.filter(|h| !h.trim().is_empty()) else {
         return if run_account_id.is_some() {
-            Err("Codex account saved on this run no longer exists".to_string())
+            Err("session_account_missing: The 'codex' account saved on this run no longer exists.".to_string())
         } else {
             Ok(None)
         };

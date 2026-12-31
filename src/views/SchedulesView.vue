@@ -30,7 +30,9 @@ import {
   PERMISSION_MODES,
   TIMING_KINDS,
   canRunNow,
+  dayName,
   emptyForm,
+  hasTimeLeft,
   pausedByFailures,
   formError,
   shownFormError,
@@ -38,7 +40,7 @@ import {
   formFromSchedule,
   inputFromForm,
   runNowToast,
-  timingSummary,
+  timingText,
   toggleWeekday,
   trashSchedule,
   type FormError,
@@ -134,17 +136,6 @@ onBeforeUnmount(() => {
   unlisten.forEach((un) => un())
 })
 
-function dayName(day: number): string {
-  // 2026-11-08 is a Sunday: day 0.
-  return new Date(2026, 10, 8 + day).toLocaleDateString(locale.value, { weekday: 'short' })
-}
-
-function timingText(s: Schedule): string {
-  const { key, params } = timingSummary(s.timing)
-  const days = Array.isArray(params.days) ? (params.days as number[]).map(dayName).join(', ') : undefined
-  return t(`schedules.timing.${key}`, { ...params, days })
-}
-
 function when(iso: string | null): string {
   return iso ? formatDateTime(iso) : '—'
 }
@@ -159,8 +150,14 @@ function openRun(s: Schedule) {
   if (s.last_run_id) void router.push(`/projects/${s.project_id}/run/${s.last_run_id}`)
 }
 
-/** Switching off is always allowed; switching on needs a reviewed, valid schedule. */
-const canToggle = (s: Schedule) => s.enabled || (!s.proposed && s.timing !== null)
+/** Switching off is always allowed; switching on needs a reviewed schedule with a slot to come. */
+const canToggle = (s: Schedule) => s.enabled || (!s.proposed && hasTimeLeft(s))
+
+/** The switch's name says what a press does; a passed one-time schedule's says why it is locked. */
+function toggleLabel(s: Schedule): string {
+  if (!s.enabled && s.timing?.kind === 'once' && !hasTimeLeft(s)) return t('errors.scheduleNoTimeLeft')
+  return t(s.enabled ? 'schedules.toggle.off' : 'schedules.toggle.on')
+}
 
 async function toggle(s: Schedule) {
   if (!canToggle(s) || toggling.value.has(s.id)) return
@@ -283,7 +280,7 @@ async function remove(s: Schedule) {
               :checked="s.enabled"
               :disabled="!canToggle(s)"
               :loading="toggling.has(s.id)"
-              :label="t('schedules.enabled')"
+              :label="toggleLabel(s)"
               @toggle="toggle(s)"
             />
             <div class="min-w-0 flex-1 space-y-0.5">
@@ -295,7 +292,7 @@ async function remove(s: Schedule) {
                 <span class="text-2xs text-muted-foreground">{{ projectName(s.project_id) }}</span>
               </div>
               <p class="text-2xs text-muted-foreground">
-                {{ timingText(s) }}<template v-if="s.enabled"> · {{ t('schedules.next', { at: when(s.next_run_at) }) }}</template>
+                {{ timingText(s.timing, t, locale) }}<template v-if="s.enabled"> · {{ t('schedules.next', { at: when(s.next_run_at) }) }}</template>
               </p>
               <p class="line-clamp-2 text-2xs text-muted-foreground">{{ s.prompt }}</p>
               <p v-if="s.proposed" class="text-2xs text-warning">{{ t('schedules.proposedHint') }}</p>
@@ -382,10 +379,10 @@ async function remove(s: Schedule) {
               <Checkbox
                 :id="`${dayIdBase}-${d}`"
                 :model-value="form.weekdays.includes(d)"
-                :label="dayName(d)"
+                :label="dayName(d, locale)"
                 @update:model-value="form.weekdays = toggleWeekday(form.weekdays, d); touch('weekdays')"
               />
-              <span aria-hidden="true">{{ dayName(d) }}</span>
+              <span aria-hidden="true">{{ dayName(d, locale) }}</span>
             </label>
           </div>
         </FormField>

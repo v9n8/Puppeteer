@@ -1,6 +1,6 @@
 use super::*;
 use crate::schedules::tests::{at, db, input};
-use crate::schedules::{get, list as live, save, set_enabled};
+use crate::schedules::{get, list as live, save, set_enabled, NOT_FOUND};
 use crate::trash_kinds::{list_trash_items_inner, purge_trash_kind_inner, restore_item_inner};
 
 fn daily(time: &str) -> Timing {
@@ -27,7 +27,8 @@ async fn a_trashed_schedule_is_hidden_and_comes_back() {
     assert!(!trash(&db, &s1).await.unwrap(), "already in the Trash");
     assert!(!trash(&db, "gone").await.unwrap());
     assert_eq!(live_ids(&db).await, [s2.clone()], "the Schedules screen hides it");
-    let not_found = format!("Schedule not found: {s1}");
+    let not_found = NOT_FOUND.to_string();
+    assert!(not_found.starts_with("schedule_not_found: ") && !not_found.contains(&s1), "coded, no id");
     assert_eq!(get(&db, &s1).await, Err(not_found.clone()));
     assert_eq!(set_enabled(&db, &s1, true, &now).await, Err(not_found.clone()), "cannot be switched on");
     assert_eq!(save(&db, input(Some(&s1), daily("10:00")), &now).await, Err(not_found), "cannot be edited");
@@ -56,21 +57,15 @@ async fn the_trash_row_names_the_project_and_the_timing() {
     let item = &items[0];
     assert_eq!((item.kind, item.id.as_str(), item.name.as_str()), (TrashKind::Schedule, id.as_str(), "Review PRs"));
     assert_eq!((item.project_id.as_deref(), item.project_name.as_deref()), (Some("p1"), Some("proj")));
-    assert_eq!(item.detail.as_deref(), Some("Weekly Mon, Wed 07:00"));
+    let timing: Timing = serde_json::from_str(item.detail.as_deref().unwrap()).unwrap();
+    assert_eq!(timing, Timing::Weekly { weekdays: vec![1, 3], time: "07:00".into() }, "the screen words it");
     chrono::DateTime::parse_from_rfc3339(&item.deleted_at).unwrap();
 }
 
 #[test]
-fn detail_words_each_timing() {
-    for (timing, want) in [
-        (Timing::Interval { every_minutes: 30 }, "Every 30 min"),
-        (Timing::Interval { every_minutes: 120 }, "Every 2 h"),
-        (daily("07:00"), "Daily 07:00"),
-        (Timing::Weekly { weekdays: vec![0, 6], time: "21:30".into() }, "Weekly Sun, Sat 21:30"),
-        (Timing::Once { at: "2026-12-31T07:00".into() }, "Once 2026-12-31 07:00"),
-    ] {
-        assert_eq!(detail(&timing), want);
-    }
+fn only_a_timing_that_parses_goes_to_the_row() {
+    assert_eq!(timing_detail(r#"{"kind":"daily","time":"07:00"}"#).as_deref(), Some(r#"{"kind":"daily","time":"07:00"}"#));
+    assert_eq!(timing_detail("not json"), None);
 }
 
 #[tokio::test]

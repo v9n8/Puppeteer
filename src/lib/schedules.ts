@@ -204,6 +204,12 @@ export interface RunNowOutcome {
   run_id: string
 }
 
+/** Whether it has a slot to come: not for a `once` that has passed (the backend refuses to switch that on). */
+export function hasTimeLeft(s: Pick<Schedule, 'timing'>, now: number = Date.now()): boolean {
+  if (!s.timing) return false
+  return s.timing.kind !== 'once' || onceAtMs(s.timing.at) > now
+}
+
 /** "Run now" needs a reviewed schedule (a proposal is not saved yet). */
 export function canRunNow(s: Pick<Schedule, 'proposed'>): boolean {
   return !s.proposed
@@ -254,4 +260,33 @@ export function timingSummary(t: Timing | null): { key: string; params: Record<s
     case 'once':
       return { key: 'once', params: { at: formatDateTime(t.at) || t.at } }
   }
+}
+
+type Translate = (key: string, params?: Record<string, unknown>) => string
+
+/** A short weekday name in `locale` (0 = Sunday). */
+export function dayName(day: number, locale: string): string {
+  // 2026-11-08 is a Sunday: day 0.
+  return new Date(2026, 10, 8 + day).toLocaleDateString(locale, { weekday: 'short' })
+}
+
+/** A timing in words, in the UI language (`schedules.timing.*`). */
+export function timingText(timing: Timing | null, t: Translate, locale: string): string {
+  const { key, params } = timingSummary(timing)
+  const days = Array.isArray(params.days) ? (params.days as number[]).map((d) => dayName(d, locale)).join(', ') : undefined
+  return t(`schedules.timing.${key}`, { ...params, days })
+}
+
+/** A trashed schedule's `detail` (its timing as JSON, `trash_kinds::schedule`) in words, or `null` when it does not parse. */
+export function trashTimingText(detail: string | null, t: Translate, locale: string): string | null {
+  if (!detail) return null
+  let timing: unknown
+  try {
+    timing = JSON.parse(detail)
+  } catch {
+    // The backend sends only a timing that parses; anything else shows no detail.
+    return null
+  }
+  const kind = (timing as { kind?: unknown } | null)?.kind
+  return TIMING_KINDS.includes(kind as TimingKind) ? timingText(timing as Timing, t, locale) : null
 }

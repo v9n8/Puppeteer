@@ -8,14 +8,13 @@
   "emptyHint": "A schedule opens a session in a project and sends it a prompt at the time you set.",
   "needProject": "Add a project first: a schedule runs in a project.",
   "openProjects": "Open Projects",
-  "enabled": "Run this schedule",
   "proposed": "Proposed by an agent",
   "proposedHint": "Open it, review it and save it before it can be switched on.",
   "pausedRepeatedFailures": "Paused after 3 failures in a row",
   "next": "next {at}",
   "openSession": "Open session",
   "runNow": {
-    "title": "Run once now, next run unchanged",
+    "title": "Test run now (the schedule stays as it is)",
     "lockedProposed": "Open it and save it before running it.",
     "started": "Opened session \"{name}\" in {project}",
     "stillRunning": "The last session of this schedule is still running"
@@ -28,11 +27,11 @@
   "save": "Save",
   "saveHint": "A new schedule starts off: switch it on in the list.",
   "mode": {
-    "plan": "Plan",
-    "auto": "Auto",
-    "default": "Manual",
-    "acceptEdits": "Accept edits",
-    "bypassPermissions": "Bypass permissions"
+    "plan": "Read and plan only",
+    "auto": "Decide alone, decline what is unsure",
+    "default": "Ask before each action",
+    "acceptEdits": "Edit files without asking",
+    "bypassPermissions": "Do everything without asking"
   },
   "modeHint": {
     "plan": "The agent can read and think, but not edit files or run commands.",
@@ -44,7 +43,7 @@
   "kind": {
     "interval": "Every N minutes",
     "daily": "Every day",
-    "weekly": "Some weekdays",
+    "weekly": "Pick days of the week",
     "once": "Once"
   },
   "timing": {
@@ -81,5 +80,9 @@
     "weekdays": "Pick at least one day.",
     "once_at": "Pick a date and time.",
     "once_past": "That date and time has passed. Pick a time in the future."
+  },
+  "toggle": {
+    "on": "Switch the schedule on",
+    "off": "Switch the schedule off"
   }
 }

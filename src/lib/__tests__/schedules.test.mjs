@@ -7,6 +7,7 @@ import {
   PERMISSION_MODES,
   SCHEDULE_WRITE_TOOL,
   canRunNow,
+  hasTimeLeft,
   pausedByFailures,
   runNowToast,
   emptyForm,
@@ -17,8 +18,10 @@ import {
   inputFromForm,
   timingFromForm,
   timingSummary,
+  timingText,
   toggleWeekday,
   trashSchedule,
+  trashTimingText,
 } from '../schedules.ts'
 
 const filled = (patch = {}) => ({ ...emptyForm('p1'), name: ' Morning PRs ', prompt: ' Review PRs ', ...patch })
@@ -278,5 +281,71 @@ test('the empty Schedules list offers New, or Projects when there is no project'
   for (const lang of ['en', 'vi']) {
     const msgs = JSON.parse(readFileSync(new URL(`../../i18n/locales/${lang}/schedules.json`, import.meta.url), 'utf8'))
     for (const k of ['emptyHint', 'needProject', 'openProjects']) assert.ok(msgs[k]?.trim(), `${lang} schedules.${k}`)
+  }
+})
+
+const t = (key, params) => (params ? `${key} ${JSON.stringify(params)}` : key)
+const locales = (lang, ns) => JSON.parse(readFileSync(new URL(`../../i18n/locales/${lang}/${ns}.json`, import.meta.url), 'utf8'))
+
+test('hasTimeLeft: a one-time schedule whose time has passed has none, as the backend says', () => {
+  const now = new Date(2026, 10, 9, 7, 15).getTime() // 2026-11-09 07:15 on this machine's clock
+  assert.equal(hasTimeLeft(schedule({ kind: 'once', at: '2026-11-09T07:14' }), now), false)
+  assert.equal(hasTimeLeft(schedule({ kind: 'once', at: '2026-11-09T07:15' }), now), false)
+  assert.equal(hasTimeLeft(schedule({ kind: 'once', at: '2026-11-09T07:16' }), now), true)
+  assert.equal(hasTimeLeft(schedule({ kind: 'daily', time: '07:00' }), now), true)
+  assert.equal(hasTimeLeft(schedule({ kind: 'interval', every_minutes: 30 }), now), true)
+  assert.equal(hasTimeLeft(schedule(null), now), false, 'an unreadable timing never comes due')
+})
+
+test('the switch locks a passed one-time schedule and its name says why', () => {
+  const view = readFileSync(new URL('../../views/SchedulesView.vue', import.meta.url), 'utf8')
+  assert.match(view, /const canToggle = \(s: Schedule\) => s\.enabled \|\| \(!s\.proposed && hasTimeLeft\(s\)\)/)
+  assert.match(view, /:label="toggleLabel\(s\)"/)
+  const label = view.match(/function toggleLabel\([^)]*\)[^{]*\{[\s\S]*?\n\}/)?.[0] ?? ''
+  assert.match(label, /t\('errors\.scheduleNoTimeLeft'\)/)
+  assert.match(label, /t\(s\.enabled \? 'schedules\.toggle\.off' : 'schedules\.toggle\.on'\)/)
+})
+
+test('timingText words each kind, with day names in the UI locale', () => {
+  assert.equal(timingText({ kind: 'interval', every_minutes: 120 }, t, 'en'), 'schedules.timing.everyHours {"n":2}')
+  assert.equal(timingText({ kind: 'daily', time: '08:30' }, t, 'en'), 'schedules.timing.daily {"time":"08:30"}')
+  assert.equal(timingText({ kind: 'weekly', weekdays: [1, 3], time: '07:00' }, t, 'en'), 'schedules.timing.weekly {"time":"07:00","days":"Mon, Wed"}')
+  assert.equal(timingText(null, t, 'en'), 'schedules.timing.invalid {}')
+})
+
+test('a trashed schedule shows its timing in the UI language, nothing when it does not parse', () => {
+  const detail = JSON.stringify({ kind: 'weekly', weekdays: [1, 3], time: '07:00' })
+  assert.equal(trashTimingText(detail, t, 'en'), 'schedules.timing.weekly {"time":"07:00","days":"Mon, Wed"}')
+  for (const bad of [null, '', 'Weekly Mon 07:00', '{"kind":"cron"}', 'null', '42']) assert.equal(trashTimingText(bad, t, 'en'), null, String(bad))
+  const list = readFileSync(new URL('../../components/trash/TrashItemList.vue', import.meta.url), 'utf8')
+  assert.match(list, /item\.kind === 'schedule' \? trashTimingText\(item\.detail, t, locale\.value\) : item\.detail/)
+})
+
+test('the Trash and the account dialog call schedules "Lịch chạy" in Vietnamese', () => {
+  const trash = locales('vi', 'trash')
+  assert.equal(trash.tab.schedules, 'Lịch chạy')
+  for (const ns of ['trash', 'accountImpact']) {
+    assert.doesNotMatch(JSON.stringify(locales('vi', ns)), /lịch hẹn/i, ns)
+  }
+})
+
+test('the schedule wording: switch, Run now, the five modes and Repeat, in en and vi', () => {
+  const want = {
+    vi: { on: 'Bật lịch', off: 'Tắt lịch', runNow: 'Chạy thử ngay (lịch hẹn vẫn giữ nguyên)', weekly: 'Chọn thứ trong tuần' },
+    en: { on: 'Switch the schedule on', off: 'Switch the schedule off', runNow: 'Test run now (the schedule stays as it is)', weekly: 'Pick days of the week' },
+  }
+  const modes = {
+    vi: ['Chỉ đọc và lập kế hoạch', 'Tự quyết, từ chối việc không chắc', 'Hỏi trước mỗi thao tác', 'Tự sửa file không hỏi', 'Làm mọi thứ không hỏi'],
+    en: ['Read and plan only', 'Decide alone, decline what is unsure', 'Ask before each action', 'Edit files without asking', 'Do everything without asking'],
+  }
+  for (const lang of ['en', 'vi']) {
+    const msgs = locales(lang, 'schedules')
+    assert.deepEqual(
+      { on: msgs.toggle.on, off: msgs.toggle.off, runNow: msgs.runNow.title, weekly: msgs.kind.weekly },
+      want[lang],
+      lang,
+    )
+    assert.deepEqual(PERMISSION_MODES.map((m) => msgs.mode[m]), modes[lang], lang)
+    assert.equal(msgs.enabled, undefined, `${lang}: the old switch label is gone`)
   }
 })

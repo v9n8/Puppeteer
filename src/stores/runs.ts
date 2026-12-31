@@ -6,8 +6,7 @@ import type { BookmarkSide, RunBookmark } from '@/lib/bookmarks'
 import type { QuoteInput, RunQuote } from '@/lib/quote'
 import type { PermissionRequest } from '@/lib/permissionRequest'
 import { i18n } from '@/i18n'
-import { modelBlockedError } from '@/lib/enabledModels'
-import { backendErrorMessage } from '@/lib/backendError'
+import { backendErrorMessage, modelBlockedMessage } from '@/lib/backendError'
 import { applyRunTitle } from '@/lib/runTitle'
 import { parseSteerAck, type SteerAck } from '@/lib/steerReturn'
 import { applyArchived, type ArchiveOutcome } from '@/lib/runArchive'
@@ -222,11 +221,7 @@ function localizedError(e: unknown): unknown {
 /** A start refused because its model is off in Settings › Model (or Project › Model) comes back
  * coded (`model_policy`); show it in the UI language. Other errors as {@link localizedError}. */
 function localizedStartError(e: unknown): unknown {
-  const blocked = modelBlockedError(e)
-  if (!blocked) return localizedError(e)
-  // Off in the project's own list (V3-64): the message names the project.
-  const key = blocked.project === undefined ? blocked.code : `${blocked.code}Project`
-  return i18n.global.t(`run.errors.${key}`, { model: blocked.model, project: blocked.project })
+  return modelBlockedMessage(e, i18n.global.t) ?? localizedError(e)
 }
 
 export const useRunsStore = defineStore('runs', () => {

@@ -161,8 +161,8 @@ pub fn check_model(
 }
 
 /// The error a refused start returns: `"<code>:<id>: <English>"`. The UI
-/// translates by the code (`run.errors.*`); an agent (Conductor) or a schedule
-/// failure notice reads the English.
+/// translates by the code (`run.errors.*`), the schedule row and its failure
+/// notice too (`backendErrorText`); an agent (Conductor) reads the English.
 pub fn blocked_message(blocked: &ModelBlocked, from_default: bool) -> String {
     let m = &blocked.model;
     if from_default {

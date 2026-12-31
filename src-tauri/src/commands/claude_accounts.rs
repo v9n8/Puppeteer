@@ -776,7 +776,7 @@ pub async fn resolve_runtime_account(
         .map_err(|e| e.to_string())?;
     let Some(row) = row else {
         return if explicit_account_id.is_some() {
-            Err("Claude account saved on this run no longer exists".to_string())
+            Err("session_account_missing: The 'claude' account saved on this run no longer exists.".to_string())
         } else {
             Ok(None)
         };

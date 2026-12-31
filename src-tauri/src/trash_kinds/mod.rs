@@ -62,6 +62,7 @@ pub struct TrashItem {
     pub deleted_at: String,
     pub created_at: String,
     /// A short extra line for the Trash row (host, path, …), if the kind has one.
+    /// A schedule's is its `Timing` as JSON, worded by the screen.
     pub detail: Option<String>,
 }
 

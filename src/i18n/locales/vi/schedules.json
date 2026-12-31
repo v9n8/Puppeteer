@@ -8,14 +8,13 @@
   "emptyHint": "Lịch mở một Session trong Project và gửi prompt vào giờ bạn đặt.",
   "needProject": "Hãy thêm Project trước: lịch chạy trong một Project.",
   "openProjects": "Mở Project",
-  "enabled": "Chạy lịch này",
   "proposed": "Agent đề xuất",
   "proposedHint": "Mở ra, xem lại và lưu thì mới bật được.",
   "pausedRepeatedFailures": "Tạm dừng vì lỗi 3 lần liên tiếp",
   "next": "lần tới {at}",
   "openSession": "Mở Session",
   "runNow": {
-    "title": "Chạy ngay một lần, không đổi lần tới",
+    "title": "Chạy thử ngay (lịch hẹn vẫn giữ nguyên)",
     "lockedProposed": "Mở ra và lưu rồi mới chạy được.",
     "started": "Đã mở Session “{name}” trong {project}",
     "stillRunning": "Session lần trước của lịch này vẫn đang chạy"
@@ -28,11 +27,11 @@
   "save": "Lưu",
   "saveHint": "Lịch mới tạo ra ở trạng thái tắt: bật nó trong danh sách.",
   "mode": {
-    "plan": "Lập kế hoạch",
-    "auto": "Tự động",
-    "default": "Thủ công",
-    "acceptEdits": "Tự nhận sửa",
-    "bypassPermissions": "Bỏ qua quyền"
+    "plan": "Chỉ đọc và lập kế hoạch",
+    "auto": "Tự quyết, từ chối việc không chắc",
+    "default": "Hỏi trước mỗi thao tác",
+    "acceptEdits": "Tự sửa file không hỏi",
+    "bypassPermissions": "Làm mọi thứ không hỏi"
   },
   "modeHint": {
     "plan": "Agent được đọc và suy nghĩ, không sửa file hay chạy lệnh.",
@@ -44,7 +43,7 @@
   "kind": {
     "interval": "Mỗi N phút",
     "daily": "Hằng ngày",
-    "weekly": "Một số ngày trong tuần",
+    "weekly": "Chọn thứ trong tuần",
     "once": "Một lần"
   },
   "timing": {
@@ -81,5 +80,9 @@
     "weekdays": "Chọn ít nhất một ngày.",
     "once_at": "Chọn ngày giờ.",
     "once_past": "Ngày giờ này đã qua. Chọn một thời điểm trong tương lai."
+  },
+  "toggle": {
+    "on": "Bật lịch",
+    "off": "Tắt lịch"
   }
 }

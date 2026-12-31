@@ -10,9 +10,9 @@
   "defaultNone": "Tài khoản {engine} mặc định: {from} → không còn, Project dùng đăng nhập toàn cục",
   "needsLoginRow": "Mặc định mới: {label}",
   "needsLogin": "Cần đăng nhập lại trước khi Session chạy được trên tài khoản này",
-  "followersRow": "Project và lịch hẹn theo tài khoản mặc định",
-  "followers": "Project không ghim tài khoản: {n}, lịch hẹn: {m}, sẽ dùng {to}",
-  "followersGlobal": "Project không ghim tài khoản: {n}, lịch hẹn: {m}, sẽ dùng đăng nhập toàn cục",
+  "followersRow": "Project và lịch chạy theo tài khoản mặc định",
+  "followers": "Project không ghim tài khoản: {n}, lịch chạy: {m}, sẽ dùng {to}",
+  "followersGlobal": "Project không ghim tài khoản: {n}, lịch chạy: {m}, sẽ dùng đăng nhập toàn cục",
   "liveRunRow": "Một Session đang chạy",
   "liveRun": "Một Session đang chạy dùng tài khoản này. Dừng nó rồi xoá tài khoản."
 }

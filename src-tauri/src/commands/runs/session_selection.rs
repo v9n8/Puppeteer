@@ -91,7 +91,7 @@ pub(crate) async fn resolved_account(db: &Db, engine: &str, project_id: &str, pi
     if let Some(id) = wanted(pick) {
         return match exists(id.to_string()).await? {
             Some(id) => Ok(Some(id)),
-            None => Err(format!("The {engine} account saved on this run no longer exists")),
+            None => Err(format!("session_account_missing: The '{engine}' account saved on this run no longer exists.")),
         };
     }
     // No log here: the resolver of the start that follows reports the fallback once.
@@ -218,9 +218,15 @@ pub(crate) async fn checked_resume_model(
 /// Whether a start or resume was refused by these checks (a retry cannot help:
 /// the user has to pick another engine, account or model).
 pub(crate) fn is_refusal(error: &str) -> bool {
-    ["session_engine_locked:", "session_model_unavailable:", "session_no_model:", "session_account_lacks_model:"]
-        .iter()
-        .any(|code| error.starts_with(code))
+    [
+        "session_engine_locked:",
+        "session_model_unavailable:",
+        "session_no_model:",
+        "session_account_lacks_model:",
+        "session_account_missing:",
+    ]
+    .iter()
+    .any(|code| error.starts_with(code))
 }
 
 /// A composer selection (desktop `set_run_meta`, a controller's `set_run_meta`

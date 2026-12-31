@@ -34,25 +34,15 @@ pub(crate) async fn list(db: &Db) -> Result<Vec<TrashItem>, String> {
             project_name: r.get("project_name"),
             deleted_at: r.get("deleted_at"),
             created_at: r.get("created_at"),
-            detail: serde_json::from_str::<Timing>(r.get::<&str, _>("timing")).ok().map(|t| detail(&t)),
+            detail: timing_detail(r.get("timing")),
         })
         .collect())
 }
 
-/// When it fires, for the Trash row. Plain English like the backend's other
-/// strings: the Trash shows `detail` as it is, with no i18n of its own.
-fn detail(timing: &Timing) -> String {
-    const DAYS: [&str; 7] = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-    match timing {
-        Timing::Interval { every_minutes } if every_minutes.is_multiple_of(60) => format!("Every {} h", every_minutes / 60),
-        Timing::Interval { every_minutes } => format!("Every {every_minutes} min"),
-        Timing::Daily { time } => format!("Daily {time}"),
-        Timing::Weekly { weekdays, time } => {
-            let days: Vec<&str> = weekdays.iter().filter_map(|d| DAYS.get(usize::from(*d)).copied()).collect();
-            format!("Weekly {} {time}", days.join(", "))
-        }
-        Timing::Once { at } => format!("Once {}", at.replacen('T', " ", 1)),
-    }
+/// The stored timing as `Timing` JSON (the shape `list_schedules` sends), when
+/// it parses: the Trash words it in the UI language (`trashTimingText`).
+fn timing_detail(raw: &str) -> Option<String> {
+    serde_json::from_str::<Timing>(raw).ok().and_then(|t| serde_json::to_string(&t).ok())
 }
 
 /// Moves a live one to the Trash; `false` when there is none to move.

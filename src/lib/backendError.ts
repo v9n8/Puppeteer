@@ -1,3 +1,4 @@
+import { modelBlockedError } from './enabledModels.ts'
 import { featureErrorMessage } from './featureErrors.ts'
 
 /**
@@ -24,6 +25,7 @@ export const BACKEND_ERRORS: Readonly<Record<string, CodedError>> = {
   session_model_unavailable: { key: 'errors.sessionModelUnavailable', param: 'model' },
   session_no_model: { key: 'errors.sessionNoModel', param: 'engine' },
   session_account_lacks_model: { key: 'errors.sessionAccountLacksModel', param: 'model' },
+  session_account_missing: { key: 'errors.sessionAccountMissing', param: 'engine' },
   session_prompt_required: { key: 'errors.sessionPromptRequired' },
   project_trashed: { key: 'errors.projectTrashed', param: 'project' },
   project_folder_missing: { key: 'errors.projectFolderMissing', param: 'path' },
@@ -69,6 +71,12 @@ export const BACKEND_ERRORS: Readonly<Record<string, CodedError>> = {
   calendar_rate_limit: { key: 'errors.calendarRateLimit' },
   calendar_network: { key: 'errors.calendarNetwork' },
   calendar_failed: { key: 'errors.calendarFailed' },
+  schedule_last_running: { key: 'errors.scheduleLastRunning' },
+  schedule_last_check_failed: { key: 'errors.scheduleLastCheckFailed' },
+  schedule_no_time_left: { key: 'errors.scheduleNoTimeLeft' },
+  schedule_proposed_unsaved: { key: 'errors.scheduleProposedUnsaved' },
+  schedule_not_found: { key: 'errors.scheduleNotFound' },
+  schedule_project_not_found: { key: 'errors.scheduleProjectNotFound' },
 }
 
 /** The UI-language message of a coded backend error, or `null` for any other error. */
@@ -82,9 +90,19 @@ export function backendErrorMessage(err: unknown, t: Translate): string | null {
   return t(key, { [param]: nested ? backendErrorText(value, t) : value })
 }
 
-/** A feature refusal or `database_busy` ({@link featureErrorMessage}), else {@link backendErrorMessage}, else the error as it came. */
+/** A start refused because its model is off (`model_disabled:<id>: …`, `run.errors.*`) in the UI language, else `null`. */
+export function modelBlockedMessage(err: unknown, t: Translate): string | null {
+  const blocked = modelBlockedError(err)
+  if (!blocked) return null
+  // Off in the project's own list (V3-64): the message names the project.
+  const key = blocked.project === undefined ? blocked.code : `${blocked.code}Project`
+  return t(`run.errors.${key}`, { model: blocked.model, project: blocked.project })
+}
+
+/** A feature refusal or `database_busy` ({@link featureErrorMessage}), else {@link modelBlockedMessage},
+ * else {@link backendErrorMessage}, else the error as it came. */
 export function backendErrorText(err: unknown, t: Translate): string {
-  return featureErrorMessage(err, t) ?? backendErrorMessage(err, t) ?? String(err)
+  return featureErrorMessage(err, t) ?? modelBlockedMessage(err, t) ?? backendErrorMessage(err, t) ?? String(err)
 }
 
 /**

@@ -202,6 +202,9 @@ pub async fn list(db: &Db) -> Result<Vec<Schedule>, String> {
     Ok(rows.iter().map(from_row).collect())
 }
 
+/// [`get`]'s error for a missing or trashed one: coded, without the id (no UUID on screen).
+pub(crate) const NOT_FOUND: &str = "schedule_not_found: This schedule no longer exists (deleted, or in the Trash).";
+
 pub async fn get(db: &Db, id: &str) -> Result<Schedule, String> {
     sqlx::query(&format!("SELECT {COLUMNS} FROM schedules WHERE id = ? AND deleted_at IS NULL"))
         .bind(id)
@@ -209,7 +212,7 @@ pub async fn get(db: &Db, id: &str) -> Result<Schedule, String> {
         .await
         .map_err(|e| e.to_string())?
         .map(|r| from_row(&r))
-        .ok_or_else(|| format!("Schedule not found: {id}"))
+        .ok_or_else(|| NOT_FOUND.to_string())
 }
 
 /// A schedule as the screen sends it. No `enabled`: only
@@ -261,7 +264,7 @@ pub async fn save<Tz: TimeZone>(
         .await
         .map_err(|e| e.to_string())?;
     if !exists {
-        return Err(format!("Project not found: {}", input.project_id));
+        return Err("schedule_project_not_found: The project of this schedule no longer exists. Pick another project.".into());
     }
     let timing = serde_json::to_string(&input.timing).map_err(|e| e.to_string())?;
     let updated_at = Utc::now().to_rfc3339();
@@ -329,7 +332,7 @@ pub async fn set_enabled<Tz: TimeZone>(
             return Err("This schedule was proposed by an agent: open it, review it and save it first.".into());
         }
         let next = s.timing.as_ref().and_then(|t| next_run(t, now));
-        Some(next.ok_or("This schedule has no time left to run (a one-time schedule in the past?).")?)
+        Some(next.ok_or("schedule_no_time_left: This schedule has no time left to run (a one-time schedule in the past?).")?)
     } else {
         None
     };
@@ -487,7 +490,8 @@ pub(crate) mod tests {
         assert!(!s.enabled && s.next_run_at.is_none());
 
         let past = save(&db, input(None, Timing::Once { at: "2026-11-01T08:00".into() }), &now).await.unwrap();
-        assert!(set_enabled(&db, &past.id, true, &now).await.is_err());
+        let err = set_enabled(&db, &past.id, true, &now).await.unwrap_err();
+        assert!(err.starts_with("schedule_no_time_left: "), "{err}");
         assert!(!get(&db, &past.id).await.unwrap().enabled);
     }
 
@@ -504,6 +508,8 @@ pub(crate) mod tests {
         for case in cases {
             assert!(save(&db, case.clone(), &now).await.is_err(), "{case:?}");
         }
+        let err = save(&db, ScheduleInput { project_id: "nope".into(), ..input(None, daily("08:30")) }, &now).await.unwrap_err();
+        assert!(err.starts_with("schedule_project_not_found: ") && !err.contains("nope"), "coded, no id: {err}");
         assert!(list(&db).await.unwrap().is_empty());
     }
 

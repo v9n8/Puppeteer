@@ -9,6 +9,7 @@ import type { TrashActions } from '@/components/trash/useTrashActions'
 import { invoke } from '@/lib/tauri'
 import { backendErrorText } from '@/lib/backendError'
 import { formatRunTimestamp } from '@/lib/runDisplay'
+import { trashTimingText } from '@/lib/schedules'
 import { TRASH_COMMANDS, type PurgeOutcome, type TrashItem, type TrashKindTab } from '@/lib/trashKinds'
 import { useConfirm } from '@/composables/useConfirm'
 import { useToast } from '@/composables/useToast'
@@ -23,13 +24,15 @@ const props = defineProps<{
   actions: TrashActions
 }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const { confirm } = useConfirm()
 const { toast } = useToast()
 
 /** Project · detail · deleted time, skipping the parts an item does not have. */
 function meta(item: TrashItem): string {
-  return [item.project_name, item.detail, t('trash.deletedAt', { at: formatRunTimestamp(item.deleted_at) })]
+  // A schedule's detail is its timing as JSON, worded here in the UI language.
+  const detail = item.kind === 'schedule' ? trashTimingText(item.detail, t, locale.value) : item.detail
+  return [item.project_name, detail, t('trash.deletedAt', { at: formatRunTimestamp(item.deleted_at) })]
     .filter(Boolean)
     .join(' · ')
 }

@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
-import { BACKEND_ERRORS, backendErrorMessage, backendErrorText, errorCode } from '../backendError.ts'
+import { BACKEND_ERRORS, backendErrorMessage, backendErrorText, errorCode, modelBlockedMessage } from '../backendError.ts'
 import { errorText } from '../featureGate.ts'
 
 const read = (path) => readFileSync(new URL(`../../../${path}`, import.meta.url), 'utf8')
@@ -147,6 +147,8 @@ test('every code is one the backend sends', () => {
     'src-tauri/src/commands/settings_backup/auto.rs',
     'src-tauri/src/runs/interrupted.rs',
     'src-tauri/src/commands/stats.rs',
+    'src-tauri/src/schedules/mod.rs',
+    'src-tauri/src/schedules/runner.rs',
   ].map(read).join('\n')
   for (const code of Object.keys(BACKEND_ERRORS)) {
     if (code === 'mirrored_fork_required') continue // its own test below
@@ -194,7 +196,7 @@ test('the stores show these errors through the map', () => {
     const call = runs.slice(runs.indexOf(`invoke<RunRecord>('${cmd}'`))
     assert.match(call.slice(0, 500), /\.catch\(\s*\(e\) => \{\s*throw localizedError\(e\)/, cmd)
   }
-  assert.match(runs, /if \(!blocked\) return localizedError\(e\)/, 'start_run / resume_run')
+  assert.match(runs, /return modelBlockedMessage\(e, i18n\.global\.t\) \?\? localizedError\(e\)/, 'start_run / resume_run')
   const conductor = read('src/stores/conductor.ts')
   const start = conductor.slice(conductor.indexOf("invoke<ConductorStarted>('start_conductor'"))
   assert.match(start.slice(0, 900), /throw backendErrorMessage\(e, i18n\.global\.t\) \?\? e/)
@@ -373,6 +375,8 @@ test('the feature messages load without an import cycle', () => {
   assert.doesNotMatch(read('src/lib/featureErrors.ts'), /^import /m)
   assert.match(read('src/lib/backendError.ts'), /from '\.\/featureErrors\.ts'/)
   assert.doesNotMatch(read('src/lib/backendError.ts'), /featureGate/)
+  // Same for the model refusals it reads from enabledModels.ts.
+  assert.doesNotMatch(read('src/lib/enabledModels.ts'), /^import /m)
 })
 
 test('errorCode splits a coded error and keeps any other message whole', () => {
@@ -401,4 +405,66 @@ test('a calendar write error reads as the sentence of its code, in both language
   assert.equal(en.calendarRateLimit, 'Google is limiting how often we can call it. Try again in a few minutes.')
   // An uncoded error is still shown as it came.
   assert.equal(backendErrorText('Account not found.', t), 'Account not found.')
+})
+
+// The schedule screen (row, toggle / Run now toasts, failure notice) shows these through backendErrorText.
+// In errors.json: backendError.ts is in the phone's graph too, which loads only its own namespaces.
+const SCHEDULE_ERRORS = {
+  'schedule_last_running: The session this schedule opened last time is still running.': 'errors.scheduleLastRunning',
+  'schedule_last_check_failed: Could not check whether the last session is still running.': 'errors.scheduleLastCheckFailed',
+  'schedule_no_time_left: This schedule has no time left to run (a one-time schedule in the past?).': 'errors.scheduleNoTimeLeft',
+  'schedule_proposed_unsaved: Save the proposed schedule before running it.': 'errors.scheduleProposedUnsaved',
+  'schedule_not_found: This schedule no longer exists (deleted, or in the Trash).': 'errors.scheduleNotFound',
+  'schedule_project_not_found: The project of this schedule no longer exists. Pick another project.': 'errors.scheduleProjectNotFound',
+}
+const lookup = (lang, ns) => {
+  const file = JSON.parse(read(`src/i18n/locales/${lang}/${ns}.json`))
+  return (key, params) => {
+    const text = key.split('.').slice(1).reduce((node, part) => node?.[part], file)
+    return Object.entries(params ?? {}).reduce((out, [k, v]) => out.replaceAll(`{${k}}`, String(v)), text)
+  }
+}
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-/i
+
+test('the schedule messages read in the UI language, with no id', () => {
+  for (const [error, key] of Object.entries(SCHEDULE_ERRORS)) {
+    assert.equal(backendErrorText(error, t), key, error)
+    for (const lang of ['en', 'vi']) {
+      const text = backendErrorText(error, lookup(lang, 'errors'))
+      assert.equal(typeof text, 'string', `${lang} ${key}`)
+      assert.ok(text.trim() && !text.includes('_') && !UUID.test(text), `${lang} ${key}: ${text}`)
+    }
+  }
+  assert.equal(backendErrorText(Object.keys(SCHEDULE_ERRORS)[0], lookup('vi', 'errors')), 'Session lần trước vẫn đang chạy')
+})
+
+test('a run whose saved account is gone names the engine, in both languages', () => {
+  for (const engine of ['claude', 'codex']) {
+    const error = `session_account_missing: The '${engine}' account saved on this run no longer exists.`
+    assert.equal(backendErrorText(error, t), `errors.sessionAccountMissing {"engine":"${engine}"}`)
+    for (const lang of ['en', 'vi']) {
+      const text = backendErrorText(error, lookup(lang, 'errors'))
+      assert.ok(text.includes(engine) && !text.includes('{engine}'), `${lang}: ${text}`)
+    }
+  }
+  // Both runtime resolvers send the same code as the pre-start check.
+  for (const engine of ['claude', 'codex']) {
+    assert.ok(read(`src-tauri/src/commands/${engine}_accounts.rs`).includes(`"session_account_missing: The '${engine}' account`), engine)
+  }
+})
+
+test('a model turned off reads in the UI language through backendErrorText, project included', () => {
+  const off = 'model_disabled:gpt-5: Model gpt-5 is turned off in Settings › Model. Turn it on or pick another model.'
+  const offDefault =
+    'model_default_disabled:opus: Model opus is the default model for new sessions but is turned off in Settings › Model. Change it in Settings › Defaults for new sessions.'
+  const offProject = 'model_disabled:gpt-5: Model gpt-5 is turned off for project "Shop" (Project › Model). Turn it on there or pick another model.'
+  assert.equal(backendErrorText(off, t), 'run.errors.modelDisabled {"model":"gpt-5"}')
+  assert.equal(backendErrorText(offDefault, t), 'run.errors.modelDefaultDisabled {"model":"opus"}')
+  assert.equal(backendErrorText(offProject, t), 'run.errors.modelDisabledProject {"model":"gpt-5","project":"Shop"}')
+  assert.equal(modelBlockedMessage(new Error(off), t), 'run.errors.modelDisabled {"model":"gpt-5"}')
+  assert.equal(modelBlockedMessage('session_no_model: x', t), null)
+  for (const lang of ['en', 'vi']) {
+    const errors = JSON.parse(read(`src/i18n/locales/${lang}/run.json`)).errors
+    for (const key of ['modelDisabled', 'modelDefaultDisabled', 'modelDisabledProject']) assert.ok(errors[key], `${lang} ${key}`)
+  }
 })

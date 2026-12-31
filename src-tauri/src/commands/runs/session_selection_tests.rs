@@ -281,7 +281,13 @@ async fn a_refused_check_creates_no_profile_directory() {
 
 #[test]
 fn only_the_selection_codes_count_as_refusals() {
-    for code in ["session_engine_locked: x", "session_model_unavailable: x", "session_no_model: x", "session_account_lacks_model: x"] {
+    for code in [
+        "session_engine_locked: x",
+        "session_model_unavailable: x",
+        "session_no_model: x",
+        "session_account_lacks_model: x",
+        "session_account_missing: x",
+    ] {
         assert!(is_refusal(code), "{code}");
     }
     for other in ["session_selection_changed: x", "over budget", "model_disabled:m: x", ""] {
