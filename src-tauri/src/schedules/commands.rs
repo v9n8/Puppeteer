@@ -55,6 +55,15 @@ pub async fn set_schedule_enabled(
     Ok(saved)
 }
 
+/// "Switch this on" on an agent's proposal ([`super::approve`]).
+#[tauri::command]
+pub async fn approve_schedule(app: AppHandle, db: State<'_, Db>, id: String) -> Result<Schedule, String> {
+    crate::features::require(db.inner(), FEATURE).await?;
+    let saved = super::approve::approve(db.inner(), &id, &Local::now()).await?;
+    changed(&app);
+    Ok(saved)
+}
+
 /// Starts an unattended session on this machine.
 #[tauri::command]
 pub async fn run_schedule_now(

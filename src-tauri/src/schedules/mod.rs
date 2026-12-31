@@ -11,8 +11,9 @@
 //! A scheduled run has nobody watching it (AWOG `schedule-propose-tool.ts`),
 //! so only the person at this machine starts one: an agent can only propose
 //! a schedule (MCP tool `schedule_propose`: `proposed = 1`, off, never fires
-//! until saved from the screen).
+//! until approved from the screen, [`approve`], or saved there).
 
+pub mod approve;
 pub mod blocked;
 pub mod catch_up;
 pub mod commands;
@@ -83,7 +84,7 @@ impl Timing {
             Timing::Daily { times } => timing::check_times(times),
             Timing::Weekly { weekdays, times } => {
                 if weekdays.is_empty() || weekdays.iter().any(|d| *d > 6) {
-                    return Err("weekdays must be 0 (Sunday) … 6 (Saturday), at least one".into());
+                    return Err("schedule_weekdays_invalid: Weekdays must be 0 (Sunday) … 6 (Saturday), at least one.".into());
                 }
                 timing::check_times(times)
             }
@@ -178,10 +179,19 @@ pub struct Schedule {
     /// The session that blocked the last slot, while it still runs; filled by
     /// `list_schedules` only ([`blocked::mark`]).
     pub blocked_by_run_id: Option<String>,
+    /// The Session whose agent proposed it; kept after the review.
+    pub proposed_by_run_id: Option<String>,
+    /// That Session's title: '' when it has none, `None` when it is gone or in the Trash
+    /// (and on the runner's reads, which do not read `runs`).
+    pub proposed_by_run_title: Option<String>,
 }
 
 const COLUMNS: &str = "id, project_id, name, prompt, engine, account_id, model, effort, permission_mode, timing, enabled, proposed, \
-     next_run_at, last_run_at, last_run_id, last_status, last_message, created_at, updated_at, consecutive_failures, paused_reason, catch_up";
+     next_run_at, last_run_at, last_run_id, last_status, last_message, created_at, updated_at, consecutive_failures, paused_reason, catch_up, \
+     proposed_by_run_id";
+/// Read with `last_run`: the runner's reads take `schedules` only.
+const SOURCE_TITLE: &str = "(SELECT COALESCE(title, '') FROM runs WHERE runs.id = schedules.proposed_by_run_id AND runs.deleted_at IS NULL) \
+     AS proposed_by_run_title";
 
 fn from_row(r: &sqlx::sqlite::SqliteRow) -> Schedule {
     Schedule {
@@ -210,11 +220,13 @@ fn from_row(r: &sqlx::sqlite::SqliteRow) -> Schedule {
         catch_up: r.get("catch_up"),
         issues: Vec::new(),
         blocked_by_run_id: None,
+        proposed_by_run_id: r.get("proposed_by_run_id"),
+        proposed_by_run_title: r.try_get::<Option<String>, _>("proposed_by_run_title").ok().flatten(),
     }
 }
 
 pub async fn list(db: &Db) -> Result<Vec<Schedule>, String> {
-    list_from(db, &format!(", {LAST_RUN_COLUMNS} FROM schedules {LAST_RUN_JOIN}")).await
+    list_from(db, &format!(", {LAST_RUN_COLUMNS}, {SOURCE_TITLE} FROM schedules {LAST_RUN_JOIN}")).await
 }
 
 /// [`list`] without `last_run`, for the runner. It reads `schedules` only, so a
@@ -237,11 +249,14 @@ async fn list_from(db: &Db, from: &str) -> Result<Vec<Schedule>, String> {
     Ok(rows.iter().map(from_row).collect())
 }
 
+/// Switching on one with no slot to come (a past `once`).
+pub(crate) const NO_TIME_LEFT: &str = "schedule_no_time_left: This schedule has no time left to run (a one-time schedule in the past?).";
+
 /// [`get`]'s error for a missing or trashed one: coded, without the id (no UUID on screen).
 pub(crate) const NOT_FOUND: &str = "schedule_not_found: This schedule no longer exists (deleted, or in the Trash).";
 
 pub async fn get(db: &Db, id: &str) -> Result<Schedule, String> {
-    get_from(db, id, &format!(", {LAST_RUN_COLUMNS} FROM schedules {LAST_RUN_JOIN}")).await
+    get_from(db, id, &format!(", {LAST_RUN_COLUMNS}, {SOURCE_TITLE} FROM schedules {LAST_RUN_JOIN}")).await
 }
 
 /// [`get`] without `last_run`, for Run now: a failing `runs` read then reaches
@@ -296,7 +311,7 @@ fn validate(input: &ScheduleInput) -> Result<(), String> {
         }
     }
     if !PERMISSION_MODES.contains(&input.permission_mode.as_str()) {
-        return Err(format!("Unknown permission mode: {}", input.permission_mode));
+        return Err(format!("schedule_mode_invalid: Unknown permission mode '{}'.", input.permission_mode));
     }
     if let Some(policy) = &input.catch_up {
         catch_up::validate(policy)?;
@@ -384,9 +399,9 @@ pub async fn save<Tz: TimeZone>(
     get(db, &id).await
 }
 
-/// Switch a schedule on (next slot from `now`) or off. A proposal must be
-/// reviewed and saved first; a schedule with nothing to come (a past `once`)
-/// cannot be switched on.
+/// Switch a schedule on (next slot from `now`) or off. A proposal is switched
+/// on by [`approve::approve`] (or saved first); a schedule with nothing to
+/// come (a past `once`) cannot be switched on.
 pub async fn set_enabled<Tz: TimeZone>(
     db: &Db,
     id: &str,
@@ -396,10 +411,10 @@ pub async fn set_enabled<Tz: TimeZone>(
     let s = get(db, id).await?;
     let next = if enabled {
         if s.proposed {
-            return Err("This schedule was proposed by an agent: open it, review it and save it first.".into());
+            return Err(approve::UNREVIEWED.into());
         }
         let next = s.timing.as_ref().and_then(|t| next_run(t, now));
-        Some(next.ok_or("schedule_no_time_left: This schedule has no time left to run (a one-time schedule in the past?).")?)
+        Some(next.ok_or(NO_TIME_LEFT)?)
     } else {
         None
     };
@@ -589,6 +604,12 @@ pub(crate) mod tests {
         }
         let err = save(&db, ScheduleInput { project_id: "nope".into(), ..input(None, daily("08:30")) }, &now).await.unwrap_err();
         assert!(err.starts_with("schedule_project_not_found: ") && !err.contains("nope"), "coded, no id: {err}");
+        let err = save(&db, ScheduleInput { permission_mode: "dontAsk".into(), ..input(None, daily("08:30")) }, &now).await.unwrap_err();
+        assert_eq!(err, "schedule_mode_invalid: Unknown permission mode 'dontAsk'.");
+        for weekdays in [vec![], vec![7]] {
+            let err = save(&db, input(None, Timing::Weekly { weekdays, times: vec!["08:30".into()] }), &now).await.unwrap_err();
+            assert!(err.starts_with("schedule_weekdays_invalid: "), "{err}");
+        }
         assert!(list(&db).await.unwrap().is_empty());
     }
 
@@ -615,7 +636,9 @@ pub(crate) mod tests {
         .execute(&db)
         .await
         .unwrap();
-        assert!(set_enabled(&db, "s1", true, &now).await.is_err());
+        let err = set_enabled(&db, "s1", true, &now).await.unwrap_err();
+        assert!(err.starts_with("schedule_proposed_unsaved: "), "coded: {err}");
+        assert!(!get(&db, "s1").await.unwrap().enabled);
         let s = save(&db, input(Some("s1"), daily("09:00")), &now).await.unwrap();
         assert!(!s.proposed && !s.enabled, "saving reviews it, it stays off");
         assert!(set_enabled(&db, "s1", true, &now).await.unwrap().enabled);

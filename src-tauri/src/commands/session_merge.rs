@@ -143,6 +143,7 @@ async fn repoint(conn: &mut SqliteConnection, keep: &str, drop: &str) -> Result<
         "UPDATE notes SET run_id = ?1 WHERE run_id = ?2",
         "UPDATE run_quotes SET source_run_id = ?1 WHERE source_run_id = ?2",
         "UPDATE schedules SET last_run_id = ?1 WHERE last_run_id = ?2",
+        "UPDATE schedules SET proposed_by_run_id = ?1 WHERE proposed_by_run_id = ?2",
         "UPDATE routing_decisions SET run_id = ?1 WHERE run_id = ?2",
         "UPDATE routing_decisions SET worker_run_id = ?1 WHERE worker_run_id = ?2",
         "UPDATE plan_usage_samples SET run_id = ?1 WHERE run_id = ?2",

@@ -2,8 +2,8 @@
 // `schedule_propose` of the built-in `puppeteer` MCP server (migration 0007,
 // src-tauri/src/schedules): an agent can only PROPOSE a schedule — the row is
 // off, marked proposed, in plan mode, in the current project — with a timing in
-// the JSON shape `schedules::Timing` reads. Bad timings write nothing, and
-// pending proposals are capped.
+// the JSON shape `schedules::Timing` reads, the proposing Session and the
+// Project's engine. Bad timings write nothing, and pending proposals are capped.
 //
 // Builds a throwaway DB from every real migration, then drives `index.mjs`
 // over stdio. No network.
@@ -16,7 +16,7 @@ import { dirname, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { MAX_PENDING_PROPOSALS, timingOf } from './lib/schedule-tools.mjs';
+import { MAX_PENDING_PROPOSALS, proposalEngine, timingOf } from './lib/schedule-tools.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SERVER = join(HERE, 'index.mjs');
@@ -110,7 +110,7 @@ db.prepare("INSERT INTO projects (id, name, path, created_at) VALUES (?, 'proj',
 function drive(calls, env = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [SERVER], {
-      env: { ...process.env, PUPPETEER_DB_PATH: dbPath, PUPPETEER_PROJECT_ID: PROJECT, ...env },
+      env: { ...process.env, PUPPETEER_DB_PATH: dbPath, PUPPETEER_PROJECT_ID: PROJECT, PUPPETEER_RUN_ID: '', ...env },
       stdio: ['pipe', 'pipe', 'pipe'],
     });
     let out = '';
@@ -139,20 +139,52 @@ let out = await drive([
   ['no-prompt', 'schedule_propose', { name: 'Empty', prompt: '  ', every_minutes: 30 }],
   ['past', 'schedule_propose', { name: 'Gone', prompt: 'x', once_at: '2020-01-01T09:00' }],
   ['no-days', 'schedule_propose', { name: 'Never', prompt: 'x', at: '08:30', weekdays: [] }],
-]);
+], { PUPPETEER_RUN_ID: 'run-1' });
 const rows = db.prepare('SELECT * FROM schedules').all();
 check(rows.length === 1, 'propose: one row written, the bad ones none');
 const r = rows[0];
 check(r.enabled === 0 && r.proposed === 1 && r.next_run_at === null, 'propose: off, proposed, nothing scheduled');
 check(r.consecutive_failures === 0 && r.paused_reason === null, 'propose: no failures counted, not paused');
 check(r.catch_up === 'within_2h', 'propose: the default missed-slot policy');
-check(r.project_id === PROJECT && r.permission_mode === 'plan' && r.engine === null, 'propose: current project, plan mode, default engine');
+check(r.project_id === PROJECT && r.permission_mode === 'plan' && r.engine === 'claude', "propose: current project, plan mode, the Project's engine");
+check(r.proposed_by_run_id === 'run-1', 'propose: the proposing Session is kept');
 check(r.timing === '{"kind":"weekly","weekdays":[1,3],"times":["08:30","17:00"]}', 'propose: timing in the Rust shape');
 check(/^Proposed schedule "Morning PRs" \(id [0-9a-f-]{36}\)\. It is OFF/.test(text(out.daily)), 'propose: reply says it is off');
 check(out.bad?.result?.isError === true && /`at` must be HH:MM/.test(text(out.bad)), 'propose: bad time is a tool error');
 check(out['no-prompt']?.result?.isError === true, 'propose: empty prompt is a tool error');
 check(out.past?.result?.isError === true && /past/.test(text(out.past)), 'propose: a one-time slot in the past is a tool error');
 check(out['no-days']?.result?.isError === true && /weekdays/.test(text(out['no-days'])), 'propose: an empty weekday list is a tool error');
+
+out = await drive([['no-run', 'schedule_propose', { name: 'Outside a session', prompt: 'p', every_minutes: 5 }]]);
+const noRun = db.prepare("SELECT proposed_by_run_id FROM schedules WHERE name = 'Outside a session'").get();
+check(!out['no-run']?.result?.isError && noRun?.proposed_by_run_id === null, 'propose: no run id → no source Session');
+db.prepare("DELETE FROM schedules WHERE name = 'Outside a session'").run();
+
+// The engine as the app would pick it: Project override, else app default, else claude; one it does not know stays NULL.
+const setEngines = (project, app) => {
+  db.prepare('UPDATE projects SET default_engine_override = ? WHERE id = ?').run(project, PROJECT);
+  if (app === undefined) db.prepare("DELETE FROM settings WHERE key = 'default_engine'").run();
+  else db.prepare("INSERT INTO settings (key, value) VALUES ('default_engine', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(app);
+};
+for (const [project, app, want] of [
+  ['codex', 'claude', 'codex'],
+  [null, 'codex', 'codex'],
+  [null, ' codex ', 'codex'],
+  ['', 'codex', 'codex'],
+  [null, undefined, 'claude'],
+  [null, '', 'claude'],
+  [null, 'gemini', null],
+  ['gemini', 'codex', null],
+  ['Codex', 'claude', null],
+]) {
+  setEngines(project, app);
+  check(proposalEngine(db, PROJECT) === want, `engine: override ${JSON.stringify(project)}, app ${JSON.stringify(app)} → ${want}`);
+}
+setEngines('codex', 'claude');
+out = await drive([['codex', 'schedule_propose', { name: 'On codex', prompt: 'p', every_minutes: 5 }]]);
+check(db.prepare("SELECT engine FROM schedules WHERE name = 'On codex'").get()?.engine === 'codex', "propose: writes the Project's override");
+db.prepare("DELETE FROM schedules WHERE name = 'On codex'").run();
+setEngines(null, 'claude');
 
 out = await drive([['no-project', 'schedule_propose', { name: 'n', prompt: 'p', every_minutes: 5 }]], { PUPPETEER_PROJECT_ID: '' });
 check(out['no-project']?.result?.isError === true && count() === 1, 'propose: needs a current project');

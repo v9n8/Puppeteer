@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // The schedules in three groups: what needs the user, what is on, what is off (each
 // with its count, empty groups hidden), narrowed to one Project when the filter is set.
+// An agent's proposal shows as a card of its own, first in its group.
 // Skeleton rows on the first load; the empty states point to New, or to Projects.
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -11,6 +12,8 @@ import { useProjectsStore } from '@/stores/projects'
 import type { Schedule } from '@/lib/schedules'
 import { groupSchedules, showSkeleton, type ScheduleSection } from '@/lib/scheduleView'
 import ScheduleRow from './ScheduleRow.vue'
+import ScheduleProposalCard from './ScheduleProposalCard.vue'
+import { useProposalActions } from './useScheduleActions'
 
 const props = defineProps<{
   schedules: Schedule[]
@@ -33,10 +36,18 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const router = useRouter()
 const projects = useProjectsStore()
+const { approving, approve, dismiss } = useProposalActions()
 
 // A schedule runs in a project: with none, the empty list points to Projects instead of New.
 const noProjects = computed(() => projects.projects.length === 0)
-const groups = computed(() => groupSchedules(props.schedules, props.projectId))
+const groups = computed(() =>
+  groupSchedules(props.schedules, props.projectId).map((g) => ({
+    key: g.key,
+    proposals: g.items.filter((s) => s.proposed),
+    rows: g.items.filter((s) => !s.proposed),
+    count: g.items.length,
+  })),
+)
 const projectName = (id: string) => projects.projects.find((p) => p.id === id)?.name ?? id
 </script>
 
@@ -62,12 +73,23 @@ const projectName = (id: string) => projects.projects.find((p) => p.id === id)?.
     <section v-for="g in groups" :key="g.key" class="space-y-1.5">
       <div class="flex items-center gap-1.5">
         <SectionLabel as="h2">{{ t(`schedules.list.groups.${g.key}`) }}</SectionLabel>
-        <CountPill size="sm">{{ g.items.length }}</CountPill>
+        <CountPill size="sm">{{ g.count }}</CountPill>
       </div>
-      <div class="divide-y divide-border overflow-hidden rounded-card border border-border bg-card">
-        <!-- A proposal renders as a row until it gets a card of its own. -->
+      <ScheduleProposalCard
+        v-for="s in g.proposals"
+        :key="s.id"
+        :schedule="s"
+        :project-name="projectName(s.project_id)"
+        :selected="s.id === selectedId"
+        :approving="approving.has(s.id)"
+        :now="now"
+        @approve="approve(s)"
+        @review="emit('open', s.id)"
+        @dismiss="dismiss(s)"
+      />
+      <div v-if="g.rows.length" class="divide-y divide-border overflow-hidden rounded-card border border-border bg-card">
         <ScheduleRow
-          v-for="s in g.items"
+          v-for="s in g.rows"
           :key="s.id"
           :schedule="s"
           :project-name="projectName(s.project_id)"

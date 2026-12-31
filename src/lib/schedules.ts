@@ -14,9 +14,10 @@ export const CMD_SET_SCHEDULE_ENABLED = 'set_schedule_enabled'
 export const CMD_RUN_SCHEDULE_NOW = 'run_schedule_now'
 /** `(timing, count 1–10)` → the next slots of a timing not saved yet, RFC 3339 UTC; `[]` when nothing is left. */
 export const CMD_PREVIEW_SCHEDULE = 'preview_schedule'
+/** Switches an agent's proposal on as proposed (backend `schedules::approve`). */
+export const CMD_APPROVE_SCHEDULE = 'approve_schedule'
+/** After every write, also when an agent's `schedule_propose` succeeds (backend `runs::session_tool_watch`). */
 export const EVT_SCHEDULES_CHANGED = 'schedules:changed'
-/** Puppeteer MCP tools that write `schedules` straight into the DB (sidecar-mcp/lib/schedule-tools.mjs), with no Tauri event. */
-export const SCHEDULE_WRITE_TOOL = /^mcp__puppeteer__schedule_propose$/
 /** A schedule came due but could not start: `{ schedule_id, name, message }` (backend `runner::FAILED_EVENT`). */
 export const EVT_SCHEDULE_FAILED = 'schedule:failed'
 /** A schedule skipped twice in a row for its still-open last session: `{ schedule_id, project_id, name, run_id }` (backend `blocked::BLOCKED_EVENT`). */
@@ -53,7 +54,7 @@ export interface Schedule {
   /** null: the stored timing does not parse (never due). */
   timing: Timing | null
   enabled: boolean
-  /** Proposed by an agent and not reviewed yet: it cannot be switched on. */
+  /** Proposed by an agent and not reviewed yet: only its card's approval (`approve_schedule`) or a save switches it on. */
   proposed: boolean
   next_run_at: string | null
   last_run_at: string | null
@@ -78,6 +79,10 @@ export interface Schedule {
   effort: string | null
   /** What the config health pin checks find on it (filled by `list_schedules`; `[]` from get / save). */
   issues: ScheduleIssue[]
+  /** The Session whose agent proposed it. */
+  proposed_by_run_id: string | null
+  /** That Session's title: '' when it has none, null when it is gone or in the Trash. */
+  proposed_by_run_title: string | null
 }
 
 /** One finding of a config health pin check on a schedule (backend `schedules::issues`). */

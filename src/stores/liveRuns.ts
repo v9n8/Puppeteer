@@ -1,7 +1,7 @@
 import { createCodexContext, foldCodexContext, isCodexContext, reconcileCodexContext, type CodexContext } from '@/lib/codexContext'
 import { defineStore } from 'pinia'
 import { reactive, shallowReactive, computed } from 'vue'
-import { emit, listen, type UnlistenFn } from '@tauri-apps/api/event'
+import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import {
   applyContextUsage,
   nextLiveStatus,
@@ -19,7 +19,6 @@ import { settleAfterTwoPasses, untrackedRunningRows } from '@/lib/runReconcile'
 import { readSnapshot, type BackgroundState } from '@/lib/backgroundTasks'
 import { isStaleDone, noteActivated } from '@/lib/runGeneration'
 import { TERMINAL_STATUSES, planEviction, trimOutputLines, transcriptReset, type EvictionView } from '@/lib/liveEviction'
-import { EVT_SCHEDULES_CHANGED, SCHEDULE_WRITE_TOOL } from '@/lib/schedules'
 import { queueFlush } from '@/lib/flushSchedule'
 import type { PermissionRequest } from '@/lib/permissionRequest'
 import { backendErrorText } from '@/lib/backendError'
@@ -463,12 +462,11 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
     // rAF is paused in a hidden window, even one hidden after the frame was asked for.
     let eventBuffer: unknown[] = []
     let flushScheduled = false
-    // The puppeteer MCP sidecar writes projects/repos, session flags / archive
-    // stamps and schedule proposals straight into the DB with no Tauri event:
-    // refetch once the tool's result comes back.
+    // The puppeteer MCP sidecar writes projects/repos and session flags / archive
+    // stamps straight into the DB with no Tauri event: refetch once the tool's
+    // result comes back. (Schedule proposals: the backend emits `schedules:changed`.)
     let projectsDirty = false
     let sessionsDirty = false
-    let schedulesDirty = false
     function flushEvents() {
       flushScheduled = false
       if (!eventBuffer.length) return
@@ -495,11 +493,6 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
           sessionsDirty = false
           runsStore.refreshMeta(s.projectId).catch((e) => console.warn('[liveRuns] session list refresh failed', e))
           useFlagBoardStore().reloadIfOpen()
-        }
-        if (callsPuppeteerTool(p, SCHEDULE_WRITE_TOOL)) schedulesDirty = true
-        else if (schedulesDirty && (p?.type === 'user' || p?.type === 'result')) {
-          schedulesDirty = false
-          emit(EVT_SCHEDULES_CHANGED).catch((e) => console.warn('[liveRuns] schedules refresh failed', e))
         }
         // Capture slash commands advertised on system.init (Codex: also a later list).
         if (isSlashListEvent(p) && Array.isArray(p.slash_commands)) {

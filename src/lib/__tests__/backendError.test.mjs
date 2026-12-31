@@ -179,6 +179,7 @@ test('every code is one the backend sends', () => {
     'src-tauri/src/schedules/firings.rs',
     'src-tauri/src/schedules/pins.rs',
     'src-tauri/src/schedules/catch_up.rs',
+    'src-tauri/src/schedules/approve.rs',
     'src-tauri/src/remote/mod.rs',
   ].map(read).join('\n')
   for (const code of Object.keys(BACKEND_ERRORS)) {
@@ -450,6 +451,9 @@ const SCHEDULE_ERRORS = {
   'schedule_last_check_failed: Could not check whether the last session is still running.': 'errors.scheduleLastCheckFailed',
   'schedule_no_time_left: This schedule has no time left to run (a one-time schedule in the past?).': 'errors.scheduleNoTimeLeft',
   'schedule_proposed_unsaved: Save the proposed schedule before running it.': 'errors.scheduleProposedUnsaved',
+  'schedule_proposed_unsaved: This schedule was proposed by an agent: switch it on from its card, or open it and save it first.': 'errors.scheduleProposedUnsaved',
+  'schedule_not_proposed: This schedule is not a proposal any more: it was already reviewed.': 'errors.scheduleNotProposed',
+  'schedule_weekdays_invalid: Weekdays must be 0 (Sunday) … 6 (Saturday), at least one.': 'errors.scheduleWeekdaysInvalid',
   'schedule_not_found: This schedule no longer exists (deleted, or in the Trash).': 'errors.scheduleNotFound',
   'schedule_project_not_found: The project of this schedule no longer exists. Pick another project.': 'errors.scheduleProjectNotFound',
 }

@@ -240,6 +240,10 @@ mod schedule_pins_tests;
 mod schedule_catch_up_tests;
 
 #[cfg(test)]
+#[path = "db_schedule_proposed_by_run_tests.rs"]
+mod schedule_proposed_by_run_tests;
+
+#[cfg(test)]
 #[path = "db_begin_guard_tests.rs"]
 mod begin_guard_tests;
 

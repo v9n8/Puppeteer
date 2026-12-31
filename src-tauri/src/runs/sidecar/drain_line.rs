@@ -495,6 +495,9 @@ pub(super) async fn on_line(
                                         bus.publish(crate::remote::RemoteRunEvent::ListsChanged);
                                     }
                                 }
+                                if session_tools.schedules_changed(v) {
+                                    crate::schedules::commands::changed(app);
+                                }
                                 // After the `result` went out, so `run:done` never precedes it.
                                 if warm.park_pending() {
                                     super::drain_warm::park(app, run_id, db_pool, registry, generation, log_buf, remote_bus, deltas, live, log_file, *unresolved_error, warm).await;

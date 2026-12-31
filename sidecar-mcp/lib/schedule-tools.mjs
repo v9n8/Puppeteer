@@ -1,9 +1,11 @@
 // `schedule_propose`: the agent drafts a schedule for the current project
 // (migration 0007, src-tauri/src/schedules). It is a PROPOSAL only: written off
 // (`enabled = 0`), marked `proposed = 1`, read-only `plan` mode, so the app
-// never fires it until the user opens it in Schedules, saves it and switches it
-// on. A scheduled run has nobody watching it, so an agent never starts one
-// (AWOG schedule-propose-tool.ts).
+// never fires it until the user approves it in Schedules (`schedules::approve`)
+// or saves it there and switches it on. A scheduled run has nobody watching it,
+// so an agent never starts one (AWOG schedule-propose-tool.ts). The proposing
+// Session (PUPPETEER_RUN_ID) is kept so the card links to it; the app hears the
+// write from that Session's tool result (`runs::session_tool_watch`).
 //
 // Hidden while `orchestration.schedules` is off (group `schedules`,
 // lib/feature-groups.mjs). `timing` is the JSON `schedules::Timing` reads.
@@ -20,6 +22,23 @@ const ONCE_RE = /^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/;
 const MAX_TIMES = 12;
 // An interval from a fixed time starts again there every day, so it is at most a day.
 const MAX_ANCHORED_MINUTES = 24 * 60;
+const ENGINES = ['claude', 'codex'];
+
+/**
+ * The engine a proposal of `projectId` runs on: the Project's override, else the app
+ * default, else claude. Same rule as `session_defaults::default_engine` for known values
+ * (kept in step BY HAND). Unlike it, an unknown value anywhere is left NULL on purpose and
+ * the engine is pinned at approval (`schedules::approve`), by the app's own rule.
+ */
+export function proposalEngine(d, projectId) {
+  const row = d
+    .prepare("SELECT (SELECT default_engine_override FROM projects WHERE id = ?) AS project, (SELECT value FROM settings WHERE key = 'default_engine') AS app")
+    .get(projectId);
+  const project = String(row?.project ?? '');
+  if (project.trim()) return ENGINES.includes(project) ? project : null;
+  const app = String(row?.app ?? '').trim() || 'claude';
+  return ENGINES.includes(app) ? app : null;
+}
 
 /** `YYYY-MM-DDTHH:MM` on this machine's clock, or null for a date that does not exist (30 February). */
 function onceDate(s) {
@@ -90,9 +109,9 @@ export function proposeSchedule(args = {}) {
   const id = randomUUID();
   const now = nowRfc3339();
   d.prepare(
-    `INSERT INTO schedules (id, project_id, name, prompt, engine, permission_mode, timing, enabled, proposed, created_at, updated_at)
-     VALUES (?, ?, ?, ?, NULL, 'plan', ?, 0, 1, ?, ?)`,
-  ).run(id, projectId, name, prompt, JSON.stringify(timing), now, now);
+    `INSERT INTO schedules (id, project_id, name, prompt, engine, permission_mode, timing, enabled, proposed, proposed_by_run_id, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, 'plan', ?, 0, 1, ?, ?, ?)`,
+  ).run(id, projectId, name, prompt, proposalEngine(d, projectId), JSON.stringify(timing), process.env.PUPPETEER_RUN_ID || null, now, now);
   return d.prepare('SELECT * FROM schedules WHERE id = ?').get(id);
 }
 
@@ -101,9 +120,9 @@ export function scheduleTools() {
     schedule_propose: {
       // Every byte here goes into every session's context (test-context-budget.mjs): keep it short.
       description:
-        'Propose a schedule when the user wants a prompt run on a timer. It is created OFF: nothing runs until the user reviews, ' +
-        'saves and switches it on in Puppeteer > Schedules; tell them so. Each run opens a new session in this project with `prompt`, ' +
-        'default engine, read-only plan mode. Timing, exactly one of: `every_minutes` (+ `anchor`), `at` (+ `weekdays`), `once_at`. ' +
+        'Propose a schedule when the user wants a prompt run on a timer. It is created OFF: nothing runs until the user approves ' +
+        "it in Puppeteer > Schedules; tell them so. Each run opens a new session in this project with `prompt`, the project's " +
+        'engine, read-only plan mode. Timing, exactly one of: `every_minutes` (+ `anchor`), `at` (+ `weekdays`), `once_at`. ' +
         `A past \`once_at\` or empty \`weekdays\` is refused. Runs only while the app is open; at most ${MAX_PENDING_PROPOSALS} proposals wait.`,
       inputSchema: {
         type: 'object',
@@ -124,8 +143,8 @@ export function scheduleTools() {
       handler: (a) => {
         const s = proposeSchedule(a);
         return (
-          `Proposed schedule "${s.name}" (id ${s.id}). It is OFF and will not run until the user reviews it in ` +
-          'Puppeteer → Schedules, saves it and switches it on. Tell the user that, and that schedules only run while the app is open.'
+          `Proposed schedule "${s.name}" (id ${s.id}). It is OFF: nothing runs until the user approves it in ` +
+          'Puppeteer → Schedules (one click: "Switch this on"). Tell the user that, and that schedules only run while the app is open.'
         );
       },
     },

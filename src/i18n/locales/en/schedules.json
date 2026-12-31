@@ -9,12 +9,20 @@
   "needProject": "Add a project first: a schedule runs in a project.",
   "openProjects": "Open Projects",
   "proposed": "Proposed by an agent",
-  "proposedHint": "Open it, review it and save it before it can be switched on.",
+  "proposal": {
+    "from": "from Session “{session}”",
+    "fromUntitled": "from a Session without a title",
+    "sessionGone": "from a Session that was deleted",
+    "firstRun": "first run: {at}",
+    "approve": "Switch this on",
+    "review": "Review & edit",
+    "dismiss": "Discard proposal",
+    "approved": "“{name}” is on. Next run: {at}"
+  },
   "pausedRepeatedFailures": "Paused after 3 failures in a row",
   "openSession": "Open session",
   "runNow": {
     "title": "Test run now (the schedule stays as it is)",
-    "lockedProposed": "Open it and save it before running it.",
     "started": "Opened session \"{name}\" in {project}",
     "stillRunning": "The last session of this schedule is still running"
   },

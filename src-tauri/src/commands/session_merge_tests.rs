@@ -129,6 +129,13 @@ async fn bookmarks_quotes_and_links_move_and_references_point_at_the_kept_card()
     )
     .await;
     run(&db, "INSERT INTO remote_audit (id, ts, run_id, action, result) VALUES ('au', 'c', 'rb', 'start_run', 'accepted')").await;
+    // An agent in B proposed a schedule: its card links to the kept card.
+    run(
+        &db,
+        "INSERT INTO schedules (id, project_id, name, prompt, timing, proposed, proposed_by_run_id, created_at, updated_at) \
+         VALUES ('s1', 'p1', 'n', 'p', '{}', 1, 'rb', 'c', 'c')",
+    )
+    .await;
 
     let report = merge(&db).await;
 
@@ -151,6 +158,7 @@ async fn bookmarks_quotes_and_links_move_and_references_point_at_the_kept_card()
     assert_eq!(one::<String>(&db, "SELECT side_of_run_id FROM runs WHERE id = 'side_b2'").await, "ra");
     assert_eq!(one::<i64>(&db, "SELECT COUNT(*) FROM runs WHERE side_of_run_id = 'ra' AND archived_at IS NULL").await, 3);
     assert_eq!(one::<String>(&db, "SELECT run_id FROM remote_audit").await, "ra");
+    assert_eq!(one::<String>(&db, "SELECT proposed_by_run_id FROM schedules WHERE id = 's1'").await, "ra");
 }
 
 #[tokio::test]

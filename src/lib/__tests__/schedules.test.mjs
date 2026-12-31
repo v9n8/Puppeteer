@@ -5,7 +5,6 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import {
   PERMISSION_MODES,
-  SCHEDULE_WRITE_TOOL,
   canRunNow,
   hasTimeLeft,
   pausedByFailures,
@@ -274,10 +273,11 @@ test('the Schedules editor shows an error only once its field is touched, and re
   for (const section of ['ScheduleWhatSection.vue', 'ScheduleWhenSection.vue']) {
     assert.match(read(section), /return props\.shownError === field \? t\(/, `${section}: fieldError reads the shown error, not the raw one`)
   }
-  // Run now says why it is locked in its title (Button shows it on hover while disabled) and keeps its name.
+  // Run now says what it does in its title (Button shows it on hover, also while disabled) and keeps its name.
+  // A proposal is a card of its own (ScheduleProposalCard.vue), never a row.
   assert.match(
     read('ScheduleRow.vue'),
-    /<Button\s+variant="ghost"\s+size="icon-sm"\s+:disabled="!canRunNow\(schedule\) \|\| running"\s+:title="runNowTitle"\s+:aria-label="t\('schedules\.runNow\.title'\)"/,
+    /<Button\s+variant="ghost"\s+size="icon-sm"\s+:disabled="!canRunNow\(schedule\) \|\| running"\s+:title="t\('schedules\.runNow\.title'\)"\s+:aria-label="t\('schedules\.runNow\.title'\)"/,
   )
   const reset = drawer.match(/function reset\([^)]*\) \{[\s\S]*?\n\}/)?.[0] ?? ''
   assert.match(reset, /touched\.value = s \? touchedAtOpen\(f\) : new Set\(\)/, 'a new form starts untouched, a saved one from its stored error only')
@@ -386,22 +386,12 @@ test('every schedule mode, Auto included, has a label and a hint in en and vi', 
   }
 })
 
-// An agent's schedule_propose writes the DB with no Tauri event: the open Schedules
-// screen must still refresh once the tool's result comes back.
-test('SCHEDULE_WRITE_TOOL matches the puppeteer schedule write tool only', () => {
-  assert.ok(SCHEDULE_WRITE_TOOL.test('mcp__puppeteer__schedule_propose'))
-  for (const name of ['mcp__puppeteer__schedules_list', 'mcp__puppeteer__session_read', 'mcp__other__schedule_propose', 'schedule_propose']) {
-    assert.ok(!SCHEDULE_WRITE_TOOL.test(name), name)
-  }
-})
-
-test('liveRuns emits schedules:changed after a schedule write tool result', () => {
+// An agent's schedule_propose writes the DB from the MCP server: the backend emits
+// schedules:changed (runs::session_tool_watch), so the open screen reloads, and the
+// Session's window no longer sends a second one.
+test('the Schedules screen reloads on schedules:changed, which only the backend sends', () => {
   const live = readFileSync(new URL('../../stores/liveRuns.ts', import.meta.url), 'utf8')
-  assert.match(live, /callsPuppeteerTool\(p, SCHEDULE_WRITE_TOOL\)\) schedulesDirty = true/)
-  assert.match(
-    live,
-    /schedulesDirty && \(p\?\.type === 'user' \|\| p\?\.type === 'result'\)\) \{\n\s+schedulesDirty = false\n\s+emit\(EVT_SCHEDULES_CHANGED\)/,
-  )
+  assert.doesNotMatch(live, /EVT_SCHEDULES_CHANGED|schedule_propose/)
   const view = readFileSync(new URL('../../views/SchedulesView.vue', import.meta.url), 'utf8')
   assert.match(view, /listen\(EVT_SCHEDULES_CHANGED, \(\) => void load\(\)\)/)
   assert.match(view, /listen\(EVT_TRASH_CHANGED, \(\) => void load\(\)\)/, 'a restore from the Trash shows up')

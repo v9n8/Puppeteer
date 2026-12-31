@@ -530,6 +530,7 @@ macro_rules! register_commands {
             schedules::commands::save_schedule,
             schedules::commands::delete_schedule,
             schedules::commands::set_schedule_enabled,
+            schedules::commands::approve_schedule,
             schedules::commands::run_schedule_now,
             schedules::commands::list_schedule_firings,
             schedules::commands::preview_schedule,

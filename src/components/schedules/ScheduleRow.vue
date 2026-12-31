@@ -86,8 +86,6 @@ const issue = computed(() => {
   return { text: t(v.chip.key, v.chip.params), tone: v.tone === 'destructive' ? ('error' as const) : ('warning' as const), more: list.length - 1 }
 })
 
-const runNowTitle = computed(() => (props.schedule.proposed ? t('schedules.runNow.lockedProposed') : t('schedules.runNow.title')))
-
 function openRun(runId: string | null) {
   if (runId) void router.push(`/projects/${props.schedule.project_id}/run/${runId}`)
 }
@@ -113,7 +111,6 @@ function openRun(runId: string | null) {
       >
         <span class="flex flex-wrap items-center gap-2">
           <span class="min-w-0 max-w-full truncate font-semibold">{{ schedule.name }}</span>
-          <Badge v-if="schedule.proposed" tone="warning" size="xs">{{ t('schedules.proposed') }}</Badge>
           <Badge v-if="pausedByFailures(schedule)" tone="warning" size="xs">{{ t('schedules.pausedRepeatedFailures') }}</Badge>
           <Badge size="xs" :tone="MODE_TONE[modeRisk(schedule.permission_mode)]">{{ t(`schedules.mode.${schedule.permission_mode}`) }}</Badge>
           <span class="text-2xs text-muted-foreground">{{ projectName }}</span>
@@ -122,7 +119,6 @@ function openRun(runId: string | null) {
           {{ timingText(schedule.timing, t, locale) }}<template v-if="next"> · {{ next }}</template>
         </span>
         <span class="line-clamp-2 block text-2xs text-muted-foreground">{{ schedule.prompt }}</span>
-        <span v-if="schedule.proposed" class="block text-2xs text-warning">{{ t('schedules.proposedHint') }}</span>
       </button>
       <p v-if="issue" class="flex min-w-0 flex-wrap items-center gap-1 text-2xs">
         <Badge size="xs" :tone="issue.tone" class="min-w-0 max-w-full" :title="issue.text"><span class="min-w-0 truncate">⚠ {{ issue.text }}</span></Badge>
@@ -159,7 +155,7 @@ function openRun(runId: string | null) {
       variant="ghost"
       size="icon-sm"
       :disabled="!canRunNow(schedule) || running"
-      :title="runNowTitle"
+      :title="t('schedules.runNow.title')"
       :aria-label="t('schedules.runNow.title')"
       @click="emit('run-now')"
     >

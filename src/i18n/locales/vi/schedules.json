@@ -9,12 +9,20 @@
   "needProject": "Hãy thêm Project trước: lịch chạy trong một Project.",
   "openProjects": "Mở Project",
   "proposed": "Agent đề xuất",
-  "proposedHint": "Mở ra, xem lại và lưu thì mới bật được.",
+  "proposal": {
+    "from": "từ Session “{session}”",
+    "fromUntitled": "từ một Session chưa có tiêu đề",
+    "sessionGone": "từ một Session đã bị xoá",
+    "firstRun": "lần đầu: {at}",
+    "approve": "Bật lịch này",
+    "review": "Xem & sửa",
+    "dismiss": "Bỏ đề xuất",
+    "approved": "Đã bật “{name}”. Lần tới: {at}"
+  },
   "pausedRepeatedFailures": "Tạm dừng vì lỗi 3 lần liên tiếp",
   "openSession": "Mở Session",
   "runNow": {
     "title": "Chạy thử ngay (lịch hẹn vẫn giữ nguyên)",
-    "lockedProposed": "Mở ra và lưu rồi mới chạy được.",
     "started": "Đã mở Session “{name}” trong {project}",
     "stillRunning": "Session lần trước của lịch này vẫn đang chạy"
   },
