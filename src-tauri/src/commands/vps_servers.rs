@@ -878,8 +878,13 @@ pub async fn map_server_to_project(
     server_id: String,
     role: String,
 ) -> Result<(), String> {
-    crate::features::require(db.inner(), FEATURE).await?;
-    require_live_server(db.inner(), &server_id).await?;
+    map_server_role(db.inner(), &project_id, &server_id, &role).await
+}
+
+pub(crate) async fn map_server_role(db: &Db, project_id: &str, server_id: &str, role: &str) -> Result<(), String> {
+    crate::features::require(db, FEATURE).await?;
+    require_live_server(db, server_id).await?;
+    require_live_project(db, project_id).await?;
     let role = role.trim();
     let role = if role.is_empty() { "production" } else { role };
     let now = chrono::Utc::now().to_rfc3339();
@@ -887,11 +892,11 @@ pub async fn map_server_to_project(
         "INSERT OR IGNORE INTO project_servers (project_id, server_id, role, created_at) \
          VALUES (?, ?, ?, ?)",
     )
-    .bind(&project_id)
-    .bind(&server_id)
+    .bind(project_id)
+    .bind(server_id)
     .bind(role)
     .bind(&now)
-    .execute(db.inner())
+    .execute(db)
     .await
     .map_err(|e| e.to_string())?;
     Ok(())
@@ -908,6 +913,7 @@ pub async fn set_project_server_enabled(
     require_live_server(db, server_id).await?;
     if enabled {
         crate::features::require(db, FEATURE).await?;
+        require_live_project(db, project_id).await?;
         sqlx::query(
             "INSERT OR IGNORE INTO project_servers (project_id, server_id, role, created_at) \
              VALUES (?, ?, 'production', ?)",
@@ -939,6 +945,18 @@ pub(crate) async fn require_live_server(db: &Db, id: &str) -> Result<(), String>
         .map_err(|e| e.to_string())?
         .map(|_| ())
         .ok_or_else(|| "Server not found".to_string())
+}
+
+/// A Project in the Trash takes no new server link: the FK only proves the row
+/// exists, and a link written now would stay hidden and come back on restore.
+pub(crate) async fn require_live_project(db: &Db, id: &str) -> Result<(), String> {
+    sqlx::query("SELECT 1 FROM projects WHERE id = ? AND deleted_at IS NULL")
+        .bind(id)
+        .fetch_optional(db)
+        .await
+        .map_err(|e| e.to_string())?
+        .map(|_| ())
+        .ok_or_else(|| "Project not found".to_string())
 }
 
 #[tauri::command]
@@ -1161,6 +1179,26 @@ mod tests {
         crate::commands::settings::set_setting(&db, "feature.infra_access.vps", "true").await.unwrap();
         assert_eq!(set_project_server_enabled(&db, "p1", "v1", true).await, Ok(()));
         assert_eq!(mapped().await, 1);
+    }
+
+    #[tokio::test]
+    async fn a_project_in_the_trash_takes_no_new_server_link() {
+        let db = crate::db::test_support::memory_db().await;
+        for sql in [
+            "UPDATE projects SET deleted_at = 'x' WHERE id = 'p1'",
+            "INSERT INTO servers (id, label, host, port, username, auth_method, created_at) \
+             VALUES ('v1', 'prod', 'example.com', 22, 'root', 'agent', 'c')",
+        ] {
+            sqlx::query(sql).execute(&db).await.unwrap();
+        }
+        crate::commands::settings::set_setting(&db, "feature.infra_access.vps", "true").await.unwrap();
+        let gone = Err("Project not found".to_string());
+        assert_eq!(map_server_role(&db, "p1", "v1", "staging").await, gone);
+        assert_eq!(set_project_server_enabled(&db, "p1", "v1", true).await, gone);
+        let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM project_servers").fetch_one(&db).await.unwrap();
+        assert_eq!(n, 0);
+        sqlx::query("UPDATE projects SET deleted_at = NULL WHERE id = 'p1'").execute(&db).await.unwrap();
+        assert_eq!(map_server_role(&db, "p1", "v1", " ").await, Ok(()));
     }
 }
 

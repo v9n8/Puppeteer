@@ -377,12 +377,14 @@ impl From<RejectReason> for Failure {
 type DataResult = Result<Option<String>, Failure>;
 
 /// A project id the action names must exist (a typo must not file a note
-/// under a phantom project).
-async fn require_project(ctx: &HandlerCtx, project_id: Option<&str>) -> DataResult {
-    match project_id {
-        Some(pid) if !exists(&ctx.db, "projects", pid).await => Err(RejectReason::NotFound.into()),
-        _ => Ok(None),
+/// under a phantom project) and be out of the Trash, like a server.
+async fn require_project(db: &Db, project_id: Option<&str>) -> DataResult {
+    if let Some(pid) = project_id {
+        vps_servers::require_live_project(db, pid)
+            .await
+            .map_err(|_| RejectReason::NotFound)?;
     }
+    Ok(None)
 }
 
 /// `note_list` / `note_search`: the reply echoes the filter. Writes are not
@@ -434,7 +436,7 @@ async fn note_add(ctx: &HandlerCtx, cmd: &CmdPayload) -> DataResult {
         return Err(RejectReason::Malformed.into());
     }
     let project_id = optional_id(cmd.project_id.as_deref())?;
-    require_project(ctx, project_id.as_deref()).await?;
+    require_project(&ctx.db, project_id.as_deref()).await?;
     let note = notes::add_note_inner(&ctx.db, title, content, project_id, None)
         .await
         .map_err(Failure::Failed)?;
@@ -449,7 +451,7 @@ async fn note_update(ctx: &HandlerCtx, cmd: &CmdPayload) -> DataResult {
         .await
         .map_err(|_| Failure::Rejected(RejectReason::NotFound))?;
     if let Some(Some(pid)) = &patch.project_id {
-        require_project(ctx, Some(pid)).await?;
+        require_project(&ctx.db, Some(pid)).await?;
     }
     if patch.title.is_some() || patch.content.is_some() {
         let title = patch.title.as_deref().unwrap_or(&current.title);
@@ -491,7 +493,7 @@ async fn send_toggles(ctx: &HandlerCtx, project_id: &str) -> DataResult {
 
 async fn require_project_id(ctx: &HandlerCtx, cmd: &CmdPayload) -> Result<String, Failure> {
     let pid = valid_id(cmd.project_id.as_deref())?;
-    require_project(ctx, Some(&pid)).await?;
+    require_project(&ctx.db, Some(&pid)).await?;
     Ok(pid)
 }
 
@@ -759,6 +761,18 @@ mod tests {
             live_server_id(&db, None).await,
             Err(RejectReason::Malformed)
         );
+    }
+
+    #[tokio::test]
+    async fn a_trashed_project_is_not_found() {
+        let db = crate::db::test_support::memory_db().await;
+        sqlx::query("UPDATE projects SET deleted_at = 'x' WHERE id = 'p2'").execute(&db).await.unwrap();
+        assert!(matches!(require_project(&db, Some("p1")).await, Ok(None)));
+        assert!(matches!(require_project(&db, None).await, Ok(None)));
+        for id in ["p2", "nope"] {
+            let got = require_project(&db, Some(id)).await;
+            assert!(matches!(got, Err(Failure::Rejected(RejectReason::NotFound))), "{id}");
+        }
     }
 
     /// Collect every object key in a JSON tree.
