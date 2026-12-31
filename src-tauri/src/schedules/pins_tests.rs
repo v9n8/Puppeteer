@@ -201,7 +201,8 @@ async fn a_tick_and_run_now_fire_with_the_saved_pins() {
     crate::commands::settings::set_setting(&db, "feature.orchestration.schedules", "true").await.unwrap();
     let s = save(&db, pinned(None, Some("claude"), Some("ca-2"), Some("claude-opus-4-8"), Some("high")), &Local::now()).await.unwrap();
     set_enabled(&db, &s.id, true, &Local::now()).await.unwrap();
-    sqlx::query("UPDATE schedules SET next_run_at = '2020-01-01T00:00:00Z' WHERE id = ?").bind(&s.id).execute(&db).await.unwrap();
+    // `always`: a years-old slot still fires (the catch-up policy is not under test here).
+    sqlx::query("UPDATE schedules SET next_run_at = '2020-01-01T00:00:00Z', catch_up = 'always' WHERE id = ?").bind(&s.id).execute(&db).await.unwrap();
     let seen: Arc<Mutex<Vec<Firing>>> = Arc::default();
     let record = |f: Firing| {
         seen.lock().unwrap().push(f);

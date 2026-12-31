@@ -236,6 +236,10 @@ mod remove_threads_tests;
 mod schedule_pins_tests;
 
 #[cfg(test)]
+#[path = "db_schedule_catch_up_tests.rs"]
+mod schedule_catch_up_tests;
+
+#[cfg(test)]
 #[path = "db_begin_guard_tests.rs"]
 mod begin_guard_tests;
 

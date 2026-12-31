@@ -87,6 +87,13 @@ export const BACKEND_ERRORS: Readonly<Record<string, CodedError>> = {
   schedule_not_found: { key: 'errors.scheduleNotFound' },
   schedule_project_not_found: { key: 'errors.scheduleProjectNotFound' },
   schedule_firings_invalid_query: { key: 'errors.scheduleFiringsInvalidQuery' },
+  schedule_catch_up_invalid: { key: 'errors.scheduleCatchUpInvalid', param: 'policy' },
+  // Why a run history row is `missed` (`schedules::catch_up`): a bare `message_code`.
+  schedule_missed_too_late: { key: 'errors.scheduleMissedTooLate' },
+  schedule_missed_skip: { key: 'errors.scheduleMissedSkip' },
+  schedule_missed_caught_up: { key: 'errors.scheduleMissedCaughtUp' },
+  schedule_missed_in_trash: { key: 'errors.scheduleMissedInTrash' },
+  schedule_missed_feature_off: { key: 'errors.scheduleMissedFeatureOff' },
   // The detail lists the failed steps (`<step>: <error>; …`), too technical to show.
   remote_revoke_incomplete: { key: 'errors.remote.revokeIncomplete' },
 }

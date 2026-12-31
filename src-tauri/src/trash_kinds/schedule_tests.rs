@@ -83,6 +83,30 @@ async fn restore_moves_the_next_slot_from_now_and_keeps_it_on() {
 }
 
 #[tokio::test]
+async fn restoring_a_schedule_records_what_passed_in_the_trash_as_missed() {
+    let db = db().await;
+    let then = at("2026-11-01T08:00:00+07:00");
+    let passed = save(&db, input(None, daily("08:30")), &then).await.unwrap().id;
+    set_enabled(&db, &passed, true, &then).await.unwrap();
+    let back = at("2026-11-03T08:00:00+07:00");
+    let ahead = save(&db, input(None, daily("08:30")), &back).await.unwrap().id;
+    set_enabled(&db, &ahead, true, &back).await.unwrap();
+    let off = save(&db, input(None, daily("08:30")), &then).await.unwrap().id;
+    for id in [&passed, &ahead, &off] {
+        assert!(trash(&db, id).await.unwrap());
+        restore_at(&db, id, &back).await.unwrap();
+    }
+    let missed: Vec<(String, String, String, Option<String>)> =
+        sqlx::query_as("SELECT schedule_id, slot_at, status, message_code FROM schedule_firings ORDER BY slot_at")
+            .fetch_all(&db)
+            .await
+            .unwrap();
+    let row = |slot: &str| (passed.clone(), slot.to_string(), "missed".to_string(), Some(catch_up::MISSED_IN_TRASH.to_string()));
+    // 08:30 on the 1st and the 2nd passed; the 3rd's is still ahead. Nothing for the others.
+    assert_eq!(missed, [row("2026-11-01T01:30:00Z"), row("2026-11-02T01:30:00Z")]);
+}
+
+#[tokio::test]
 async fn undo_keeps_an_interval_slot_that_is_still_ahead() {
     let db = db().await;
     let then = at("2026-11-08T08:00:00+07:00");

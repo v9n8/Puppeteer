@@ -11,7 +11,7 @@ use tauri::AppHandle;
 
 use super::{shared, PurgeOutcome, TrashItem, TrashKind};
 use crate::db::Db;
-use crate::schedules::{next_run, parse_stamp, stamp, Timing};
+use crate::schedules::{catch_up, next_run, parse_stamp, stamp, Timing};
 
 const TABLE: &str = "schedules";
 
@@ -59,7 +59,8 @@ pub(crate) async fn restore(db: &Db, id: &str) -> Result<(), String> {
 /// keeps a slot still ahead, so the toast's Undo does not push an interval's
 /// run back; a slot that passed is recomputed from `now`, like `runner::reanchor`:
 /// what came due while it was in the Trash is dropped, not fired on the next
-/// tick, and a `once` that passed meanwhile comes back switched off.
+/// tick, and written as missed in the run history; a `once` that passed
+/// meanwhile comes back switched off.
 pub(crate) async fn restore_at<Tz: TimeZone>(db: &Db, id: &str, now: &DateTime<Tz>) -> Result<(), String> {
     let row = sqlx::query("SELECT enabled, proposed, timing, next_run_at FROM schedules WHERE id = ? AND deleted_at IS NOT NULL")
         .bind(id)
@@ -71,9 +72,11 @@ pub(crate) async fn restore_at<Tz: TimeZone>(db: &Db, id: &str, now: &DateTime<T
     let proposed = row.get::<i64, _>("proposed") != 0;
     let stored = row.get::<Option<String>, _>("next_run_at");
     let ahead = stored.as_deref().and_then(parse_stamp).is_some_and(|t| t > now.with_timezone(&Utc));
-    let (enabled, next_run_at) = if enabled && !proposed && !ahead {
-        let timing = serde_json::from_str::<Timing>(row.get::<&str, _>("timing")).ok();
-        let next = timing.and_then(|t| next_run(&t, now));
+    let timing = serde_json::from_str::<Timing>(row.get::<&str, _>("timing")).ok();
+    let recompute = enabled && !proposed && !ahead;
+    let dropped = if recompute { stored.clone() } else { None };
+    let (enabled, next_run_at) = if recompute {
+        let next = timing.as_ref().and_then(|t| next_run(t, now));
         (next.is_some(), next.map(stamp))
     } else {
         (enabled, stored)
@@ -92,6 +95,7 @@ pub(crate) async fn restore_at<Tz: TimeZone>(db: &Db, id: &str, now: &DateTime<T
     if r.rows_affected() == 0 {
         return Err(shared::NOT_IN_TRASH.to_string());
     }
+    catch_up::record_dropped(db, id, timing.as_ref(), dropped.as_deref(), now, catch_up::MISSED_IN_TRASH).await;
     Ok(())
 }
 

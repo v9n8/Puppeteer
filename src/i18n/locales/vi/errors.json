@@ -61,6 +61,12 @@
   "calendarNetwork": "Không kết nối được Google. Kiểm tra mạng rồi thử lại.",
   "calendarFailed": "Google không thực hiện được yêu cầu này.",
   "scheduleFiringsInvalidQuery": "Bộ lọc lịch sử chạy không hợp lệ. Hãy đặt lại bộ lọc rồi thử lại.",
+  "scheduleMissedTooLate": "Puppeteer đóng hoặc máy ngủ, và đã trễ quá 2 giờ",
+  "scheduleMissedSkip": "Puppeteer đóng hoặc máy ngủ, và lịch này không chạy bù",
+  "scheduleMissedCaughtUp": "Puppeteer đóng hoặc máy ngủ, và chỉ lượt bị lỡ sau đó được thử chạy",
+  "scheduleCatchUpInvalid": "Lịch chạy không dùng được cách chạy bù {policy}. Hãy chọn cách khác.",
+  "scheduleMissedInTrash": "Lịch đang nằm trong Thùng rác",
+  "scheduleMissedFeatureOff": "Tính năng Lịch chạy đang tắt",
   "session": {
     "quoteFailed": "Không thêm được quote vào tin nhắn.",
     "attachFailed": "Không đính kèm được file.",

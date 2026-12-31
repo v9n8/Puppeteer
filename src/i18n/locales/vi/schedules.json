@@ -2,7 +2,7 @@
   "title": "Lịch chạy",
   "refresh": "Làm mới",
   "new": "Lịch mới",
-  "hint": "Đến giờ, lịch mở một Session mới trong Project của nó và gửi prompt vào đó. Lịch chỉ chạy khi Puppeteer đang mở; các lượt bị lỡ lúc app đóng sẽ chạy bù một lần khi mở lại.",
+  "hint": "Đến giờ, lịch mở một Session mới trong Project của nó và gửi prompt vào đó. Lịch chỉ chạy khi Puppeteer đang mở và máy không ngủ. Mặc định, lượt bị lỡ trong lúc đó sẽ chạy bù một lần khi Puppeteer hoạt động trở lại (mở lại hoặc máy thức dậy) nếu trễ không quá 2 giờ; trễ hơn thì ghi là Bỏ lỡ.",
   "empty": "Chưa có lịch nào. Tạo một lịch, hoặc nhờ agent trong một Session đề xuất.",
   "emptyNoProject": "Chưa có lịch nào.",
   "emptyHint": "Lịch mở một Session trong Project và gửi prompt vào giờ bạn đặt.",

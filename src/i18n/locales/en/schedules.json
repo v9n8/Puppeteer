@@ -2,7 +2,7 @@
   "title": "Schedules",
   "refresh": "Refresh",
   "new": "New schedule",
-  "hint": "A schedule opens a new session in its project and sends it the prompt at the set time. Schedules only run while Puppeteer is open; slots missed while it was closed run once when it opens again.",
+  "hint": "A schedule opens a new session in its project and sends it the prompt at the set time. Schedules only run while Puppeteer is open and the computer is awake. By default, a slot missed meanwhile runs once when Puppeteer is back if it is at most 2 hours late; later than that it is recorded as Missed.",
   "empty": "No schedules yet. Create one, or ask an agent in a session to propose one.",
   "emptyNoProject": "No schedules yet.",
   "emptyHint": "A schedule opens a session in a project and sends it a prompt at the time you set.",

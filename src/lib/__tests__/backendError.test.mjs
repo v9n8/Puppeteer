@@ -178,12 +178,14 @@ test('every code is one the backend sends', () => {
     'src-tauri/src/schedules/runner.rs',
     'src-tauri/src/schedules/firings.rs',
     'src-tauri/src/schedules/pins.rs',
+    'src-tauri/src/schedules/catch_up.rs',
     'src-tauri/src/remote/mod.rs',
   ].map(read).join('\n')
   for (const code of Object.keys(BACKEND_ERRORS)) {
     if (code === 'mirrored_fork_required') continue // its own test below
     if (code === 'cloud_account_ambiguous') continue // a marker const, checked below
     if (code.startsWith('calendar_')) continue // the prefix of a code, checked below
+    if (code.startsWith('schedule_missed_')) continue // a bare `message_code`, checked below
     assert.ok(rust.includes(`"${code}: `), code)
   }
   // Calendar write errors are `<code>: <detail>` with the code named per error kind.
@@ -194,6 +196,10 @@ test('every code is one the backend sends', () => {
   assert.match(calendar, /format!\("\{\}: \{\}", self\.code\.write_code\(\), self\.message\)/)
   assert.match(read('src-tauri/src/commands/runs/start.rs'), /\.ok_or\(crate::conductor::commands::SESSION_PROMPT_REQUIRED\)\?/)
   assert.match(read('src-tauri/src/runs/broker/git_pick.rs'), /CLOUD_ACCOUNT_AMBIGUOUS: &str = "cloud_account_ambiguous";/)
+  const catchUp = read('src-tauri/src/schedules/catch_up.rs')
+  for (const code of Object.keys(BACKEND_ERRORS).filter((c) => c.startsWith('schedule_missed_'))) {
+    assert.match(catchUp, new RegExp(`: &str = "${code}";`), code)
+  }
 })
 
 // The resume / start guard for synced sessions comes in its own change; until
@@ -455,6 +461,34 @@ const lookup = (lang, ns) => {
   }
 }
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-/i
+
+// A `missed` run history row keeps only its code; the history shows it as `${message_code}: ${message}`.
+test('the reasons of a missed slot read in the UI language, in both languages', () => {
+  const reasons = {
+    schedule_missed_too_late: 'errors.scheduleMissedTooLate',
+    schedule_missed_skip: 'errors.scheduleMissedSkip',
+    schedule_missed_caught_up: 'errors.scheduleMissedCaughtUp',
+    schedule_missed_in_trash: 'errors.scheduleMissedInTrash',
+    schedule_missed_feature_off: 'errors.scheduleMissedFeatureOff',
+  }
+  for (const [code, key] of Object.entries(reasons)) {
+    for (const message of ['', 'null']) assert.equal(backendErrorText(`${code}: ${message}`, t), key, `${code}: ${message}`)
+    const texts = ['en', 'vi'].map((lang) => backendErrorText(`${code}: `, lookup(lang, 'errors')))
+    for (const text of texts) assert.ok(text.trim() && !text.includes('_'), `${code}: ${text}`)
+    assert.notEqual(texts[0], texts[1], `${code} is translated`)
+  }
+  assert.equal(backendErrorText('schedule_missed_in_trash: ', lookup('vi', 'errors')), 'Lịch đang nằm trong Thùng rác')
+})
+
+test('a refused catch-up policy reads in the UI language and names the value', () => {
+  const err = "schedule_catch_up_invalid: Unknown catch-up policy 'later'. Pick within_2h, always or skip."
+  assert.equal(backendErrorText(err, t), 'errors.scheduleCatchUpInvalid {"policy":"later"}')
+  for (const lang of ['en', 'vi']) {
+    const text = backendErrorText(err, lookup(lang, 'errors'))
+    assert.ok(text.includes('later') && !text.includes('schedule_catch_up_invalid'), `${lang}: ${text}`)
+  }
+  assert.match(read('src-tauri/src/schedules/catch_up.rs'), /"schedule_catch_up_invalid: Unknown catch-up policy '\{policy\}'/)
+})
 
 test('the schedule messages read in the UI language, with no id', () => {
   for (const [error, key] of Object.entries(SCHEDULE_ERRORS)) {

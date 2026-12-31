@@ -61,6 +61,12 @@
   "calendarNetwork": "Could not reach Google. Check your connection, then try again.",
   "calendarFailed": "Google could not do this.",
   "scheduleFiringsInvalidQuery": "This run history filter is not valid. Reset the filters and try again.",
+  "scheduleMissedTooLate": "Puppeteer was closed or the computer was asleep, and it was more than 2 hours late",
+  "scheduleMissedSkip": "Puppeteer was closed or the computer was asleep, and this schedule does not catch up",
+  "scheduleMissedCaughtUp": "Puppeteer was closed or the computer was asleep, and only a later missed time was tried",
+  "scheduleCatchUpInvalid": "Catch-up choice {policy} is not one a schedule can use. Pick another one.",
+  "scheduleMissedInTrash": "The schedule was in the Trash",
+  "scheduleMissedFeatureOff": "Schedules were switched off",
   "session": {
     "quoteFailed": "Couldn't add the quote to the message.",
     "attachFailed": "Couldn't attach the files.",

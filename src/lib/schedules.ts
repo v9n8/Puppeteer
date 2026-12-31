@@ -23,6 +23,10 @@ export const MAX_INTERVAL_MINUTES = 7 * 24 * 60
 /** Same order as `schedules::PERMISSION_MODES`; `plan` is the default. */
 export const PERMISSION_MODES = ['plan', 'auto', 'default', 'acceptEdits', 'bypassPermissions'] as const
 export const TIMING_KINDS = ['interval', 'daily', 'weekly', 'once'] as const
+/** Missed-slot policies, as `schedules::catch_up::POLICIES`; `within_2h` is the default. */
+export const CATCH_UP_POLICIES = ['within_2h', 'always', 'skip'] as const
+
+export type CatchUp = (typeof CATCH_UP_POLICIES)[number]
 
 export type TimingKind = (typeof TIMING_KINDS)[number]
 
@@ -61,6 +65,8 @@ export interface Schedule {
   paused_reason: 'repeated_failures' | null
   /** The run of `last_run_id` as it ended; null when none, purged or in the Trash. */
   last_run: LastRun | null
+  /** What the loop does with a slot that came due while the app was closed or the machine slept. */
+  catch_up: CatchUp
 }
 
 export interface ScheduleInput {
@@ -71,6 +77,8 @@ export interface ScheduleInput {
   engine: string | null
   permission_mode: string
   timing: Timing
+  /** Absent: the default on a new schedule, the stored policy on an update. */
+  catch_up?: CatchUp
 }
 
 /** The editor's fields; every timing kind keeps its own value while switching. */

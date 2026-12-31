@@ -7,7 +7,8 @@
 //! 1. claim it: move `next_run_at` on from now (switch a `once` off) before
 //!    anything runs, so a slow start cannot make the next tick fire it again,
 //!    and however many slots were missed (app closed, machine asleep) it runs
-//!    once — the "wake-up" catch-up of AWOG `schedules/cron.ts`;
+//!    once, for the latest — the "wake-up" catch-up of AWOG `schedules/cron.ts` —
+//!    unless its [`catch_up`] policy records them as missed instead;
 //! 2. skip it (`last_status = 'skipped'`) while the session it opened last
 //!    time is still running;
 //! 3. fire: open a new session in its project and start it with the prompt
@@ -24,6 +25,7 @@
 //! A slot still ahead is moved when the machine's zone changed since it was
 //! worked out ([`on_this_clock`]).
 
+use super::catch_up;
 use super::firings::{self, Status};
 use super::{next_run, parse_stamp, stamp, Timing, CHANGED_EVENT, FEATURE};
 use crate::db::Db;
@@ -80,11 +82,13 @@ pub struct TickResult {
     pub fired: Vec<String>,
     pub skipped: Vec<String>,
     pub failed: Vec<FailedStart>,
+    /// Too late for their [`catch_up`] policy: recorded as missed, none fired.
+    pub missed: Vec<String>,
 }
 
 impl TickResult {
     fn is_empty(&self) -> bool {
-        self.moved.is_empty() && self.fired.is_empty() && self.skipped.is_empty() && self.failed.is_empty()
+        self.moved.is_empty() && self.fired.is_empty() && self.skipped.is_empty() && self.failed.is_empty() && self.missed.is_empty()
     }
 }
 
@@ -158,6 +162,13 @@ where
         if !claimed {
             continue;
         }
+        // Of the slots missed meanwhile, the latest runs or none does (its policy).
+        let plan = catch_up::decide(&s.catch_up, s.timing.as_ref(), due, &now);
+        catch_up::record(db, &s.id, &plan.missed, plan.code).await;
+        let Some(due) = plan.fire else {
+            out.missed.push(s.id);
+            continue;
+        };
         // The slot is claimed already: without the check a start could overlap
         // the last session, so a failed check skips this slot (with a trace).
         let (skip, blocking) = match still_running(db, s.last_run_id.as_deref()).await {
@@ -334,21 +345,24 @@ async fn record_in_tick(db: &Db, id: &str, at: DateTime<Utc>, status: &str, run_
 }
 
 /// Start every enabled schedule afresh from `now`: what came due while the
-/// switch was off is dropped, not fired at once on the next tick (a `once`
-/// that passed meanwhile is switched off).
+/// switch was off is dropped, not fired at once on the next tick, and written
+/// as missed (a `once` that passed meanwhile is switched off).
 pub async fn reanchor(db: &Db, now: DateTime<Local>) -> Result<(), String> {
     for s in super::list_for_runner(db).await? {
         if !s.enabled || s.proposed {
             continue;
         }
         let next = s.timing.as_ref().and_then(|t| next_run(t, &now));
-        sqlx::query("UPDATE schedules SET next_run_at = ?, enabled = ? WHERE id = ? AND enabled = 1 AND deleted_at IS NULL")
+        let r = sqlx::query("UPDATE schedules SET next_run_at = ?, enabled = ? WHERE id = ? AND enabled = 1 AND deleted_at IS NULL")
             .bind(next.map(stamp))
             .bind(next.is_some())
             .bind(&s.id)
             .execute(db)
             .await
             .map_err(|e| e.to_string())?;
+        if r.rows_affected() == 1 {
+            catch_up::record_dropped(db, &s.id, s.timing.as_ref(), s.next_run_at.as_deref(), &now, catch_up::MISSED_FEATURE_OFF).await;
+        }
     }
     Ok(())
 }
@@ -432,7 +446,7 @@ pub fn start(app: AppHandle, db: Db) {
             match tick(&db, Local::now(), |f| fire(&app, &db, f)).await {
                 Ok(r) if !r.is_empty() => {
                     let failed: Vec<&str> = r.failed.iter().map(|f| f.schedule_id.as_str()).collect();
-                    tracing::info!(event = "schedules_tick", moved = ?r.moved, fired = ?r.fired, skipped = ?r.skipped, failed = ?failed);
+                    tracing::info!(event = "schedules_tick", moved = ?r.moved, fired = ?r.fired, skipped = ?r.skipped, failed = ?failed, missed = ?r.missed);
                     let _ = app.emit(CHANGED_EVENT, ());
                     announce_failed(&app, &r.failed);
                 }
@@ -468,14 +482,16 @@ mod tests {
             .unwrap();
     }
 
-    /// An enabled every-30-minutes schedule whose slot is `due`.
+    /// An enabled every-30-minutes schedule whose slot is `due`. Policy `always`:
+    /// these tests fire years-old slots.
     pub(super) async fn due_schedule(db: &Db, due: &str) -> String {
         let id = save(db, input(None, Timing::Interval { every_minutes: 30, anchor: None }), &Local::now())
             .await
             .unwrap()
             .id;
         set_enabled(db, &id, true, &Local::now()).await.unwrap();
-        sqlx::query("UPDATE schedules SET next_run_at = ? WHERE id = ?").bind(due).bind(&id).execute(db).await.unwrap();
+        let sql = "UPDATE schedules SET next_run_at = ?, catch_up = 'always' WHERE id = ?";
+        sqlx::query(sql).bind(due).bind(&id).execute(db).await.unwrap();
         id
     }
 

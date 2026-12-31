@@ -13,6 +13,7 @@
 //! a schedule (MCP tool `schedule_propose`: `proposed = 1`, off, never fires
 //! until saved from the screen).
 
+pub mod catch_up;
 pub mod commands;
 pub mod firings;
 pub mod last_run;
@@ -168,10 +169,12 @@ pub struct Schedule {
     pub paused_reason: Option<String>,
     /// The run of `last_run_id` as it ended; None when none, purged or in the Trash.
     pub last_run: Option<last_run::LastRun>,
+    /// Missed-slot policy ([`catch_up::POLICIES`]).
+    pub catch_up: String,
 }
 
 const COLUMNS: &str = "id, project_id, name, prompt, engine, account_id, model, effort, permission_mode, timing, enabled, proposed, \
-     next_run_at, last_run_at, last_run_id, last_status, last_message, created_at, updated_at, consecutive_failures, paused_reason";
+     next_run_at, last_run_at, last_run_id, last_status, last_message, created_at, updated_at, consecutive_failures, paused_reason, catch_up";
 
 fn from_row(r: &sqlx::sqlite::SqliteRow) -> Schedule {
     Schedule {
@@ -197,6 +200,7 @@ fn from_row(r: &sqlx::sqlite::SqliteRow) -> Schedule {
         consecutive_failures: r.get("consecutive_failures"),
         paused_reason: r.get("paused_reason"),
         last_run: last_run::from_row(r),
+        catch_up: r.get("catch_up"),
     }
 }
 
@@ -254,6 +258,8 @@ pub struct ScheduleInput {
     pub effort: Option<String>,
     pub permission_mode: String,
     pub timing: Timing,
+    /// Absent: [`catch_up::DEFAULT`] on a new one, the stored policy on an update.
+    pub catch_up: Option<String>,
 }
 
 fn validate(input: &ScheduleInput) -> Result<(), String> {
@@ -272,6 +278,9 @@ fn validate(input: &ScheduleInput) -> Result<(), String> {
     }
     if !PERMISSION_MODES.contains(&input.permission_mode.as_str()) {
         return Err(format!("Unknown permission mode: {}", input.permission_mode));
+    }
+    if let Some(policy) = &input.catch_up {
+        catch_up::validate(policy)?;
     }
     input.timing.validate()
 }
@@ -304,8 +313,8 @@ pub async fn save<Tz: TimeZone>(
         None => {
             let id = uuid::Uuid::new_v4().to_string();
             sqlx::query(
-                "INSERT INTO schedules (id, project_id, name, prompt, engine, account_id, model, effort, permission_mode, timing, created_at, updated_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO schedules (id, project_id, name, prompt, engine, account_id, model, effort, permission_mode, timing, catch_up, created_at, updated_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             )
             .bind(&id)
             .bind(&input.project_id)
@@ -317,6 +326,7 @@ pub async fn save<Tz: TimeZone>(
             .bind(&pins.effort)
             .bind(&input.permission_mode)
             .bind(&timing)
+            .bind(input.catch_up.as_deref().unwrap_or(catch_up::DEFAULT))
             .bind(&updated_at)
             .bind(&updated_at)
             .execute(db)
@@ -329,7 +339,7 @@ pub async fn save<Tz: TimeZone>(
             let next = old.enabled.then(|| next_run(&input.timing, now)).flatten();
             sqlx::query(
                 "UPDATE schedules SET project_id = ?, name = ?, prompt = ?, engine = ?, account_id = ?, model = ?, effort = ?,
-                    permission_mode = ?, timing = ?, proposed = 0, enabled = ?, next_run_at = ?, updated_at = ?
+                    permission_mode = ?, timing = ?, catch_up = COALESCE(?, catch_up), proposed = 0, enabled = ?, next_run_at = ?, updated_at = ?
                  WHERE id = ? AND deleted_at IS NULL",
             )
             .bind(&input.project_id)
@@ -341,6 +351,7 @@ pub async fn save<Tz: TimeZone>(
             .bind(&pins.effort)
             .bind(&input.permission_mode)
             .bind(&timing)
+            .bind(&input.catch_up)
             .bind(next.is_some())
             .bind(next.map(stamp))
             .bind(&updated_at)
@@ -520,6 +531,7 @@ pub(crate) mod tests {
             effort: None,
             permission_mode: "plan".into(),
             timing,
+            catch_up: None,
         }
     }
 
