@@ -616,3 +616,33 @@ async fn a_running_scan_clears_no_project_default() {
     drop(_guard);
     assert_eq!(saved_defaults(&db, "p2").await.0.as_deref(), Some("claude-gone"), "sign-in not confirmed");
 }
+
+/// A Project default stored as a Claude alias (a save accepts one) names the id the
+/// account's scan maps it to, so a start without a pick runs it; an alias the scan
+/// does not map still falls through to the app default. The app default resolves too.
+#[tokio::test]
+async fn a_default_stored_as_an_alias_resolves_to_its_mapped_id() {
+    let db = memory_db().await;
+    scanned_aliases(&db).await;
+    set(&db, "claude_model", "claude-haiku-5-5").await;
+    project(&db, "p1", Some("sonnet"), None, None).await;
+    project(&db, "p2", Some("opusplan"), None, None).await;
+    assert_eq!(default_model_id(&db, "claude", Some("p1"), None).await.unwrap().as_deref(), Some("claude-sonnet-5-5"));
+    assert_eq!(default_model_id(&db, "claude", Some("p2"), None).await.unwrap().as_deref(), Some("claude-haiku-5-5"));
+    set(&db, "claude_model", "fable").await;
+    assert_eq!(default_model_id(&db, "claude", Some("p2"), None).await.unwrap().as_deref(), Some("claude-fable-5-1"));
+}
+
+/// The app default stored as a Claude alias (a settings backup may hold one) survives a
+/// repair while the alias maps to an eligible id; one the scan does not map moves.
+#[tokio::test]
+async fn a_repair_keeps_an_app_default_alias_that_maps_to_an_eligible_id() {
+    let db = memory_db().await;
+    scanned_aliases(&db).await;
+    set(&db, "claude_model", "sonnet").await;
+    assert!(repair_defaults(&db).await.unwrap().keys.is_empty());
+    assert_eq!(setting(&db, "claude_model").await.as_deref(), Some("sonnet"));
+    set(&db, "claude_model", "opusplan").await;
+    assert_eq!(repair_defaults(&db).await.unwrap().keys, ["claude_model"]);
+    assert_eq!(setting(&db, "claude_model").await.as_deref(), Some("claude-opus-5-5"));
+}

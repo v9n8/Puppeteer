@@ -512,10 +512,14 @@ async fn selection(
         .filter(|id| !model_policy::is_disabled(engine, id, &enabled))
         .collect();
     let app = read_setting(db, &format!("{engine}_model")).await?;
-    let reported = map
-        .get(key)
-        .and_then(|entry| entry.reported_default.as_deref());
-    let default = preferred(&ids, &[project_model.as_deref(), app.as_deref(), reported]);
+    let entry = map.get(key);
+    let reported = entry.and_then(|entry| entry.reported_default.as_deref());
+    // A saved Claude alias (`opus`, accepted by a Project default save) names the id
+    // this account's scan maps it to; `ids` holds scanned ids only, never aliases.
+    let aliases = EnabledModels::default().with_claude_aliases(entry.map(|e| e.aliases.clone()).unwrap_or_default());
+    let project_model = project_model.as_deref().map(|m| aliases.resolve_alias(m));
+    let app = app.as_deref().map(|m| aliases.resolve_alias(m));
+    let default = preferred(&ids, &[project_model, app, reported]);
     Ok((ids, default))
 }
 
@@ -593,6 +597,9 @@ pub(super) async fn repair_defaults(db: &Db) -> Result<Repaired, String> {
             .collect();
         let slot = format!("{name}_model");
         let saved = settings.get(&slot).map(String::as_str);
+        // A saved Claude alias (`sonnet`) counts as the id the scan maps it to, and a
+        // working alias stays stored as the alias.
+        let saved = saved.map(|s| entry.aliases.get(s.trim()).map_or(s, String::as_str));
         if let Some(default) = preferred(&ids, &[saved, entry.reported_default.as_deref()]) {
             available.push(name);
             if saved != Some(&default) {

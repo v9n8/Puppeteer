@@ -12,6 +12,7 @@ use crate::commands::runs::session_selection;
 use crate::config_health::{Check, HealthEntity, HealthIssue, Severity};
 use crate::db::Db;
 use crate::model_policy;
+use crate::model_policy::catalog_gate;
 
 pub(crate) const NAME: &str = "schedule_model_unlisted";
 const MESSAGE: &str = "configHealth.issue.schedule_model_unlisted";
@@ -72,9 +73,15 @@ async fn find(db: &Db) -> Result<Vec<HealthIssue>, String> {
             continue;
         };
         // An empty list is `schedule_engine_unavailable`'s (`no_model`). An own pin is
-        // listed only by its exact id, as the firing tests it (`checked_resume_model`):
-        // the firing refuses even a mapped Claude alias, so `replacement` judges it.
-        let resolved = if row.engine == "claude" && !own { global.resolve_alias(&model) } else { model.as_str() };
+        // listed here only by its exact id: the firing (`checked_resume_model`) maps a
+        // Claude alias with its own account's scan, so `replacement` judges an alias.
+        // A Project default alias is mapped as the start maps it: with the scan of the
+        // account the firing runs on (`models::selection`), not the active source's.
+        let aliases = match row.engine == "claude" && !own {
+            true => catalog_gate::load_for(db, row.engine, account.as_deref()).await.1,
+            false => model_policy::AliasMap::new(),
+        };
+        let resolved = aliases.get(&model).map_or(model.as_str(), String::as_str);
         if ids.is_empty() || ids.iter().any(|id| *id == model || id == resolved) {
             continue;
         }
@@ -98,7 +105,7 @@ async fn find(db: &Db) -> Result<Vec<HealthIssue>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::commands::models::fixtures::{add_account, scanned, scanned_aliases};
+    use crate::commands::models::fixtures::{add_account, scanned, scanned_aliases, REAL_SCAN};
     use crate::config_health::test_support::{exec, ids, mark_scanning, memory_db, project, run, schedule, set, set_project};
 
     async fn setup() -> Db {
@@ -178,17 +185,37 @@ mod tests {
     #[tokio::test]
     async fn a_mapped_alias_pin_is_judged_by_the_firing() {
         let db = setup().await;
-        // `opus` maps to a listed, enabled id, yet the firing compares exact ids and
-        // refuses it (`checked_resume_model` → `Reason::Kept`): reported as failing.
+        // `opus` maps to a listed, enabled id: the firing runs on that id, nothing to report.
         scanned_aliases(&db).await;
         schedule(&db, "s1", "p1", "Own", Some("claude")).await;
         pin_model(&db, "s1", "opus").await;
+        assert!(run(&ScheduleModelUnlisted, &db).await.is_empty());
+        // Turned off in Settings › Model: the firing replaces the id it maps to.
+        set(&db, "enabled_models", r#"{"claude":["claude-sonnet-5-5"],"codex":null}"#).await;
         let issues = run(&ScheduleModelUnlisted, &db).await;
         assert_eq!(ids(&issues), ["schedule_model_unlisted:s1"]);
-        assert_eq!((issues[0].message_key.as_str(), issues[0].params["replacement"].as_str()), (MESSAGE_NO_REPLACEMENT, ""));
+        assert_eq!((issues[0].message_key.as_str(), issues[0].params["replacement"].as_str()), (MESSAGE, "claude-sonnet-5-5"));
+        set(&db, "enabled_models", r#"{"claude":null,"codex":null}"#).await;
         // A project default alias is judged by the id it maps to, as `model_project_default_unlisted`.
         pin_model(&db, "s1", "").await;
         set_project(&db, "p1", "default_model_claude", Some("opus")).await;
         assert!(run(&ScheduleModelUnlisted, &db).await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_project_default_alias_is_mapped_on_the_account_the_firing_uses() {
+        let db = setup().await;
+        // `c1` (default, active) maps `sonnet`; `c2` lists the same ids without an alias map.
+        scanned_aliases(&db).await;
+        add_account(&db, "claude", "c2", false).await;
+        scanned(&db, "claude", REAL_SCAN, Some("claude-opus-5-5")).await;
+        set_project(&db, "p1", "default_model_claude", Some("sonnet")).await;
+        schedule(&db, "on-c1", "p1", "Default account", Some("claude")).await;
+        schedule(&db, "on-c2", "p1", "Pinned account", Some("claude")).await;
+        exec(&db, "UPDATE schedules SET account_id = 'c2' WHERE id = 'on-c2'").await;
+        // On `c2` the start cannot map `sonnet` and takes the app default instead.
+        let issues = run(&ScheduleModelUnlisted, &db).await;
+        assert_eq!(ids(&issues), ["schedule_model_unlisted:on-c2"]);
+        assert_eq!((issues[0].params["source"].as_str(), issues[0].params["replacement"].as_str()), ("project", "claude-opus-5-5"));
     }
 }

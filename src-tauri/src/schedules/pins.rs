@@ -85,7 +85,7 @@ pub(super) async fn checked(db: &Db, input: &ScheduleInput, stored: Option<&Sche
         || was(|s| Some(s.project_id.as_str())) != Some(input.project_id.as_str())
         || was(|s| s.model.as_deref()) != model.as_deref();
     if let Some(m) = model.as_deref().filter(|_| model_changed) {
-        session_selection::checked_model(db, &engine, &input.project_id, live_account, Some(m), None).await?;
+        session_selection::checked_pin(db, &engine, &input.project_id, live_account, m).await?;
     }
     Ok(Checked { engine, account_id, model, effort })
 }

@@ -15,7 +15,7 @@ use sqlx::Row;
 
 use crate::db::Db;
 use crate::model_policy::resolve::Reason;
-use crate::model_policy::{catalog_gate, resolve_allowed, EnabledModels};
+use crate::model_policy::{catalog_gate, resolve_allowed, AliasMap, EnabledModels};
 
 /// What a check needs from the run row.
 pub(crate) struct RunSelection {
@@ -162,6 +162,29 @@ pub(crate) async fn checked_model(
     model(db, engine, project_id, account.as_deref(), picked, previous).await
 }
 
+/// The id a Claude alias (a pin from an import, or a save while the scan maps it) runs
+/// as: the one its account's scan maps it to, when that id is eligible. The eligible ids
+/// hold scanned ids only, never aliases.
+fn mapped_alias<'a>(engine: &str, aliases: &'a AliasMap, ids: &[String], model: &str) -> Option<&'a String> {
+    aliases.get(model).filter(|id| engine == "claude" && ids.contains(*id))
+}
+
+/// [`checked_model`] for a schedule's model pin, which may be a Claude alias (from an
+/// import, or a save while the scan maps it): accepted when its firing
+/// ([`checked_resume_model`]) runs it, or the id it maps to, without a replacement.
+pub(crate) async fn checked_pin(db: &Db, engine: &str, project_id: &str, pick: Option<&str>, model: &str) -> Result<(), String> {
+    let account = resolved_account(db, engine, project_id, pick).await?;
+    let ids = crate::commands::models::eligible_model_ids(db, engine, Some(project_id), account.as_deref()).await?;
+    if ids.is_empty() {
+        return Err(no_model(engine));
+    }
+    if ids.iter().any(|id| id == model) {
+        return Ok(());
+    }
+    let (_, aliases) = catalog_gate::load_for(db, engine, account.as_deref()).await;
+    mapped_alias(engine, &aliases, &ids, model).map(|_| ()).ok_or_else(|| unavailable(model))
+}
+
 /// A model a resume put in place of the session's own.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ModelReplaced {
@@ -206,6 +229,9 @@ pub(crate) async fn checked_resume_model(
     }
     // Eligible = Settings ∩ project list ∩ the account's catalog, so "off" here covers both.
     let (catalog, aliases) = catalog_gate::load_for(db, engine, account).await;
+    if let Some(id) = mapped_alias(engine, &aliases, &ids, previous) {
+        return Ok((id.clone(), None));
+    }
     let on = match engine {
         "codex" => EnabledModels { codex: Some(ids.clone()), ..Default::default() },
         _ => EnabledModels { claude: Some(ids.clone()), ..Default::default() },

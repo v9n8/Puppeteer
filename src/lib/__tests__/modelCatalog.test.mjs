@@ -73,6 +73,17 @@ test('defaults: first eligible choice in order, else first eligible, else null; 
   assert.equal(pickDefault([], ['gpt-5.5']), null)
 })
 
+test('defaults: a saved Claude alias counts as the id the scan maps it to; an unmapped one is skipped', () => {
+  const ids = ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5']
+  const aliases = { opus: 'claude-opus-5-5', sonnet: 'claude-sonnet-5-5' }
+  // Project `sonnet` wins over the app default, as the host's start picks it.
+  assert.equal(pickDefault(ids, [' sonnet ', 'claude-haiku-5-5', 'claude-opus-5-5'], aliases), 'claude-sonnet-5-5')
+  assert.equal(pickDefault(ids, ['opusplan', 'claude-haiku-5-5'], aliases), 'claude-haiku-5-5')
+  assert.equal(pickDefault(ids, ['constructor', 'opus'], aliases), 'claude-opus-5-5')
+  // No map (a Codex source, or no scan yet): exact ids only, as before.
+  assert.equal(pickDefault(ids, ['sonnet', 'claude-haiku-5-5']), 'claude-haiku-5-5')
+})
+
 test('a saved value outside the scanned list is named, not offered', () => {
   const options = [{ value: '' }, { value: 'claude-opus-5-5' }]
   assert.equal(unlistedValue('sonnet', options), 'sonnet')

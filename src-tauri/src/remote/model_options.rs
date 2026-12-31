@@ -89,7 +89,15 @@ async fn source(db: &Db, caches: &ModelCaches, engine: &str, key: &str) -> Resul
     })
 }
 
-async fn project_defaults(db: &Db) -> Result<BTreeMap<String, ProjectDefaultsWire>, String> {
+/// A Claude Project default saved as an alias (`opus`), as the id the scan of the
+/// project's account (else the active source) maps it to: the controller compares the
+/// default with eligible ids by exact id, as `models::selection` does after mapping.
+fn mapped_claude(caches: &ModelCaches, account: Option<&str>, model: Option<String>) -> Option<String> {
+    let entry = account.and_then(|a| caches.claude.get(a)).or_else(|| caches.claude.get(&caches.claude_active_key));
+    model.map(|m| entry.and_then(|e| e.aliases.get(m.trim())).cloned().unwrap_or(m))
+}
+
+async fn project_defaults(db: &Db, caches: &ModelCaches) -> Result<BTreeMap<String, ProjectDefaultsWire>, String> {
     let rows = sqlx::query(
         "SELECT id, default_engine_override, default_model_claude, default_model_codex, claude_account_id, codex_account_id
          FROM projects WHERE deleted_at IS NULL",
@@ -99,11 +107,12 @@ async fn project_defaults(db: &Db) -> Result<BTreeMap<String, ProjectDefaultsWir
     .map_err(|e| e.to_string())?;
     let mut out = BTreeMap::new();
     for r in rows {
+        let claude_account: Option<String> = r.get("claude_account_id");
         let defaults = ProjectDefaultsWire {
             engine: r.get("default_engine_override"),
-            model_claude: r.get("default_model_claude"),
+            model_claude: mapped_claude(caches, claude_account.as_deref(), r.get("default_model_claude")),
             model_codex: r.get("default_model_codex"),
-            claude_account_id: r.get("claude_account_id"),
+            claude_account_id: claude_account,
             codex_account_id: r.get("codex_account_id"),
         };
         if defaults != ProjectDefaultsWire::default() {
@@ -117,7 +126,7 @@ async fn project_defaults(db: &Db) -> Result<BTreeMap<String, ProjectDefaultsWir
 pub async fn catalog_frame(db: &Db) -> Result<CatalogFrame, String> {
     let caches = models::snapshot(db).await?;
     let mut frame = CatalogFrame {
-        project_defaults: project_defaults(db).await?,
+        project_defaults: project_defaults(db, &caches).await?,
         default_engine: Some(crate::commands::settings::resolve_default_engine(db).await),
         ..Default::default()
     };

@@ -2,7 +2,7 @@
 //! and the session row it opens.
 
 use super::*;
-use crate::commands::models::fixtures::{add_account, memory_db, scanned, set};
+use crate::commands::models::fixtures::{add_account, memory_db, scanned, scanned_aliases, set};
 use crate::schedules::runner::{run_now_with, tick, Firing};
 use crate::schedules::tests::{at, input};
 use crate::schedules::{get, list, save, set_enabled, Timing};
@@ -171,6 +171,37 @@ async fn a_pinned_model_no_longer_offered_is_replaced_with_a_note() {
     let got = resolve(&db, "claude", "p1", None, Some("claude-opus-4-8"), None).await.unwrap();
     assert_eq!(got.model.as_deref(), Some(OPUS));
     assert_eq!(got.notes.len(), 1);
+}
+
+/// A pin on a Claude alias (from an import, or a save while the scan maps it): a
+/// mapped alias fires on the id it maps to, with no note; one the scan does not map is
+/// refused, so the firing fails with the coded error.
+#[tokio::test]
+async fn an_alias_pin_fires_on_its_mapped_id_and_an_unmapped_one_is_refused() {
+    let db = memory_db().await;
+    add_account(&db, "claude", "ca-1", true).await;
+    scanned_aliases(&db).await;
+    sqlx::query("INSERT INTO projects (id, name, path, created_at) VALUES ('p1', 'proj', '/p1', 'c')").execute(&db).await.unwrap();
+    let got = resolve(&db, "claude", "p1", None, Some("opus"), None).await.unwrap();
+    assert_eq!((got.model.as_deref(), got.model_replaced, got.notes.len()), (Some(OPUS), None, 0));
+    let refused = resolve(&db, "claude", "p1", None, Some("opusplan"), None).await.unwrap_err();
+    assert!(refused.starts_with("session_model_unavailable: Model 'opusplan'"), "{refused}");
+}
+
+/// A save re-checks a changed pin the way its firing judges it: a mapped alias is kept
+/// as stored, one the scan does not map is refused.
+#[tokio::test]
+async fn a_save_keeps_a_mapped_alias_pin_and_refuses_an_unmapped_one() {
+    let db = memory_db().await;
+    add_account(&db, "claude", "ca-1", true).await;
+    scanned_aliases(&db).await;
+    sqlx::query("INSERT INTO projects (id, name, path, created_at) VALUES ('p1', 'proj', '/p1', 'c')").execute(&db).await.unwrap();
+    let s = save(&db, pinned(None, Some("claude"), Some("ca-1"), Some("opus"), None), &now()).await.unwrap();
+    // The account changes, so the model is checked again.
+    let moved = save(&db, pinned(Some(&s.id), Some("claude"), None, Some("opus"), None), &now()).await.unwrap();
+    assert_eq!(pins_of(&moved), (Some("claude"), None, Some("opus"), None));
+    let unmapped = pinned(Some(&s.id), Some("claude"), None, Some("opusplan"), None);
+    assert!(save(&db, unmapped, &now()).await.unwrap_err().starts_with("session_model_unavailable: Model 'opusplan'"));
 }
 
 async fn run_accounts(db: &Db, id: &str) -> (Option<String>, Option<String>, Option<String>) {

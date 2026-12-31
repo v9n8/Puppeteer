@@ -7,7 +7,7 @@ use std::path::Path;
 
 use async_trait::async_trait;
 
-use super::{db_error, engine, project_models, schedule_route};
+use super::{db_error, effective_account, engine, project_models, schedule_route, ScheduleRow};
 use crate::config_health::{Check, HealthEntity, HealthIssue, Severity};
 use crate::db::Db;
 use crate::model_policy;
@@ -29,12 +29,12 @@ impl Check for ScheduleEngineUnavailable {
     }
 }
 
-/// `(id, name, project id, project name, project path, engine, own list, claude pin, codex pin)`.
-type Row = (String, String, String, String, String, String, Option<String>, Option<String>, Option<String>);
+/// `(id, name, project id, project name, project path, engine, own list, account pin)`.
+type Row = (String, String, String, String, String, String, Option<String>, Option<String>);
 
 /// Proposed rows never run; paused ones are off (and `schedule_paused` reports them).
 const ROWS_SQL: &str = "SELECT s.id, s.name, s.project_id, p.name, p.path, TRIM(COALESCE(s.engine, '')), \
-     p.enabled_models, p.claude_account_id, p.codex_account_id \
+     p.enabled_models, NULLIF(TRIM(s.account_id), '') \
      FROM schedules s JOIN projects p ON p.id = s.project_id \
      WHERE s.enabled = 1 AND s.proposed = 0 AND s.deleted_at IS NULL AND p.deleted_at IS NULL \
      ORDER BY p.name, s.name";
@@ -58,7 +58,7 @@ pub(crate) async fn find_with(db: &Db, codex_found: fn(&str) -> bool) -> Result<
     let global = model_policy::load_enabled(db).await;
     let mut codex_ok = None;
     let mut issues = Vec::new();
-    for (id, name, project_id, project, path, raw, own, claude_pin, codex_pin) in rows {
+    for (id, name, project_id, project, path, raw, own, account_id) in rows {
         // No engine of its own: the one its firing takes (`runner::fire`).
         let value = if raw.is_empty() { crate::commands::session_defaults::default_engine(db, &project_id).await } else { raw };
         // Looked up once, and only for a schedule on Codex. The first lookup may
@@ -73,8 +73,20 @@ pub(crate) async fn find_with(db: &Db, codex_found: fn(&str) -> bool) -> Result<
             Some("codex") if codex_ok == Some(false) => "cli_missing",
             Some("claude") if claude_bin::sdk_override(&claude_path, Path::new(&path)).is_err() => "cli_missing",
             Some(e) => {
-                let pin = if e == "claude" { claude_pin } else { codex_pin };
-                if !project_models(&caches, &global, own.as_deref(), e, pin.as_deref()).is_some_and(|ids| ids.is_empty()) {
+                // The account the firing runs on: the schedule's own pin first (`effective_account`).
+                let row = ScheduleRow {
+                    id: id.clone(),
+                    name: name.clone(),
+                    project_id: project_id.clone(),
+                    project: project.clone(),
+                    engine: e,
+                    account_id,
+                    model: None,
+                    project_models: own.clone(),
+                    project_default_model: None,
+                };
+                let account = effective_account(db, &row).await?.map(|(id, _)| id);
+                if !project_models(&caches, &global, own.as_deref(), e, account.as_deref()).is_some_and(|ids| ids.is_empty()) {
                     continue;
                 }
                 "no_model"
@@ -196,5 +208,25 @@ mod tests {
         assert_eq!(issues[0].params["reason"], "no_model");
         mark_scanning(&db, "codex").await;
         assert!(find(&db, true).await.is_empty());
+    }
+
+    #[tokio::test]
+    async fn no_model_is_judged_on_the_account_the_schedule_runs_on() {
+        let db = setup().await;
+        scanned(&db, "codex", &["gpt-a"], None).await;
+        add_account(&db, "codex", "x2", false).await;
+        scanned(&db, "codex", &["gpt-b"], None).await;
+        // `x2` offers only a model Settings › Model turns off; the default `x1` still has one.
+        set(&db, "enabled_models", r#"{"claude":null,"codex":["gpt-a"]}"#).await;
+        schedule(&db, "s1", "p1", "Nightly", Some("codex")).await;
+        schedule(&db, "s2", "p1", "Daily", Some("codex")).await;
+        exec(&db, "UPDATE schedules SET account_id = 'x2' WHERE id = 's1'").await;
+        let issues = find(&db, true).await;
+        assert_eq!(ids(&issues), ["schedule_engine_unavailable:s1"]);
+        assert_eq!(issues[0].params["reason"], "no_model");
+        // The Project now links `x2`: its own pin on `x1` still runs, the follower does not.
+        set_project(&db, "p1", "codex_account_id", Some("x2")).await;
+        exec(&db, "UPDATE schedules SET account_id = 'x1' WHERE id = 's1'").await;
+        assert_eq!(ids(&find(&db, true).await), ["schedule_engine_unavailable:s2"]);
     }
 }

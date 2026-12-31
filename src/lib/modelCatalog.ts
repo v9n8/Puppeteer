@@ -27,6 +27,8 @@ export interface ModelCacheEntry {
   scanning?: string | null
   /** The last sign-in check failed without saying "signed out"; the list is the last verified one. */
   check_error?: string | null
+  /** Claude alias → the id this scan says it runs (`opus` → `claude-opus-5-5`); absent when none. */
+  aliases?: Record<string, string>
 }
 
 export interface CatalogState {
@@ -68,10 +70,17 @@ export function eligibleOptions(
   return discoveredOptions(verifiedRows(state, engine, key)).filter((o) => !isModelOff(engine, o.value, enabled))
 }
 
-/** The first of `choices` that is eligible, else the first eligible ID, else null. */
-export function pickDefault(ids: readonly string[], choices: readonly (string | null | undefined)[]): string | null {
+/** The first of `choices` that is eligible, else the first eligible ID, else null. A
+ * saved Claude alias counts as the id the source's scan maps it to (`aliases`), as the
+ * host's default order does. */
+export function pickDefault(
+  ids: readonly string[],
+  choices: readonly (string | null | undefined)[],
+  aliases: Readonly<Record<string, string>> = {},
+): string | null {
   for (const choice of choices) {
-    const id = choice?.trim()
+    const saved = choice?.trim()
+    const id = saved && Object.prototype.hasOwnProperty.call(aliases, saved) ? aliases[saved] : saved
     if (id && ids.includes(id)) return id
   }
   return ids[0] ?? null

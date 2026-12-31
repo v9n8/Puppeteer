@@ -1,5 +1,5 @@
 use super::*;
-use crate::commands::models::fixtures::{add_account, memory_db, scanned, set};
+use crate::commands::models::fixtures::{add_account, memory_db, scanned, scanned_aliases, set};
 use crate::remote::protocol::StreamPayload;
 
 #[tokio::test]
@@ -83,4 +83,26 @@ async fn the_frame_carries_verified_sources_defaults_and_project_overrides() {
     // An older host's frame still reads, without the new fields.
     let old: StreamPayload = serde_json::from_value(serde_json::json!({ "kind": "engine_model_options", "engines": [] })).unwrap();
     assert!(matches!(old, StreamPayload::EngineModelOptions { ref model_sources, default_engine: None, .. } if model_sources.is_empty()));
+}
+
+/// A Project default saved as a Claude alias reaches the controller as the id its
+/// account's scan maps it to, since the controller matches defaults by exact id.
+#[tokio::test]
+async fn a_project_default_alias_is_sent_as_its_mapped_id() {
+    let db = memory_db().await;
+    add_account(&db, "claude", "a1", true).await;
+    scanned_aliases(&db).await;
+    for (id, model) in [("p1", "sonnet"), ("p2", "opusplan"), ("p3", "claude-haiku-5-5")] {
+        sqlx::query("INSERT INTO projects (id, name, path, created_at, default_model_claude) VALUES (?, ?, ?, 'c', ?)")
+            .bind(id)
+            .bind(id)
+            .bind(format!("/{id}"))
+            .bind(model)
+            .execute(&db)
+            .await
+            .unwrap();
+    }
+    let defaults = catalog_frame(&db).await.unwrap().project_defaults;
+    let sent: Vec<_> = defaults.values().map(|d| d.model_claude.as_deref()).collect();
+    assert_eq!(sent, [Some("claude-sonnet-5-5"), Some("opusplan"), Some("claude-haiku-5-5")]);
 }

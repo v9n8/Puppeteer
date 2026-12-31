@@ -177,11 +177,12 @@ export const useModelCatalogStore = defineStore('modelCatalog', () => {
     const ids = offered(engine, null, projectId, accountId).map((o) => o.value)
     const project = withOverride ? projectOf(projectId)?.session_defaults : undefined
     const settings = appSettings.settings
+    const entry = entryOf(engine, keyFor(engine, projectId, accountId))
     return pickDefault(ids, [
       engine === 'codex' ? project?.model_codex : project?.model_claude,
       engine === 'codex' ? settings?.codex_model : settings?.claude_model,
-      entryOf(engine, keyFor(engine, projectId, accountId))?.reported_default,
-    ])
+      entry?.reported_default,
+    ], entry?.aliases)
   }
 
   /** Project override, app model, reported default, then the first eligible model; null when none. */

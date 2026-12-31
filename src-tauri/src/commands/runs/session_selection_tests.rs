@@ -2,7 +2,7 @@
 //! simulated scans (`models::fixtures`): no CLI, no account login.
 
 use super::*;
-use crate::commands::models::fixtures::{add_account, memory_db, scanned, set};
+use crate::commands::models::fixtures::{add_account, memory_db, scanned, scanned_aliases, set};
 use crate::commands::models::eligible_model_ids;
 
 const LARGE: &str = "claude-opus-5-5[1m]";
@@ -226,6 +226,25 @@ async fn a_resume_that_picks_a_dead_model_is_refused() {
         let refused = resume(&db, engine, Some(picked), previous).await.unwrap_err();
         assert!(refused.starts_with(&format!("session_model_unavailable: Model '{picked}'")), "{refused}");
     }
+}
+
+/// A run or schedule whose own model is a Claude alias (from an import, or a schedule
+/// save while the scan maps it):
+/// an alias the account's scan maps to an eligible id runs as that id; an alias the
+/// scan does not map is still refused (the list cannot judge it).
+#[tokio::test]
+async fn a_resume_runs_a_mapped_alias_as_its_id_and_refuses_an_unmapped_one() {
+    let db = memory_db().await;
+    add_account(&db, "claude", "ca-1", true).await;
+    scanned_aliases(&db).await;
+    sqlx::query("INSERT INTO projects (id, name, path, created_at) VALUES ('p1', 'p', '/p', 'c')").execute(&db).await.unwrap();
+    assert_eq!(resume(&db, "claude", None, Some("sonnet")).await, Ok(("claude-sonnet-5-5".to_string(), None)));
+    assert_eq!(resume(&db, "claude", Some("opus"), Some("opus")).await, Ok((OPUS.to_string(), None)));
+    let refused = resume(&db, "claude", None, Some("opusplan")).await.unwrap_err();
+    assert!(refused.starts_with("session_model_unavailable: Model 'opusplan'"), "{refused}");
+    // The id it maps to is off in Settings › Model: replaced as that id would be.
+    set(&db, "enabled_models", r#"{"claude":["claude-sonnet-5-5"],"codex":null}"#).await;
+    assert_eq!(resume(&db, "claude", None, Some("opus")).await, replaced("opus", "claude-sonnet-5-5"));
 }
 
 /// Every way in checks before its first write: start and retry (engine, then
