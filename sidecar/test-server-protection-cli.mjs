@@ -8,6 +8,8 @@
 //   - Manual with the server auto-allowed by a bare name: still one dialog.
 //   - Manual, a server that is not protected: no dialog, the tool runs.
 //   - Bypass with a deny rule for the tool: the hook's allow never lifts it.
+//   - Plan: the protected dialog still comes first (`vps_run` and an ssh line);
+//     a Deny stops the call, an Allow leaves Plan mode's own ask in place.
 //
 // No login and no network: the model is a local fake API that calls the tool in
 // the prompt's `CALL <tool> <json>` line once; the `puppeteer` MCP server is
@@ -20,7 +22,7 @@
 // Run: node test-server-protection-cli.mjs   (from the sidecar/ dir)
 
 import { spawn } from 'node:child_process'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
@@ -72,10 +74,16 @@ function fakeApi() {
   return new Promise((r) => server.listen(0, '127.0.0.1', () => r(server)))
 }
 
-// One session that calls `vps_run` on `serverId`. Every permission request is
-// answered `decision` after `delayMs`. Returns the requests, what ran on the
-// server, and the tool results the model got.
-async function session(api, cli, { mode, serverId = 's1', decision, delayMs = 0, allowedTools, settings }) {
+// A Bash line naming the protected alias next to an ssh word, so the hook
+// treats it as a command on that server; running it only writes SHELL_MARK in
+// the run's folder (no ssh starts, no network on any OS).
+const SHELL_MARK = 'shell-ran.txt'
+const SSH_LINE = `echo ssh prod-sg uptime > ${SHELL_MARK}`
+
+// One session that calls `vps_run` on `serverId` (or Bash with `shell`). Every
+// permission request is answered `decision` after `delayMs`. Returns the
+// requests, what ran on the server or the shell, and the tool results the model got.
+async function session(api, cli, { mode, serverId = 's1', shell, decision, delayMs = 0, allowedTools, settings }) {
   const world = makeWorld('puppeteer-protect-')
   try {
     mkdirSync(join(world.cwd, '.git'))
@@ -116,7 +124,8 @@ async function session(api, cli, { mode, serverId = 's1', decision, delayMs = 0,
               mcpServers: { puppeteer: { type: 'stdio', command: process.execPath, args: [MCP_SERVER, world.mcp, 'puppeteer', 'vps_run'] } },
               ...(allowedTools ? { allowedTools } : {}),
             }
-            send({ type: 'prompt', text: `CALL ${TOOL} ${JSON.stringify({ server_id: serverId, command: 'uptime' })}`, options })
+            const call = shell ? `Bash ${JSON.stringify({ command: shell })}` : `${TOOL} ${JSON.stringify({ server_id: serverId, command: 'uptime' })}`
+            send({ type: 'prompt', text: `CALL ${call}`, options })
           }
           if (m.type === '_puppeteer_stderr') stderr = (stderr + m.text).slice(-2000)
           if (m.type === '_puppeteer_permission_request') {
@@ -134,7 +143,7 @@ async function session(api, cli, { mode, serverId = 's1', decision, delayMs = 0,
       child.on('exit', resolve)
     })
     clearTimeout(timer)
-    return { requests, ran: readCalls(world.mcp), results, killed, stderr }
+    return { requests, ran: readCalls(world.mcp), shellRan: existsSync(join(world.cwd, SHELL_MARK)), results, killed, stderr }
   } finally {
     removeWorld(world)
   }
@@ -184,6 +193,26 @@ const cases = {
     reached(run, 'deny rule')
     assert.deepEqual(vpsRan(run), [], 'deny rule: a denied tool ran')
     return `${run.requests.length} dialog(s) before the deny rule applied`
+  },
+  // Observed on the bundled CLI: Plan mode runs the hook, so the protected
+  // dialog comes first and a Deny stops the call. An Allow there does not lift
+  // Plan mode's own limit: the CLI then asks its usual permission, so the call
+  // runs only after two Allows.
+  async 'Plan: a protected call asks first, a denied one never runs'(api, cli) {
+    for (const [which, shell] of [['plan vps_run deny', undefined], ['plan ssh deny', SSH_LINE]]) {
+      const run = await session(api, cli, { mode: 'plan', shell, decision: 'deny' })
+      reached(run, which)
+      oneProtectedAsk(run, which)
+      assert.deepEqual(vpsRan(run), [], `${which}: the tool ran`)
+      assert.equal(run.shellRan, false, `${which}: the shell line ran`)
+      assert.ok(run.results.at(-1).error, `${which}: the model got no error`)
+    }
+    const run = await session(api, cli, { mode: 'plan', shell: SSH_LINE, decision: 'allow' })
+    reached(run, 'plan ssh allow')
+    assert.equal(run.requests.length, 2, `plan ssh allow: requests ${JSON.stringify(run.requests.map((r) => r.tool_name))}`)
+    assert.equal(run.requests[0].protected_server?.id, 's1', 'plan ssh allow: the protected dialog did not come first')
+    assert.equal(run.requests[1].protected_server, undefined, 'plan ssh allow: the second dialog is protected too, not the usual one')
+    assert.equal(run.shellRan, true, 'plan ssh allow: two Allows did not run the line')
   },
 }
 
