@@ -108,7 +108,7 @@ pub fn check_relay_url(url: &str) -> Result<(), String> {
     if ok {
         Ok(())
     } else {
-        Err("relay URL must start with wss:// (ws:// only for localhost)".to_string())
+        Err("remote_relay_url_insecure: relay URL must start with wss:// (ws:// only for localhost)".to_string())
     }
 }
 
@@ -116,6 +116,18 @@ pub fn check_relay_url(url: &str) -> Result<(), String> {
 /// dispatcher.
 pub const FEATURE: &str = "remote.remote_control";
 pub const PUSH_FEATURE: &str = "remote.web_push";
+
+/// `features::require` for Remote's config commands, coded so the UI can say where to turn it on.
+/// The detail never says `feature_disabled:`: featureErrors.ts matches that text anywhere.
+pub async fn require_feature(db: &Db) -> Result<(), String> {
+    features::require(db, FEATURE).await.map_err(|e| {
+        if e.starts_with("feature_disabled:") {
+            "remote_feature_off: Remote control is off. Turn it on in Settings > Features.".to_string()
+        } else {
+            e
+        }
+    })
+}
 
 /// How long stopping waits for the agent to leave on its own (see
 /// `RemoteState::stop_locked`).
@@ -257,11 +269,11 @@ impl RemoteState {
         if slot.is_none() {
             let relay_url = get_setting(db, KEY_RELAY_URL).await.unwrap_or_default();
             if relay_url.trim().is_empty() {
-                return Err("relay URL is not configured".to_string());
+                return Err("remote_relay_url_missing: relay URL is not configured".to_string());
             }
             check_relay_url(&relay_url)?;
             let auth_token =
-                auth_token.ok_or_else(|| "relay auth token is not set (enable requires a token)".to_string())?;
+                auth_token.ok_or_else(|| "remote_auth_token_missing: relay auth token is not set (enable requires a token)".to_string())?;
             let device_id = ensure_device_id(db).await?;
 
             let (stop_tx, stop_rx) = tokio::sync::watch::channel(false);

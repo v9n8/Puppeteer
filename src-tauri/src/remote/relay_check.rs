@@ -247,7 +247,7 @@ mod tests {
     async fn bad_url_is_refused_before_dialing() {
         let r = check_relay("http://example.com/ws", Some("s3cret".into()), "dev".into()).await;
         assert!(!r.reachable);
-        assert!(r.error.unwrap().starts_with("relay URL must start with wss://"));
+        assert!(r.error.unwrap().starts_with("remote_relay_url_insecure: "));
     }
 
     #[tokio::test]

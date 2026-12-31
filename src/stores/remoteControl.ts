@@ -130,6 +130,12 @@ export const useRemoteControlStore = defineStore('remoteControl', () => {
     await refreshStatus()
   }
 
+  /** Delete the relay token from the Keychain (the agent stops), then refresh `has_auth_token`. */
+  async function clearAuthToken(): Promise<void> {
+    await invoke('remote_clear_auth_token')
+    await refreshStatus()
+  }
+
   /** Enable the feature and start the agent. */
   async function enable(): Promise<void> {
     await invoke('remote_enable')
@@ -259,6 +265,7 @@ export const useRemoteControlStore = defineStore('remoteControl', () => {
     refreshAudit,
     clearAudit,
     setConfig,
+    clearAuthToken,
     enable,
     disable,
     createSessionLink,

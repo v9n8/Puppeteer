@@ -72,6 +72,7 @@ pub async fn remote_set_config(
     relay_url: String,
     auth_token: Option<String>,
 ) -> Result<(), String> {
+    remote::require_feature(db.inner()).await?;
     let relay_url = relay_url.trim();
     if !relay_url.is_empty() {
         remote::check_relay_url(relay_url)?;
@@ -83,6 +84,22 @@ pub async fn remote_set_config(
         }
     }
     let _ = remote::ensure_device_id(db.inner()).await;
+    Ok(())
+}
+
+/// Delete the relay auth token from the Keychain, stopping the agent first (it cannot stay
+/// connected without one). Open while the feature is off: removing a secret is cleanup.
+#[tauri::command]
+pub async fn remote_clear_auth_token(db: State<'_, Db>, state: State<'_, RemoteState>) -> Result<(), String> {
+    clear_auth_token(db.inner(), state.inner()).await
+}
+
+pub(crate) async fn clear_auth_token(db: &Db, state: &RemoteState) -> Result<(), String> {
+    if state.is_running().await {
+        state.stop().await;
+    }
+    keychain::clear_auth_token().await?;
+    audit::audit(db, None, None, None, "clear_auth_token", audit::RESULT_ACCEPTED, None).await;
     Ok(())
 }
 
@@ -141,7 +158,7 @@ pub async fn remote_create_session_link(
     crate::features::require(db.inner(), remote::FEATURE).await?;
     let relay_url = remote::get_setting(db.inner(), remote::KEY_RELAY_URL)
         .await
-        .ok_or_else(|| "relay URL is not configured".to_string())?;
+        .ok_or_else(|| "remote_relay_url_missing: relay URL is not configured".to_string())?;
     if !state.is_running().await {
         return Err("enable Remote Control before starting a session".to_string());
     }
@@ -296,6 +313,10 @@ pub async fn remote_set_master_password(
     state: State<'_, RemoteState>,
     password: String,
 ) -> Result<(), String> {
+    // Clearing stays open while the feature is off: it removes a secret.
+    if !password.trim().is_empty() {
+        remote::require_feature(db.inner()).await?;
+    }
     keychain::set_master_password(password.clone()).await?;
     sign_out_controllers(state.inner()).await;
     // Password login is available exactly while a master password is set.
@@ -318,6 +339,7 @@ pub async fn remote_set_device_alias(
     state: State<'_, RemoteState>,
     alias: String,
 ) -> Result<(), String> {
+    remote::require_feature(db.inner()).await?;
     let alias = alias.trim();
     if !remote::login::valid_alias(alias) {
         return Err(format!(

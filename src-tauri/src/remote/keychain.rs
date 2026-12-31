@@ -20,6 +20,10 @@ pub(crate) async fn set_auth_token(token: String) -> Result<(), String> {
     write("remote_auth_token_store_failed", move || crate::secrets::set_remote_auth_token(&token)).await
 }
 
+pub(crate) async fn clear_auth_token() -> Result<(), String> {
+    write("remote_auth_token_delete_failed", crate::secrets::delete_remote_auth_token).await
+}
+
 /// The owner's master password, if one is set.
 pub(crate) async fn master_password() -> Option<String> {
     read("remote_master_password_read_failed", None, crate::secrets::get_remote_master_password).await

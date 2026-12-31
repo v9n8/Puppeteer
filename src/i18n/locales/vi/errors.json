@@ -123,7 +123,11 @@
     "auditClearFailed": "Không xoá được nhật ký kiểm toán.",
     "pushLoadFailed": "Không tải được thiết lập thông báo điện thoại.",
     "pushSaveFailed": "Không lưu được thiết lập thông báo điện thoại.",
-    "pushRemoveFailed": "Không gỡ được thiết bị."
+    "pushRemoveFailed": "Không gỡ được thiết bị.",
+    "relayUrlMissing": "Hãy nhập địa chỉ relay trước.",
+    "relayUrlInsecure": "Địa chỉ relay phải bắt đầu bằng wss://. ws:// chỉ dùng được trên máy này.",
+    "authTokenMissing": "Hãy nhập token của relay trước.",
+    "featureOff": "Điều khiển từ xa đang tắt. Bật ở Cài đặt › Tính năng."
   },
   "models": {
     "saveFailed": "Không lưu được danh sách model."

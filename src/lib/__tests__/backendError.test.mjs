@@ -123,6 +123,18 @@ test('any other error comes back as it was', () => {
   assert.equal(backendErrorText('worker_not_startable: A worker cannot be started as a session.', t), 'errors.workerNotStartable')
 })
 
+test('the Remote relay and switch errors give their message keys, in both languages', () => {
+  for (const [err, key] of [
+    ['remote_relay_url_missing: relay URL is not configured', 'relayUrlMissing'],
+    ['remote_relay_url_insecure: relay URL must start with wss:// (ws:// only for localhost)', 'relayUrlInsecure'],
+    ['remote_auth_token_missing: relay auth token is not set (enable requires a token)', 'authTokenMissing'],
+    ['remote_feature_off: Remote control is off. Turn it on in Settings > Features.', 'featureOff'],
+  ]) {
+    assert.equal(backendErrorText(err, t), `errors.remote.${key}`)
+    for (const lang of ['en', 'vi']) assert.ok(messages(lang).remote[key], `${lang} ${key}`)
+  }
+})
+
 test('every code has its message in en and vi, with the same params', () => {
   for (const { key, param } of Object.values(BACKEND_ERRORS)) {
     // `<namespace file>.<path>`: most live in errors.json.
@@ -165,6 +177,7 @@ test('every code is one the backend sends', () => {
     'src-tauri/src/schedules/runner.rs',
     'src-tauri/src/schedules/firings.rs',
     'src-tauri/src/schedules/pins.rs',
+    'src-tauri/src/remote/mod.rs',
   ].map(read).join('\n')
   for (const code of Object.keys(BACKEND_ERRORS)) {
     if (code === 'mirrored_fork_required') continue // its own test below

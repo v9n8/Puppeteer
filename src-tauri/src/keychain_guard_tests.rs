@@ -111,6 +111,7 @@ const HANDED_OVER: &[(&str, &str, &str, &str)] = &[
     ("src/remote/keychain.rs", "auth_token", "crate::secrets::get_remote_auth_token)", WRAPPER),
     ("src/remote/keychain.rs", "has_auth_token", "crate::secrets::has_remote_auth_token)", WRAPPER),
     ("src/remote/keychain.rs", "set_auth_token", "|| crate::secrets::set_remote_auth_token(", WRAPPER),
+    ("src/remote/keychain.rs", "clear_auth_token", "crate::secrets::delete_remote_auth_token)", WRAPPER),
     ("src/remote/keychain.rs", "master_password", "crate::secrets::get_remote_master_password)", WRAPPER),
     ("src/remote/keychain.rs", "has_master_password", "crate::secrets::has_remote_master_password)", WRAPPER),
     ("src/remote/keychain.rs", "set_master_password", "|| crate::secrets::set_remote_master_password(", WRAPPER),

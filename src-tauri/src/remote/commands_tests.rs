@@ -115,3 +115,60 @@ async fn disabling_while_the_feature_is_off_keeps_the_stored_choice() {
     super::persist_disabled(&db).await.unwrap();
     assert_eq!(get_setting(&db, KEY_ENABLED).await.as_deref(), Some("true"));
 }
+
+/// While Remote control is off (a fresh DB), the config commands are refused with Remote's own code,
+/// before they write anything. Clearing the master password stays open.
+#[tokio::test]
+async fn config_commands_are_refused_while_remote_is_off() {
+    let db = crate::remote::push::store::tests::mem_db().await;
+    let err = crate::remote::require_feature(&db).await.unwrap_err();
+    assert!(err.starts_with("remote_feature_off: "), "{err}");
+    // featureErrors.ts matches this text anywhere and would hide Remote's code.
+    assert!(!err.contains("feature_disabled:"), "{err}");
+
+    let src = include_str!("commands.rs");
+    let gate = "remote::require_feature(db.inner()).await?;";
+    for (name, first_write) in [
+        ("remote_set_config", "remote::set_setting("),
+        ("remote_set_device_alias", "remote::set_setting("),
+        ("remote_set_master_password", "keychain::set_master_password("),
+    ] {
+        let body = command_body(src, name);
+        let at = body.find(gate).unwrap_or_else(|| panic!("{name} lost its feature gate"));
+        let write = body.find(first_write).unwrap_or_else(|| panic!("{name}: anchor {first_write} is gone"));
+        assert!(at < write, "{name} writes before checking the feature");
+    }
+    let body = command_body(src, "remote_set_master_password");
+    let empty = body.find("if !password.trim().is_empty() {").expect("the clear branch is gone");
+    assert!(empty < body.find(gate).unwrap(), "clearing the master password is gated");
+}
+
+/// Cleanup must work while the feature is off: it ends access or removes secrets.
+#[test]
+fn cleanup_commands_are_not_gated() {
+    let src = include_str!("commands.rs");
+    for name in ["remote_end_session", "remote_kick_controller", "remote_disable", "remote_clear_auth_token"] {
+        let body = command_body(src, name);
+        assert!(!body.contains("require_feature") && !body.contains("features::require"), "{name} is gated");
+    }
+}
+
+/// The relay token can be removed while Remote control is off; the audit row never holds it.
+#[tokio::test]
+async fn clearing_the_relay_token_works_while_remote_is_off() {
+    use crate::remote::{keychain, RemoteState};
+    let db = crate::remote::push::store::tests::mem_db().await;
+    let state = RemoteState::new();
+    keychain::set_auth_token("t0k".into()).await.unwrap();
+    assert!(keychain::has_auth_token().await);
+
+    super::clear_auth_token(&db, &state).await.unwrap();
+    assert!(!keychain::has_auth_token().await);
+    let rows = crate::remote::audit::list_audit(&db, 10).await.unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!((rows[0].action.as_str(), rows[0].result.as_str()), ("clear_auth_token", crate::remote::audit::RESULT_ACCEPTED));
+    assert!(!format!("{:?}", rows[0]).contains("t0k"));
+
+    // Nothing left to clear is not an error.
+    super::clear_auth_token(&db, &state).await.unwrap();
+}

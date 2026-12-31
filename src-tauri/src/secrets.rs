@@ -772,7 +772,6 @@ pub fn has_remote_auth_token() -> bool {
 
 /// Delete the Host↔relay auth token (no-op if absent). Part of the Remote
 /// Control secret API surface (used when the Owner clears remote config).
-#[allow(dead_code)]
 pub fn delete_remote_auth_token() -> Result<()> {
     let mut guard = CACHE.lock().map_err(|_| anyhow!("secret cache poisoned"))?;
     ensure_loaded(&mut guard);

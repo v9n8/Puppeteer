@@ -123,7 +123,11 @@
     "auditClearFailed": "Couldn't clear the audit log.",
     "pushLoadFailed": "Couldn't load the phone notification settings.",
     "pushSaveFailed": "Couldn't save the phone notification settings.",
-    "pushRemoveFailed": "Couldn't remove the device."
+    "pushRemoveFailed": "Couldn't remove the device.",
+    "relayUrlMissing": "Enter the relay address first.",
+    "relayUrlInsecure": "The relay address must start with wss://. Plain ws:// works only on this computer.",
+    "authTokenMissing": "Enter the relay token first.",
+    "featureOff": "Remote control is off. Turn it on in Settings › Features."
   },
   "models": {
     "saveFailed": "Couldn't save the model list."

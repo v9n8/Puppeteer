@@ -19,3 +19,8 @@ test('an unreachable relay shows the real error', () => {
   const r = { ...base, reachable: false, connect_ms: null, token: 'not_checked', error: 'HTTP 404' }
   assert.equal(relayCheckLine(r, t), 'failed|{"error":"HTTP 404"}')
 })
+
+test('a coded refusal from the URL check shows its message, not the code', () => {
+  const r = { ...base, reachable: false, connect_ms: null, token: 'not_checked', error: 'remote_relay_url_insecure: relay URL must start with wss://' }
+  assert.equal(relayCheckLine(r, t), 'failed|{"error":"relayUrlInsecure|undefined"}')
+})

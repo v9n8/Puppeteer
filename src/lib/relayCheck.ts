@@ -2,6 +2,8 @@
 // (src-tauri/src/remote/relay_check.rs) into the one line shown under the button.
 // It says only what the check saw.
 
+import { backendErrorText } from './backendError.ts'
+
 export interface RelayCheck {
   reachable: boolean
   connect_ms: number | null
@@ -15,7 +17,7 @@ type Translate = (key: string, params?: Record<string, unknown>) => string
 
 export function relayCheckLine(r: RelayCheck, t: Translate): string {
   const k = (name: string) => `remote.settings.relayCheck.${name}`
-  if (!r.reachable) return t(k('failed'), { error: r.error ?? '' })
+  if (!r.reachable) return t(k('failed'), { error: r.error ? backendErrorText(r.error, t) : '' })
   const ms = r.connect_ms ?? 0
   switch (r.token) {
     case 'accepted':

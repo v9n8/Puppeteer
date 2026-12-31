@@ -502,6 +502,7 @@ macro_rules! register_commands {
             commands::note_reminders::note_reminder_fire,
             commands::note_reminders::note_reminder_locked_fire,
             remote_set_config,
+            remote::commands::remote_clear_auth_token,
             remote_check_relay,
             remote_enable,
             remote_disable,
