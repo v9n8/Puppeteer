@@ -9,6 +9,7 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { invoke } from '@/lib/tauri'
 import { useRunsStore } from '@/stores/runs'
 import { FILE_VIEWER_CHANGED_EVENT, nextChangedFlag, type CheckTrigger } from '@/lib/diskChange'
+import { logIgnored } from '@/lib/globalErrors'
 
 export interface DiskChangeView {
   content: Ref<string>
@@ -34,7 +35,7 @@ export function useDiskChange(file: () => { projectPath: string; path: string } 
   let disposed = false
 
   function stopWatch() {
-    if (watchedPath) void invoke('stop_file_viewer_watch', { path: watchedPath }).catch(() => {})
+    if (watchedPath) void invoke('stop_file_viewer_watch', { path: watchedPath }).catch((err) => logIgnored('fileViewer.stopWatch', err))
     watchedPath = null
   }
 
@@ -53,7 +54,7 @@ export function useDiskChange(file: () => { projectPath: string; path: string } 
       try {
         const path = await invoke<string>('start_file_viewer_watch', { projectPath: f.projectPath, filePath: f.path })
         if (gen === generation) watchedPath = path
-        else void invoke('stop_file_viewer_watch', { path }).catch(() => {})
+        else void invoke('stop_file_viewer_watch', { path }).catch((err) => logIgnored('fileViewer.stopStaleWatch', err))
       } catch {
         // The file is gone or cannot be watched. Nothing to show for it: the
         // focus re-check still runs.

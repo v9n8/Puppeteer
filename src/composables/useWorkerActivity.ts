@@ -29,6 +29,7 @@ export function useWorkerActivity(runningIds: Ref<string[]>) {
   }
 
   function unfollow(id: string) {
+    // A failed listen already surfaced as an unhandled rejection when follow() started it.
     unlistens.get(id)?.then((off) => off()).catch(() => {})
     unlistens.delete(id)
     latest.delete(id)

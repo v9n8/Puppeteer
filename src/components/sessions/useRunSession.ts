@@ -30,6 +30,7 @@ import { linkedIssueNumber } from '@/lib/fetchInput'
 import { droppedViewReload } from '@/lib/liveEviction'
 import { backendErrorText } from '@/lib/backendError'
 import { RUN_SESSION } from './runSessionContext'
+import { logIgnored } from '@/lib/globalErrors'
 
 export { useRunSessionOptional } from './runSessionContext'
 
@@ -134,9 +135,9 @@ function useRunViewLifecycle(s: RunSession) {
     })
     // Hydrate the persisted model caches so the composer's picker shows the last
     // refreshed lists (no discovery here — refresh is manual in Settings).
-    modelCatalog.ensureLoaded().catch(() => {})
+    modelCatalog.ensureLoaded().catch((err) => logIgnored('session.models', err))
     // Needed for the composer's engine default.
-    appSettings.ensureLoaded().catch(() => {})
+    appSettings.ensureLoaded().catch((err) => logIgnored('session.settings', err))
     if (projectStore.projects.length === 0) {
       await projectStore.fetchProjects()
     }

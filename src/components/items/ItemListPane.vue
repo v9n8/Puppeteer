@@ -38,6 +38,7 @@ import { invoke } from '@/lib/tauri'
 import { useProjectsStore } from '@/stores/projects'
 import { useNotesStore } from '@/stores/notes'
 import { ITEM_CHANGED, type ItemKind } from '@/lib/itemWindow'
+import { logIgnored } from '@/lib/globalErrors'
 
 const { t } = useI18n()
 const { toastError } = useFeatureErrorToast()
@@ -174,7 +175,7 @@ watch(visibleRows, (rows) => {
 
 /** Tell the other webviews (other windows, the main window's picker / menus). */
 function announce() {
-  emit(ITEM_CHANGED, { kind }).catch(() => {})
+  emit(ITEM_CHANGED, { kind }).catch((err) => logIgnored('items.itemChanged', err))
 }
 
 /**

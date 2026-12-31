@@ -48,6 +48,7 @@ import { useNotificationPauseStore } from '@/stores/notificationPause'
 import { emit } from '@tauri-apps/api/event'
 import { forgetWindow, recordWindow } from '@/lib/windowRegistry'
 import { WINDOWS_CHANGED, type WindowMeta } from '@/lib/windowsOverlay'
+import { logIgnored } from '@/lib/globalErrors'
 
 type TrayItem =
   | { kind: 'item'; id: string; label: string }
@@ -64,7 +65,7 @@ type TrayItem =
 export function trackWindowForTray(win: WebviewWindow, meta?: WindowMeta): void {
   // `meta` is what only the opener knows (project, run…): the open-windows overlay reads it.
   recordWindow(win.label, meta)
-  const changed = () => void emit(WINDOWS_CHANGED).catch(() => {})
+  const changed = () => void emit(WINDOWS_CHANGED).catch((err) => logIgnored('tray.windowsChanged', err))
   win.once('tauri://created', () => {
     void refreshTray()
     changed()

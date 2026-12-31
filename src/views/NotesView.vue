@@ -18,6 +18,7 @@ import { NOTES_PATH, notesPath } from '@/lib/screenRoutes'
 import { vaultLock } from '@/lib/secretVault'
 import type { NotesScope } from '@/lib/noteWork'
 import { useFeaturesStore } from '@/stores/features'
+import { logIgnored } from '@/lib/globalErrors'
 
 const route = useRoute()
 const router = useRouter()
@@ -81,7 +82,7 @@ async function confirmDetach(): Promise<boolean> {
 onBeforeRouteLeave(async () => {
   if (!askedForDetach && !((await workspace.value?.confirmLeave()) ?? true)) return false
   workspace.value?.hideContent()
-  if (features.isOn('productivity.secret_vault')) await vaultLock().catch(() => {})
+  if (features.isOn('productivity.secret_vault')) await vaultLock().catch((err) => logIgnored('notes.vaultLock', err))
   return true
 })
 </script>

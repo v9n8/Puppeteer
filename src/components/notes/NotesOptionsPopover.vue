@@ -27,6 +27,7 @@ import {
   parseLeadSetting,
   type ReminderLeadSetting,
 } from '@/lib/noteReminders'
+import { logIgnored } from '@/lib/globalErrors'
 
 defineProps<{
   /** Same values as NotesWorkspace: picks the trigger size and which label it shows. */
@@ -68,7 +69,7 @@ function onRadioKey<T>(
   group?.querySelectorAll<HTMLElement>('[role="radio"]')[next]?.focus()
 }
 
-watch(open, (isOpen) => { if (isOpen) void appSettings.ensureLoaded().catch(() => {}) })
+watch(open, (isOpen) => { if (isOpen) void appSettings.ensureLoaded().catch((err) => logIgnored('notesOptions.settings', err)) })
 // A missing or unknown stored value shows as what the reminders use (15).
 const setting = computed(() => parseLeadSetting(appSettings.settings?.[REMINDER_LEAD_SETTING]))
 const labels = computed(() => leadLabelKeys(setting.value))
@@ -82,7 +83,7 @@ async function setLead(m: ReminderLeadSetting) {
     await invoke('update_setting', { key: REMINDER_LEAD_SETTING, value })
     void appSettings.notifyChanged([REMINDER_LEAD_SETTING])
   } catch (e) {
-    await appSettings.refresh().catch(() => {})
+    await appSettings.refresh().catch((err) => logIgnored('notesOptions.saveRollback', err))
     toastError(e, { summary: t('errors.settings.saveFailed') })
   }
 }

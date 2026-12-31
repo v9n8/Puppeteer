@@ -30,6 +30,7 @@ import {
   type WindowRunStatus,
 } from '@/lib/windowsOverlay'
 import { useProjectsStore } from '@/stores/projects'
+import { logIgnored } from '@/lib/globalErrors'
 
 // Backup for a window whose opener closed first (nobody left to broadcast its end).
 const POLL_MS = 3000
@@ -152,7 +153,7 @@ export const useOpenWindowsStore = defineStore('openWindows', () => {
     if (document.hasFocus()) onFocus()
     visibleInterval(() => void refresh(), POLL_MS)
     // Lives as long as the window does.
-    listen(WINDOWS_CHANGED, () => void refresh()).catch(() => {})
+    listen(WINDOWS_CHANGED, () => void refresh()).catch((err) => logIgnored('openWindows.listen', err))
     void refresh()
   }
 

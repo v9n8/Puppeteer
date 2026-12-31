@@ -26,6 +26,7 @@ import {
   CONNECTION_TYPES, buildConnectionRows, checkResult, connectionType, consumerLabelKey, editorAfterAdd, effectiveFilter, filterConnectionRows,
   type CheckResult, type ConnectionEditor, type ConnectionFilter, type ConnectionRow, type ConnectionTypeId,
 } from '@/lib/connectionTypes'
+import { logIgnored } from '@/lib/globalErrors'
 
 const filter = defineModel<ConnectionFilter>('filter', { default: 'all' })
 // The section stays mounted (v-show), so leaving it must stop "Validate all" too.
@@ -51,7 +52,7 @@ const EDITORS: Record<ConnectionTypeId, Component> = {
 // were fetched by their own sections, now by the list that shows them.
 onMounted(() => {
   fetchers.azure().catch(() => {})
-  fetchers.google().catch(() => {})
+  fetchers.google().catch((err) => logIgnored('connections.google', err))
   if (projectsStore.projects.length === 0) projectsStore.fetchProjects().catch(() => {})
 })
 
@@ -82,7 +83,7 @@ async function validate(row: ConnectionRow) {
     checking.value[key] = false
   }
   // Validating stores what it learnt (username, last check, sign-in state).
-  await fetchers[row.type]().catch(() => {})
+  await fetchers[row.type]().catch((err) => logIgnored('connections.refresh', err))
 }
 
 // --- Validate all: the rows on screen, one after another (never in parallel) ---

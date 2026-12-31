@@ -14,6 +14,7 @@ import { secretNoteSetFields, type SecretNoteMeta } from '@/lib/secretVault'
 import { vaultError } from '@/lib/secretVaultCore'
 import type { ListRow, StatusKey } from '@/lib/noteListView'
 import { useNotesStore } from '@/stores/notes'
+import { logIgnored } from '@/lib/globalErrors'
 
 /** `secretNotes`: the host's list of secret notes (scopes Secret / All), updated in place once saved. */
 export function useNoteStatusChange(secretNotes?: Ref<SecretNoteMeta[]>) {
@@ -33,7 +34,7 @@ export function useNoteStatusChange(secretNotes?: Ref<SecretNoteMeta[]>) {
     const failure = ok ? null : notes.failure
     notes.error = null
     // Tell the other webviews, as the panel does after a field change.
-    if (ok) emit(ITEM_CHANGED, { kind: 'note' }).catch(() => {})
+    if (ok) emit(ITEM_CHANGED, { kind: 'note' }).catch((err) => logIgnored('notes.statusChanged', err))
     return { error, failure }
   }
 

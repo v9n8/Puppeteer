@@ -7,6 +7,7 @@ import { computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
 import { subagentModelChoices } from '@/lib/sessionDefaults'
+import { logIgnored } from '@/lib/globalErrors'
 
 export function useModelOptions() {
   const { t } = useI18n()
@@ -29,7 +30,7 @@ export function useModelOptions() {
   const translateCodexModelOptions = computed(() => [modelDefault(), ...codex()])
 
   onMounted(() => {
-    modelCatalog.ensureLoaded().catch(() => {})
+    modelCatalog.ensureLoaded().catch((err) => logIgnored('modelOptions.models', err))
   })
 
   return { claudeModelOptions, claudeFallbackOptions, claudeSubagentOptions, codexModelOptions, codexFallbackOptions, translateClaudeModelOptions, translateCodexModelOptions }

@@ -23,6 +23,7 @@ import {
   REMOTE_PATH, isLegacyRemoteLink, isSettingsSectionId, mcpLegacyLocation, resolveSettingsPlace, settingsLocation,
   settingsPlaceFromRoute, settingsRedirect,
 } from '../lib/settingsSections'
+import { logIgnored } from '@/lib/globalErrors'
 
 /**
  * Settings opens where the user keeps it (lib/windowPlacement): here, or its own
@@ -123,7 +124,7 @@ const router = createRouter({
       beforeEnter: (to, from) => {
         // A session pop-out never hosts Notes (the vault commands refuse it): the main window opens it.
         if (IS_SESSION_WINDOW) {
-          emit<ScreenOpenRoute>(SCREEN_OPEN_ROUTE, { path: to.fullPath }).catch(() => {})
+          emit<ScreenOpenRoute>(SCREEN_OPEN_ROUTE, { path: to.fullPath }).catch((err) => logIgnored('router.screenOpen', err))
           return false
         }
         const features = useFeaturesStore()

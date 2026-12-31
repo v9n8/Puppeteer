@@ -9,6 +9,7 @@ import { defineStore } from 'pinia'
 import { reactive } from 'vue'
 import { listen } from '@tauri-apps/api/event'
 import { invoke } from '@/lib/tauri'
+import { logIgnored } from '@/lib/globalErrors'
 
 /** Sent by the backend to every window when a run's unread mark changed. */
 export const RUN_UNREAD_EVENT = 'run:unread'
@@ -117,7 +118,7 @@ export const useUnreadRunsStore = defineStore('unreadRuns', () => {
   }).catch(() => {
     // No event bus (outside the Tauri shell): list_runs still brings the marks.
   })
-  listen('trash:changed', () => { void loadAll() }).catch(() => {})
+  listen('trash:changed', () => { void loadAll() }).catch((err) => logIgnored('unreadRuns.listenTrash', err))
   void loadAll()
 
   return { unreadAt, info, isUnread, syncFromList, loadAll, markRead, setUnread, isHeld, release }

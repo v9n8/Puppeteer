@@ -8,6 +8,7 @@ import { invoke } from '@/lib/tauri'
 import { singleFlight } from '@/lib/singleFlight'
 import { desktopOs } from '@/lib/terminalApps'
 import { isCloseWindowKey } from '@/lib/windowCloseKeys'
+import { logIgnored } from '@/lib/globalErrors'
 
 export const CLOSE_WINDOW_COMMAND = 'close_window'
 export const SET_CLOSE_GUARD_COMMAND = 'set_close_guard'
@@ -91,6 +92,6 @@ export async function installCloseGuard(
   await invoke(SET_CLOSE_GUARD_COMMAND, { on: true })
   return () => {
     off()
-    void invoke(SET_CLOSE_GUARD_COMMAND, { on: false }).catch(() => {})
+    void invoke(SET_CLOSE_GUARD_COMMAND, { on: false }).catch((err) => logIgnored('windowClose.guardOff', err))
   }
 }

@@ -22,6 +22,7 @@ import { markDefault } from '@/lib/defaultMark'
 import { sanitizePicks, type QueuedPicks } from '@/lib/queuedPicks'
 import { useResponseStylesStore } from '@/stores/responseStyles'
 import type { RunSessionCore } from './useRunSessionCore'
+import { logIgnored } from '@/lib/globalErrors'
 
 // The style menu's last row is an action, not a style id.
 const NEW_STYLE_ACTION = '__action:new-style'
@@ -108,7 +109,7 @@ export function useComposerChips(core: RunSessionCore) {
 
   // ── Response style ──
   watch(projectId, (id) => {
-    stylesStore.load(id ?? null).catch(() => {})
+    stylesStore.load(id ?? null).catch((err) => logIgnored('composer.styles', err))
   }, { immediate: true })
   const knownStyle = computed(() =>
     stylesStore.loaded

@@ -25,6 +25,7 @@ import { AUTO_DONE_SETTING, parseAutoDone } from '@/lib/autoDone'
 import { Button, DropdownLabel, SegmentedControl, ToggleSwitch } from '@/components/ui'
 import PrInboxHiddenPrs from '@/components/prInbox/PrInboxHiddenPrs.vue'
 import { Check, CircleCheck, Eye, KeyRound, SlidersHorizontal, ChevronRight, Pencil } from 'lucide-vue-next'
+import { logIgnored } from '@/lib/globalErrors'
 
 const emit = defineEmits<{ 'manage-bots': []; 'edit-rereview-prompt': [] }>()
 
@@ -67,7 +68,7 @@ function onRadioKey<T>(
 
 // "Check automatically": the backend poller's period, an app setting shared by
 // every window (the poller wakes up on a change).
-watch(open, (isOpen) => { if (isOpen) void appSettings.ensureLoaded().catch(() => {}) })
+watch(open, (isOpen) => { if (isOpen) void appSettings.ensureLoaded().catch((err) => logIgnored('prInbox.settings', err)) })
 const pollMinutes = computed(() => parsePollMinutes(appSettings.settings?.[POLL_MINUTES_SETTING]))
 const pollLabel = (m: PollMinutes) => (m === 0 ? t('prInbox.poll.off') : t('prInbox.poll.minutes', { n: m }))
 
@@ -81,7 +82,7 @@ async function saveSetting(
     await invoke('update_setting', { key, value })
     void appSettings.notifyChanged([key])
   } catch (e) {
-    await appSettings.refresh().catch(() => {})
+    await appSettings.refresh().catch((err) => logIgnored('prInbox.saveRollback', err))
     toastError(e, { summary: t('errors.settings.saveFailed') })
   }
 }

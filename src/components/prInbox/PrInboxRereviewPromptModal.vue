@@ -9,6 +9,7 @@ import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { invoke } from '@/lib/tauri'
 import { REREVIEW_PROMPT_SETTING } from '@/lib/prInboxRereview'
 import { Modal, Button, Textarea } from '@/components/ui'
+import { logIgnored } from '@/lib/globalErrors'
 
 const props = defineProps<{ open: boolean }>()
 const emit = defineEmits<{ close: [] }>()
@@ -22,7 +23,7 @@ const saving = ref(false)
 watch(() => props.open, async (isOpen) => {
   if (!isOpen) return
   // This window may not have read the settings yet.
-  await appSettings.ensureLoaded().catch(() => {})
+  await appSettings.ensureLoaded().catch((err) => logIgnored('prInbox.rereviewSettings', err))
   draft.value = appSettings.settings?.[REREVIEW_PROMPT_SETTING] ?? ''
 }, { immediate: true })
 

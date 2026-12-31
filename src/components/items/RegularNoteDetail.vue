@@ -44,6 +44,7 @@ import { firstLine } from '@/lib/itemText'
 import { restoreNotes } from '@/lib/noteTrash'
 import { secretNoteFromNote, vaultError } from '@/lib/secretVault'
 import { invoke } from '@/lib/tauri'
+import { logIgnored } from '@/lib/globalErrors'
 
 const props = defineProps<{
   noteId: string
@@ -139,7 +140,7 @@ async function rescueDraft(text: string, why: 'deleted' | 'locked') {
 
 /** Tell the other webviews (other windows, the main window's picker / menus). */
 function announce() {
-  emitEvent(ITEM_CHANGED, { kind }).catch(() => {})
+  emitEvent(ITEM_CHANGED, { kind }).catch((err) => logIgnored('notes.fieldChanged', err))
 }
 
 function startEdit() {

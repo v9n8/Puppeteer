@@ -28,6 +28,7 @@ import type { DirEntry } from '@/stores/runs'
 import { dropHover, nativeDropPoint, outboundDrag, treeDrag, treeDropTargetAt } from '@/lib/fileTreeDnd'
 import { rovingId, treeKeyAction, visibleRows } from '@/lib/treeKeys'
 import { focusIfLost, isModalOpen } from '@/lib/focusReturn'
+import { logIgnored } from '@/lib/globalErrors'
 
 const props = defineProps<{
   projectPath: string
@@ -87,7 +88,7 @@ async function syncWatch() {
     const prev = watchedProject
     watchedProject = null
     watchError.value = false
-    await invoke('stop_file_tree_watch', { projectPath: prev }).catch(() => {})
+    await invoke('stop_file_tree_watch', { projectPath: prev }).catch((err) => logIgnored('fileTree.stopWatchSwitch', err))
   }
   if (!on || !p) return
   watchedProject = p
@@ -298,7 +299,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   hideTip()
   externalDropUnlisten?.()
-  if (watchedProject) invoke('stop_file_tree_watch', { projectPath: watchedProject }).catch(() => {})
+  if (watchedProject) invoke('stop_file_tree_watch', { projectPath: watchedProject }).catch((err) => logIgnored('fileTree.stopWatchUnmount', err))
 })
 </script>
 

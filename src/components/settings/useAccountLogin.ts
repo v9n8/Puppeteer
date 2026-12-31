@@ -12,6 +12,7 @@ import { backendErrorText } from '@/lib/backendError'
 import { useClaudeAccountsStore } from '@/stores/claudeAccounts'
 import { useCodexAccountsStore } from '@/stores/codexAccounts'
 import { accountKey, isCodexDeviceAuthRefusal, type AccountKind } from '@/lib/engineAccounts'
+import { logIgnored } from '@/lib/globalErrors'
 
 export interface LoginRun {
   state: 'running' | 'done' | 'failed' | 'cancelled'
@@ -82,7 +83,7 @@ export function useAccountLogin() {
 
   function cancel(kind: AccountKind, id: string): Promise<void> {
     const store = kind === 'claude' ? claudeStore : codexStore
-    return store.cancelLogin(id).catch(() => {})
+    return store.cancelLogin(id).catch((err) => logIgnored('accountLogin.cancel', err))
   }
 
   /** Cancel and wait until the CLI is gone (before deleting the account, or a restart). */

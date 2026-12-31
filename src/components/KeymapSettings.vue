@@ -26,6 +26,7 @@ import {
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useConfirm } from '@/composables/useConfirm'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
+import { logIgnored } from '@/lib/globalErrors'
 
 const { t } = useI18n()
 const appSettings = useAppSettingsStore()
@@ -52,7 +53,7 @@ async function toggleSendAndNext() {
   try {
     await invoke('update_setting', { key: SEND_AND_NEXT_SETTING_KEY, value })
   } catch (e) {
-    await appSettings.refresh().catch(() => {})
+    await appSettings.refresh().catch((err) => logIgnored('keymap.sendNextRollback', err))
     toastError(e, { summary: t('errors.keymap.saveFailed') })
   }
 }
@@ -67,7 +68,7 @@ async function save(next: Keymap) {
   try {
     await invoke('update_setting', { key: KEYMAP_SETTING_KEY, value })
   } catch (e) {
-    await appSettings.refresh().catch(() => {})
+    await appSettings.refresh().catch((err) => logIgnored('keymap.saveRollback', err))
     toastError(e, { summary: t('errors.keymap.saveFailed') })
   }
 }

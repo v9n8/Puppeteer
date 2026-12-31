@@ -41,6 +41,7 @@ import { useSideChatsStore, type SideChatState } from '@/stores/sideChats'
 import type { RunSession } from './useRunSession'
 import { useSideChatQuoteJump } from './useSideChatQuoteJump'
 import { useSideChatWindow } from './useSideChatWindow'
+import { logIgnored } from '@/lib/globalErrors'
 
 // How long X (or the trash) waits for a stopped turn to end.
 const STOP_WAIT_MS = 5000
@@ -162,7 +163,7 @@ export function provideSideChat(session: RunSession) {
         // A side turn still running after a webview reload: nothing re-attaches a
         // hidden run, so listen here or its end is never heard (and the dock and
         // the tray now know it as a side chat).
-        for (const s of sides) if (s.status === 'running' && !live.isListening(s.id)) live.activate(s.id, s.project_id).catch(() => {})
+        for (const s of sides) if (s.status === 'running' && !live.isListening(s.id)) live.activate(s.id, s.project_id).catch((err) => logIgnored('sideChat.followRun', err))
         return store.byMain.get(mainRunId) ?? store.restore(mainRunId, sides, picks)
       }, (e) => {
         console.warn('side chat: listing the open side chats failed', mainRunId, e)
@@ -607,7 +608,7 @@ export function provideSideChat(session: RunSession) {
     // In its own window the main window opens it: this window may close with its last tab.
     const handedOver = await win.kept(from.runId, s.id, s.project_id)
     dropTab(st, at.key)
-    await runsStore.fetchRuns(s.project_id).catch(() => {})
+    await runsStore.fetchRuns(s.project_id).catch((err) => logIgnored('sideChat.refreshRuns', err))
     // Opened at once, so nobody has to look for it in History.
     if (!handedOver) await openKeptSession({ projectId: s.project_id, runId: s.id }, from)
   }

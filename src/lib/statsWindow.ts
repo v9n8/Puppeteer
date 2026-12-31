@@ -11,6 +11,7 @@ import { awaitWindowCreated } from '@/lib/windowCreateGuard'
 import { useFeaturesStore } from '@/stores/features'
 import { statsTabQuery, type StatsOpen, type StatsTab } from '@/lib/statsTab'
 import { focusWindow } from '@/lib/windowFocus'
+import { logIgnored } from '@/lib/globalErrors'
 
 /** Window label; src-tauri/capabilities/default.json grants it the app permissions. */
 export const STATS_WINDOW_LABEL = 'stats'
@@ -73,7 +74,7 @@ export async function openStatsWindow(tab: StatsTab | null = null, project: stri
 }
 
 async function showTab(tab: StatsTab | null, project: string | null) {
-  if (tab) await emit<StatsOpen>(STATS_WINDOW_OPEN_TAB, { tab, project }).catch(() => {})
+  if (tab) await emit<StatsOpen>(STATS_WINDOW_OPEN_TAB, { tab, project }).catch((err) => logIgnored('statsWindow.openTab', err))
 }
 
 async function createStatsWindow(tab: StatsTab | null, project: string | null): Promise<WebviewWindow> {

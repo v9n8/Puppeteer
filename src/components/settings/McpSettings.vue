@@ -95,6 +95,7 @@ import {
   type McpForm,
   type McpRow,
 } from '@/lib/mcpRows'
+import { logIgnored } from '@/lib/globalErrors'
 
 const props = defineProps<{
   /** In the Settings window: no URL to keep the selection in. */
@@ -145,7 +146,7 @@ function builtinOn(name: string): boolean {
 // `library.builtin_mcp_puppeteer`): re-read the settings when the tree changes.
 const features = useFeaturesStore()
 watch(() => features.tree, () => {
-  if (appSettings.loaded) appSettings.refresh().catch(() => {})
+  if (appSettings.loaded) appSettings.refresh().catch((err) => logIgnored('mcp.settings', err))
 })
 
 // Import from other AI tools (UX-56): reads this machine's tool configs.

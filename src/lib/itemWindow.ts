@@ -122,6 +122,7 @@ let openQueue: Promise<unknown> = Promise.resolve()
  */
 export function openItemCreateWindow(context: ItemContext = {}, prefill?: ItemPrefill): Promise<WebviewWindow> {
   const run = openQueue.then(() => openOrCreate(context, prefill))
+  // The caller gets the error through `run`; the queue only waits for the end.
   openQueue = run.catch(() => {})
   return run
 }

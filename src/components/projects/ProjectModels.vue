@@ -25,6 +25,7 @@ import { ALL_MODELS_ON, draftOn, engineListToSave, projectModelRows, type Enable
 import type { ImpactPlan } from '@/lib/impactPlan'
 import type { ModelEngine } from '@/lib/modelDefaultsUsage'
 import type { ProjectSectionId } from '@/lib/projectSections'
+import { logIgnored } from '@/lib/globalErrors'
 
 const props = defineProps<{ project: Project }>()
 const emit = defineEmits<{ open: [section: ProjectSectionId] }>()
@@ -38,7 +39,7 @@ const projectStore = useProjectsStore()
 const appSettings = useAppSettingsStore()
 const modelCatalog = useModelCatalogStore()
 
-modelCatalog.ensureLoaded().catch(() => {})
+modelCatalog.ensureLoaded().catch((err) => logIgnored('projectModels.models', err))
 
 const ENGINES: ModelEngine[] = ['claude', 'codex']
 const ENGINE_LABEL: Record<ModelEngine, string> = { claude: 'Claude', codex: 'Codex' }

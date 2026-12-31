@@ -8,6 +8,7 @@ import type { ImpactPlan } from '@/lib/impactPlan'
 import type { ResponseStyle, ResponseStyleList } from '@/lib/responseStyles'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useProjectsStore } from '@/stores/projects'
+import { logIgnored } from '@/lib/globalErrors'
 
 /**
  * Response styles (UX-17, UX-36): every style is a row, the samples too.
@@ -65,7 +66,7 @@ export const useResponseStylesStore = defineStore('responseStyles', () => {
       if (p.session_defaults.style === id) p.session_defaults.style = null
     }
     const app = useAppSettingsStore()
-    if (!app.settings || app.settings.default_style === id) app.refresh().catch(() => {})
+    if (!app.settings || app.settings.default_style === id) app.refresh().catch((err) => logIgnored('responseStyles.settings', err))
     return plan
   }
 

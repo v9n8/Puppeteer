@@ -47,6 +47,7 @@ import { useSideChatsStore } from '@/stores/sideChats'
 import { listenRunUnarchived } from '@/composables/useRunArchiveAction'
 import { IS_POPOUT_WINDOW, IS_SESSION_WINDOW } from '@/lib/windowMode'
 import { isNewAppLaunch } from '@/lib/appLaunch'
+import { logIgnored } from '@/lib/globalErrors'
 
 // The main window (App.vue calls the composable in every window).
 const IS_MAIN_APP_WINDOW = !IS_POPOUT_WINDOW && !IS_SESSION_WINDOW
@@ -192,7 +193,7 @@ export function useMainWindowEvents() {
         // Best-effort: the session and its prefilled composer still open.
         console.warn('[links] linking the new session failed', e)
       }
-      await runsStore.refreshMeta(projectId).catch(() => {})
+      await runsStore.refreshMeta(projectId).catch((err) => logIgnored('mainWindow.refreshNewSession', err))
       drop()
       await openRunFromTray(runId, projectId)
     } finally {
@@ -226,7 +227,7 @@ export function useMainWindowEvents() {
     }
     const split = splitLiveSideChats(ids, sides)
     for (const s of split.sides) sideChats.noteDetached(s.id, s.main_run_id)
-    for (const s of split.sides) if (!live.isListening(s.id)) live.activate(s.id, s.project_id).catch(() => {})
+    for (const s of split.sides) if (!live.isListening(s.id)) live.activate(s.id, s.project_id).catch((err) => logIgnored('mainWindow.followSideChat', err))
     const rest = split.rest
     if (!rest.length) return
     const projectOf = (id: string) => live.sessions.get(id)?.projectId ?? runsStore.runMeta.get(id)?.project_id
@@ -237,10 +238,10 @@ export function useMainWindowEvents() {
       rest,
       projectOf,
       projectsStore.projects.map((p) => p.id),
-      (projectId) => runsStore.refreshMeta(projectId).catch(() => {}),
+      (projectId) => runsStore.refreshMeta(projectId).catch((err) => logIgnored('mainWindow.refreshRestored', err)),
     )
     for (const { runId, projectId } of found) {
-      if (!live.isListening(runId)) live.activate(runId, projectId).catch(() => {})
+      if (!live.isListening(runId)) live.activate(runId, projectId).catch((err) => logIgnored('mainWindow.followRestored', err))
     }
   }
 
@@ -298,7 +299,7 @@ export function useMainWindowEvents() {
           // `activate` (not just `startListening`): on a backend-driven resume the
           // listeners survived the previous turn, so only this resets the stale
           // terminal status that would otherwise let the session be evicted.
-          live.activate(run_id, project_id, generation).catch(() => {})
+          live.activate(run_id, project_id, generation).catch((err) => logIgnored('mainWindow.followResumed', err))
           // A freshly-spawned run (notably a conductor's worker) lands in
           // live.sessions the instant it activates, but the dock groups workers
           // under their conductor via runMeta[run].conductor_run_id — which only
@@ -309,7 +310,7 @@ export function useMainWindowEvents() {
           // foreground runs list (quietly, no loading flash) so RunView's History
           // gives the conductor its expand chevron immediately too.
           if (!runsStore.runMeta.has(run_id)) {
-            await runsStore.refreshMeta(project_id).catch(() => {})
+            await runsStore.refreshMeta(project_id).catch((err) => logIgnored('mainWindow.refreshConductor', err))
           }
           // A turn started here, in a pop-out or from the remote: the row goes to
           // the top (refreshes keep the order, so nothing else would move it).

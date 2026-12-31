@@ -46,6 +46,7 @@ import { liveRunIdsOfProject } from '@/lib/unseenRuns'
 import { runningSessionCount, trashAsksFirst } from '@/lib/trashConfirm'
 import { statsSessionsPath } from '@/lib/statsTab'
 import { useFeaturesStore } from '@/stores/features'
+import { logIgnored } from '@/lib/globalErrors'
 
 const props = defineProps<{ project: Project }>()
 const emit = defineEmits<{ open: [section: ProjectSectionId] }>()
@@ -70,7 +71,7 @@ const serversStore = useServersStore()
 const live = useLiveRunsStore()
 const tabsStore = useWorkspaceTabsStore()
 
-appSettings.ensureLoaded().catch(() => {})
+appSettings.ensureLoaded().catch((err) => logIgnored('projectOverview.settings', err))
 if (!claudeStore.accounts.length) claudeStore.fetch().catch(() => {})
 if (!codexStore.accounts.length) codexStore.fetch().catch(() => {})
 

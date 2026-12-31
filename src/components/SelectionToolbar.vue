@@ -41,6 +41,7 @@ import {
 import { useFeaturesStore } from '@/stores/features'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { IS_POPOUT_WINDOW, IS_SESSION_WINDOW } from '@/lib/windowMode'
+import { logIgnored } from '@/lib/globalErrors'
 
 const { t } = useI18n()
 const { toast } = useToast()
@@ -143,7 +144,7 @@ function onSelectionEnd(point: { x: number; y: number } | null) {
   }
   // Warm the translation sidecar now, while the user reaches for the button, so
   // the first translation isn't paying Node/SDK cold-start.
-  if (canTranslate(features.tree, surface.allow, excludedWindow)) void invoke('prewarm_translate', { runId: bar.value.runId, source: 'selection' }).catch(() => {})
+  if (canTranslate(features.tree, surface.allow, excludedWindow)) void invoke('prewarm_translate', { runId: bar.value.runId, source: 'selection' }).catch((err) => logIgnored('translate.prewarm', err))
 }
 
 // Left button only: a right-click's mouseup comes after its contextmenu and

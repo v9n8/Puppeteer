@@ -8,6 +8,7 @@ import { EVT_TRASH_CHANGED } from '@/lib/trash'
 import { ref } from 'vue'
 import { sameTarget, withTestResult } from '@/lib/serverRows'
 import type { SshAgentStatus } from '@/lib/sshAgentWarning'
+import { logIgnored } from '@/lib/globalErrors'
 
 export type AuthMethod = 'agent' | 'key'
 
@@ -235,7 +236,7 @@ export const useServersStore = defineStore('servers', () => {
   }
 
   // A delete, Undo, restore or purge from the Trash changes the list.
-  listen(EVT_TRASH_CHANGED, () => { void fetchServers() }).catch(() => {})
+  listen(EVT_TRASH_CHANGED, () => { void fetchServers() }).catch((err) => logIgnored('servers.listenTrash', err))
 
   return {
     items,

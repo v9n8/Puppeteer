@@ -72,6 +72,7 @@ import {
   GitPullRequest, RefreshCw, Sparkles, User, Bot, ChevronRight, Folder, BookMarked,
   CircleDashed, EyeOff, KeyRound, ExternalLink, SearchX, X, Pin, PinOff,
 } from 'lucide-vue-next'
+import { logIgnored } from '@/lib/globalErrors'
 
 // Named explicitly (devtools / warnings): an inferred name is a build detail
 // that minification can change.
@@ -353,7 +354,7 @@ function openRun(item: PrInboxItem) {
     emitEvent(WINDOW_OPEN_RUN, {
       projectId: item.project_id,
       runId: item.existing_run_id,
-    } satisfies WindowOpenRun).catch(() => {})
+    } satisfies WindowOpenRun).catch((err) => logIgnored('prInbox.openRun', err))
     return
   }
   router.push(`/projects/${item.project_id}/run/${item.existing_run_id}`)
@@ -369,7 +370,7 @@ const rereviewPromptOpen = ref(false)
 // "Add to puppeteer": the project screen lives in the main window.
 function openProjects() {
   if (props.standalone) {
-    emitEvent(PR_INBOX_WINDOW_OPEN_ROUTE, { path: '/projects' } satisfies PrInboxWindowOpenRoute).catch(() => {})
+    emitEvent(PR_INBOX_WINDOW_OPEN_ROUTE, { path: '/projects' } satisfies PrInboxWindowOpenRoute).catch((err) => logIgnored('prInbox.openProjects', err))
     return
   }
   router.push('/projects')

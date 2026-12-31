@@ -27,6 +27,7 @@ import {
 import { newStuckAlerts, type RunAttentionState, type StuckAlert } from '@/lib/stuckNotify'
 import { notifyTargetFor, sideChatMainBySide, type NotifyTarget } from '@/lib/sideChatNotify'
 import { EVT_SCHEDULE_BLOCKED, EVT_SCHEDULE_FAILED, schedulesRoute } from '@/lib/schedules'
+import { logIgnored } from '@/lib/globalErrors'
 
 /**
  * Headless, app-wide notifier for pending permission / question requests on runs
@@ -130,7 +131,7 @@ function soundFor(kind: RunNotificationKind) {
 async function runMetaFor(runId: string, projectId: string) {
   let meta = runsStore.runMeta.get(runId)
   if (!meta) {
-    await runsStore.refreshMeta(projectId).catch(() => {})
+    await runsStore.refreshMeta(projectId).catch((err) => logIgnored('permission.refreshRuns', err))
     meta = runsStore.runMeta.get(runId)
   }
   return meta
@@ -370,7 +371,7 @@ onMounted(async () => {
         const { projectId, runId, sideRunId } = e.payload ?? {}
         getCurrentWindow()
           .setFocus()
-          .catch(() => {})
+          .catch((err) => logIgnored('permission.focusOnRun', err))
         if (projectId && runId) {
           void openFromNotification(projectId, runId, sideRunId)
         }
@@ -393,7 +394,7 @@ onMounted(async () => {
     unlistenScheduleClick = await listen<{ scheduleId?: string }>('schedule-failed-notification-clicked', (e) => {
       getCurrentWindow()
         .setFocus()
-        .catch(() => {})
+        .catch((err) => logIgnored('permission.focusOnSchedule', err))
       router.push(schedulesRoute(e.payload?.scheduleId)).catch(() => {})
     })
   } catch {

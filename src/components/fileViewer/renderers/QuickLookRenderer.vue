@@ -16,6 +16,7 @@ import { quickLookPx } from '@/lib/fileKind'
 import { FILE_VIEWER_CHANGED_EVENT } from '@/lib/diskChange'
 import { useFileViewer } from '../context'
 import FallbackRenderer from './FallbackRenderer.vue'
+import { logIgnored } from '@/lib/globalErrors'
 
 const { t } = useI18n()
 const ctx = useFileViewer()
@@ -63,7 +64,7 @@ let unlisten: UnlistenFn | null = null
 let disposed = false
 
 function stopWatch() {
-  if (watchedPath) void invoke('stop_file_viewer_watch', { path: watchedPath }).catch(() => {})
+  if (watchedPath) void invoke('stop_file_viewer_watch', { path: watchedPath }).catch((err) => logIgnored('quickLook.stopWatch', err))
   watchedPath = null
 }
 
@@ -73,7 +74,7 @@ async function startWatch() {
   try {
     const path = await invoke<string>('start_file_viewer_watch', { projectPath: ctx.projectPath.value, filePath: curPath.value })
     if (g === watchGen && !disposed) watchedPath = path
-    else void invoke('stop_file_viewer_watch', { path }).catch(() => {})
+    else void invoke('stop_file_viewer_watch', { path }).catch((err) => logIgnored('quickLook.stopStaleWatch', err))
   } catch (e) {
     // Cannot be watched (gone, refused): the image just does not follow edits.
     console.warn('start_file_viewer_watch', e)

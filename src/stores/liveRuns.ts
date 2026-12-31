@@ -33,6 +33,7 @@ import { listenLateContext } from './lateContext'
 import { listenLateSuggestion } from './lateSuggestion'
 import { useRunTaskOutputStore } from './runTaskOutput'
 import { useUnreadRunsStore } from './unreadRuns'
+import { logIgnored } from '@/lib/globalErrors'
 
 /** An assistant message calling a puppeteer MCP tool whose name matches `tool`. */
 function callsPuppeteerTool(p: Record<string, unknown> | null, tool: RegExp): boolean {
@@ -570,7 +571,7 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
         // list refreshes on its own when its tab is next viewed (RunView mount),
         // and the in-place `r.status` above keeps it correct if it is loaded.
         if (runsStore.loadedProjectId === projectId) {
-          runsStore.fetchRuns(projectId).catch(() => {})
+          runsStore.fetchRuns(projectId).catch((err) => logIgnored('liveRuns.refreshOnEnd', err))
         }
         // Notify `run:done` subscribers AFTER state is settled, so a callback
         // that reads `entries` sees the fully-drained turn.
@@ -1006,7 +1007,7 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
       const pid = sessions.get(id)?.projectId ?? runsStore.runMeta.get(id)?.project_id ?? runsStore.loadedProjectId
       if (pid) projects.add(pid)
     }
-    await Promise.all([...projects].map((pid) => runsStore.refreshMeta(pid).catch(() => {})))
+    await Promise.all([...projects].map((pid) => runsStore.refreshMeta(pid).catch((err) => logIgnored('liveRuns.refreshSettled', err))))
     for (const id of settle) {
       const s = sessions.get(id)
       const dbStatus = runsStore.runs.find((r) => r.id === id)?.status ?? runsStore.runMeta.get(id)?.status
@@ -1051,7 +1052,7 @@ export const useLiveRunsStore = defineStore('liveRuns', () => {
   })
 
   listenLateContext({ sessions, isListening }).catch(() => {}) // no event bus outside the Tauri shell
-  listenLateSuggestion({ sessions, isListening }).catch(() => {})
+  listenLateSuggestion({ sessions, isListening }).catch(() => {}) // same: no event bus outside the Tauri shell
 
   return {
     sessions,

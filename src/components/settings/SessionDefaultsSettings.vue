@@ -23,6 +23,7 @@ import { useModelOptions } from './useModelOptions'
 import SettingsRow from './SettingsRow.vue'
 import ModelSourceHint from './ModelSourceHint.vue'
 import SettingsSectionHead from './SettingsSectionHead.vue'
+import { logIgnored } from '@/lib/globalErrors'
 
 const emit = defineEmits<{ openSection: [id: SettingsSectionId] }>()
 
@@ -36,7 +37,7 @@ const engineOptions = computed<SelectOption[]>(() => modelCatalog.availableEngin
 
 onMounted(() => {
   // The global styles; Settings › Response styles loads the same list.
-  if (!styles.loaded) styles.load(null).catch(() => {})
+  if (!styles.loaded) styles.load(null).catch((err) => logIgnored('sessionDefaults.styles', err))
 })
 
 // Effort levels of the default engine + its default model (empty: it takes none).

@@ -31,6 +31,7 @@ import { IS_MAC } from '@/lib/appMenu'
 import { enterUnlessIme } from '@/lib/imeKey'
 import { isMissingPin, withMissingPinOption } from '@/lib/projectAccountPin'
 import ModelSourceHint from './settings/ModelSourceHint.vue'
+import { logIgnored } from '@/lib/globalErrors'
 
 const props = defineProps<{ project: Project }>()
 
@@ -43,11 +44,11 @@ const claudeStore = useClaudeAccountsStore()
 const modelCatalog = useModelCatalogStore()
 const styles = useResponseStylesStore()
 
-modelCatalog.ensureLoaded().catch(() => {})
+modelCatalog.ensureLoaded().catch((err) => logIgnored('projectDefaults.models', err))
 if (!claudeStore.accounts.length) claudeStore.fetch().catch(() => {})
 // The styles usable here: global ones and this project's own.
 watch(() => props.project.id, (id) => {
-  styles.load(id).catch(() => {})
+  styles.load(id).catch((err) => logIgnored('projectDefaults.styles', err))
 }, { immediate: true })
 
 const own = computed<ProjectSessionDefaults>(() => props.project.session_defaults ?? {})

@@ -10,6 +10,7 @@ import {
   type ToolPermission,
   type ToolPermissionImport,
 } from '@/lib/toolPermissions'
+import { logIgnored } from '@/lib/globalErrors'
 
 /** Emitted by the backend when a project's standing permissions changed (any window). */
 const EVT_CHANGED = 'tool-permissions:changed'
@@ -103,7 +104,7 @@ export const useToolPermissionsStore = defineStore('toolPermissions', () => {
       if (result === 'failed') console.warn('[toolPermissions] copying the saved choices into the database failed; retried next start')
       try {
         await listen<{ project_id?: string | null }>(EVT_CHANGED, (event) => {
-          void reload(event.payload?.project_id ?? null).catch(() => {})
+          void reload(event.payload?.project_id ?? null).catch((err) => logIgnored('toolPermissions.reloadOnEvent', err))
         })
       } catch {
         /* no event bus (backend gone): this window's own writes still show */
@@ -131,7 +132,7 @@ export const useToolPermissionsStore = defineStore('toolPermissions', () => {
       if (left > 0) pending.set(projectId, left)
       else {
         pending.delete(projectId)
-        if (stale.delete(projectId)) void reload(projectId).catch(() => {})
+        if (stale.delete(projectId)) void reload(projectId).catch((err) => logIgnored('toolPermissions.reloadStale', err))
       }
     }
   }

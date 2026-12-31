@@ -44,6 +44,7 @@ import {
   getUsageStats, backfillUsage, resetUsageStats, NO_ACCOUNT,
   type StatsResult, type StatsFilter, type AccountStat,
 } from '@/stores/stats'
+import { logIgnored } from '@/lib/globalErrors'
 
 // Register controllers explicitly. The mixed bar/line daily chart needs both
 // BarController and LineController. Relying on vue-chartjs's import side effects
@@ -203,9 +204,9 @@ onMounted(async () => {
   await Promise.all([load(), refreshPlanUsage(), refreshPlanUsageCodex()])
   unlistenPlanUsage = await listen<{ provider?: string }>('plan_usage_updated', (e) => {
     if (e.payload?.provider === 'codex') {
-      refreshPlanUsageCodex().catch(() => {})
+      refreshPlanUsageCodex().catch((err) => logIgnored('stats.planUsageCodex', err))
     } else {
-      refreshPlanUsage().catch(() => {})
+      refreshPlanUsage().catch((err) => logIgnored('stats.planUsage', err))
     }
   })
 })

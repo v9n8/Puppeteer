@@ -31,6 +31,7 @@ import {
 } from '@/lib/windowsOverlay'
 import { closableLabels, markAll, mergePlan, pruneMarks, rangeMark, toggleMark } from '@/lib/windowsSelection'
 import { useOpenWindowsStore } from '@/stores/openWindows'
+import { logIgnored } from '@/lib/globalErrors'
 
 const props = withDefaults(defineProps<{
   /** Height of the chrome the layer leaves uncovered (the main window's title bar keeps its button in sight). */
@@ -406,7 +407,7 @@ onMounted(() => {
       if (e.payload?.target && e.payload.target === store.here) run()
     })
       .then((off) => unlisten.push(off))
-      .catch(() => {})
+      .catch((err) => logIgnored('windowsOverlay.listen', err))
   void onTargeted(WINDOWS_OVERLAY_OPEN, () => store.openOrCycle())
   // This window's own "Move back to main window", asked from the overlay of another window.
   void onTargeted(WINDOW_MERGE_REQUEST, () => {

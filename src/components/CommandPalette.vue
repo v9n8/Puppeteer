@@ -23,6 +23,7 @@ import { useAppSettingsStore } from '@/stores/appSettings'
 import { useCommandPaletteStore } from '@/stores/commandPalette'
 import { usePaletteItems, type PaletteCommand } from '@/composables/usePaletteItems'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
+import { logIgnored } from '@/lib/globalErrors'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -118,7 +119,7 @@ function show() {
   query.value = ''
   active.value = 0
   // The layout may have changed in another window since.
-  appSettings.refresh().catch(() => {})
+  appSettings.refresh().catch((err) => logIgnored('commandPalette.openRefresh', err))
   nextTick(() => inputEl.value?.focus())
 }
 

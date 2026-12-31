@@ -10,6 +10,7 @@ import { placementOptions, trackWindowBounds } from '@/lib/windowBounds'
 import { awaitWindowCreated } from '@/lib/windowCreateGuard'
 import { settingsLocation, type SettingsPlace } from '@/lib/settingsSections'
 import { focusWindow } from '@/lib/windowFocus'
+import { logIgnored } from '@/lib/globalErrors'
 
 /** Window label; src-tauri/capabilities/default.json grants it (and `remote-settings`) the app permissions. */
 export const SETTINGS_WINDOW_LABEL = 'settings'
@@ -37,7 +38,7 @@ export async function openSettingsWindow(place: SettingsPlace | null): Promise<W
     const existing = await WebviewWindow.getByLabel(SETTINGS_WINDOW_LABEL)
     if (existing) {
       await focusWindow(existing)
-      if (place) await emit(SETTINGS_WINDOW_OPEN_SECTION, place).catch(() => {})
+      if (place) await emit(SETTINGS_WINDOW_OPEN_SECTION, place).catch((err) => logIgnored('settingsWindow.openSection', err))
       return existing
     }
   }
@@ -66,7 +67,7 @@ async function createSettingsWindow(place: SettingsPlace): Promise<WebviewWindow
     unlistenReady = null
     const next = pendingPlace
     pendingPlace = null
-    if (next) void emit(SETTINGS_WINDOW_OPEN_SECTION, next).catch(() => {})
+    if (next) void emit(SETTINGS_WINDOW_OPEN_SECTION, next).catch((err) => logIgnored('settingsWindow.openWhenReady', err))
   })
 
   const loc = settingsLocation(place)

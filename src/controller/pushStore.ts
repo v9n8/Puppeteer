@@ -281,6 +281,7 @@ export function createPushStore(send: SendCommand) {
     send(pushVisibilityCmd(visible))
     if (visible) {
       const nav = navigator as Navigator & { clearAppBadge?: () => Promise<void> }
+      // Badging is optional in browsers; a failure changes nothing on screen.
       nav.clearAppBadge?.().catch(() => {})
     }
   }

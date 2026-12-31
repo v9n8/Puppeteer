@@ -18,6 +18,7 @@ import { errorText } from '@/lib/featureGate'
 import { backendErrorText } from '@/lib/backendError'
 import { engineName } from '@/lib/permissionOrigin'
 import AppSelect from '@/components/AppSelect.vue'
+import { logIgnored } from '@/lib/globalErrors'
 
 const { t } = useI18n()
 const { openLink } = useOpenExternal()
@@ -190,7 +191,7 @@ onUnmounted(() => {
   for (const un of unlisteners) un()
   fallbacks.clear()
   // Stop the in-flight turn but keep the warm sidecar hot for the next selection.
-  void invoke('cancel_translate').catch(() => {})
+  void invoke('cancel_translate').catch((err) => logIgnored('translate.cancel', err))
 })
 
 // If the parent swaps the selected text while open, re-translate.

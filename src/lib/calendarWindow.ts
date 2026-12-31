@@ -13,6 +13,7 @@ import type { CalEvent } from '@/stores/googleCalendar'
 import { useFeaturesStore } from '@/stores/features'
 import { awaitWindowCreated } from '@/lib/windowCreateGuard'
 import { focusWindow } from '@/lib/windowFocus'
+import { logIgnored } from '@/lib/globalErrors'
 
 /** Window label; src-tauri/capabilities/default.json grants it the app permissions. */
 export const CALENDAR_WINDOW_LABEL = 'calendar'
@@ -88,7 +89,7 @@ export async function openCalendarWindow(
   const existing = await WebviewWindow.getByLabel(CALENDAR_WINDOW_LABEL)
   if (existing) {
     await focusWindow(existing)
-    if (opts.event) await emit(CALENDAR_WINDOW_OPEN_EVENT, opts.event).catch(() => {})
+    if (opts.event) await emit(CALENDAR_WINDOW_OPEN_EVENT, opts.event).catch((err) => logIgnored('calendarWindow.open', err))
     return existing
   }
   // Re-check: another caller may have started creating while we awaited.
@@ -116,7 +117,7 @@ async function createCalendarWindow(): Promise<WebviewWindow> {
     unlistenReady = null
     const ev = pendingEvent
     pendingEvent = null
-    if (ev) void emit(CALENDAR_WINDOW_OPEN_EVENT, ev).catch(() => {})
+    if (ev) void emit(CALENDAR_WINDOW_OPEN_EVENT, ev).catch((err) => logIgnored('calendarWindow.openWhenReady', err))
   })
 
   const win = new WebviewWindow(CALENDAR_WINDOW_LABEL, {

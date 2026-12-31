@@ -18,6 +18,7 @@ import { WEEK_START_SETTING } from '@/lib/weekStart'
 import { isUnsavedEdit, normalizeFormSetting, settingsToFollow } from '@/lib/settingsFollow'
 import { FOLLOWED_MODEL_KEYS } from '@/lib/globalDefaultWarning'
 import { useConfirmBlockedFollowers } from './confirmBlockedFollowers'
+import { logIgnored } from '@/lib/globalErrors'
 
 // Read by other windows (Notes / capture calendars); Settings may be another window.
 const NOTIFIED_KEYS = [WEEK_START_SETTING]
@@ -224,7 +225,7 @@ export function createSettingsForm(): SettingsForm {
     if (failures.length) toast.error(featureErrorMessage(failures[0], t) ?? backendErrorText(failures[0], t))
     if (!saved.length) return
     // Keep the shared settings store (context meter + budget badge) in sync.
-    appSettings.refresh().catch(() => {})
+    appSettings.refresh().catch((err) => logIgnored('settingsForm.settings', err))
     const notified = saved.filter((key) => NOTIFIED_KEYS.includes(key))
     if (notified.length) void appSettings.notifyChanged(notified)
     if (!failures.length) toast.success(t('settings.toast.saved'))

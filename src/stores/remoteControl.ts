@@ -6,6 +6,7 @@ import { LEGACY_SALT_SETTING } from '@/lib/remoteLegacySalt'
 import { KEEP_AWAKE_SETTING } from '@/lib/remoteKeepAwake'
 import { visibleInterval } from '@/lib/visibleInterval'
 import type { RelayCheck } from '@/lib/relayCheck'
+import { logIgnored } from '@/lib/globalErrors'
 
 /**
  * Host-side Remote Control state. Wraps the `remote_*` Tauri commands from the
@@ -237,7 +238,7 @@ export const useRemoteControlStore = defineStore('remoteControl', () => {
 
   async function startFeed(): Promise<void> {
     const gen = ++feedGen
-    const refresh = () => refreshStatus().catch(() => {})
+    const refresh = () => refreshStatus().catch((err) => logIgnored('remote.status', err))
     void refresh()
     stopPoll = visibleInterval(refresh, 8000)
     const fns = await Promise.all(

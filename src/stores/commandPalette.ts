@@ -8,6 +8,7 @@ import {
   serializePaletteConfig,
   type PaletteConfig,
 } from '@/lib/commandPalette'
+import { logIgnored } from '@/lib/globalErrors'
 
 /**
  * The command palette's layout (the `palette.config` row, read through
@@ -26,7 +27,7 @@ export const useCommandPaletteStore = defineStore('commandPalette', () => {
     try {
       await invoke('update_setting', { key: PALETTE_SETTING_KEY, value })
     } catch (e) {
-      await appSettings.refresh().catch(() => {})
+      await appSettings.refresh().catch((err) => logIgnored('commandPalette.saveRollback', err))
       throw e
     }
   }

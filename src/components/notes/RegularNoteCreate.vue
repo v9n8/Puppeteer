@@ -23,6 +23,7 @@ import { formatDateTime } from '@/lib/dateFormat'
 import { ITEM_CHANGED } from '@/lib/itemWindow'
 import { clearRescuedDraft, readRescuedDraft, saveRescuedDraft, splitDraftText } from '@/lib/noteDraftRescue'
 import { EMPTY_WORK, patchFor, type NoteWorkFields } from '@/lib/noteWork'
+import { logIgnored } from '@/lib/globalErrors'
 
 const props = defineProps<{
   /** The project the note starts in (the list's project filter, else the screen's). */
@@ -68,7 +69,7 @@ async function save() {
     }
     notes.error = null
     toast.success(t('item.noteSaved'))
-    emitEvent(ITEM_CHANGED, { kind: 'note' }).catch(() => {})
+    emitEvent(ITEM_CHANGED, { kind: 'note' }).catch((err) => logIgnored('notes.created', err))
     emit('created', note.id)
   } catch (e) {
     // The store rethrows a failed add and keeps `error` set: the form stays, the toast says why.

@@ -18,6 +18,7 @@ register(
         '@/lib/tauri': 'export const invoke = (...a) => globalThis.__diskChange.invoke(...a)',
         '@tauri-apps/api/event': 'export const listen = (...a) => globalThis.__diskChange.listen(...a)',
         '@/stores/runs': 'export const useRunsStore = () => globalThis.__diskChange.runs',
+        '@/lib/globalErrors': 'export const logIgnored = () => {}',
       }
       export async function resolve(spec, ctx, next) {
         if (stubs[spec]) return { url: 'data:text/javascript,' + encodeURIComponent(stubs[spec]), shortCircuit: true }
