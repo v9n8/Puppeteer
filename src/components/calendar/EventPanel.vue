@@ -3,7 +3,7 @@
 // the drawer a narrow window opens (which has its own X, so no "‹ Today" / › here). Edit
 // and delete belong to the view (editor, delete dialog, toast), so the panel only emits
 // them. Order as drawn: title, badges, when, calendar, Meet, answer, guests, description,
-// attachments, then Edit + ⋯. Pure parts: lib/calendarPanel.ts.
+// attachments, the meeting's actions (MeetingActions), then Edit + ⋯. Pure parts: lib/calendarPanel.ts.
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useResizeObserver } from '@vueuse/core'
@@ -30,6 +30,7 @@ import {
 } from '@/lib/calendarPanel'
 import { useGoogleCalendarStore, type CalEvent } from '@/stores/googleCalendar'
 import EventRsvpRow from './EventRsvpRow.vue'
+import MeetingActions from './MeetingActions.vue'
 
 const props = defineProps<{
   event: CalEvent
@@ -330,7 +331,7 @@ const menuItems = computed(() => panelMenuItems(props.event, props.canEdit))
         </button>
       </div>
 
-      <!-- The meeting's own actions (meeting notes, open a session) go here, after the attachments. -->
+      <MeetingActions :event="event" :when-text="whenText" />
     </div>
 
     <div v-if="canEdit || menuItems.length" class="flex shrink-0 items-center gap-2 border-t border-border px-4 py-3">

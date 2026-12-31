@@ -27,6 +27,7 @@ pub mod file_tree_watcher;
 pub mod file_viewer_watcher;
 pub mod files;
 pub mod gcalendar;
+pub mod gcalendar_notes;
 pub mod git_diff;
 pub mod github;
 pub mod github_issue_markdown;

@@ -1,0 +1,19 @@
+{
+  "notes": "Meeting notes",
+  "notesTip": "Open this meeting's notes",
+  "openSession": "Open session…",
+  "openSessionTip": "Open a new session linked to the meeting notes",
+  "popoverTitle": "Open a session for “{title}”",
+  "project": "Project",
+  "prepare": "Ask the AI to prepare the meeting",
+  "prepareHint": "guests, open items, questions to settle",
+  "cancel": "Cancel",
+  "submit": "Open session",
+  "noteTime": "Time",
+  "noteGuests": "Guests",
+  "noteMeet": "Google Meet",
+  "sessionContext": "Meeting “{title}”, {when}.",
+  "prepareRequest": "Help me prepare for this meeting: the guests, related open items and the questions to settle.",
+  "notesFailed": "Could not open the meeting notes.",
+  "sessionFailed": "Could not open a session for the meeting."
+}

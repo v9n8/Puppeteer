@@ -256,6 +256,8 @@ macro_rules! register_commands {
             crate::commands::sign_in_check::check_engine_sign_in,
             list_google_calendars,
             list_google_calendar_events,
+            crate::commands::gcalendar_notes::calendar_event_note_get,
+            crate::commands::gcalendar_notes::calendar_event_note_ensure,
             create_google_calendar_event,
             update_google_calendar_event,
             delete_google_calendar_event,

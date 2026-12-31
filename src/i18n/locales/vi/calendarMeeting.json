@@ -1,0 +1,19 @@
+{
+  "notes": "Ghi chú họp",
+  "notesTip": "Mở ghi chú của cuộc họp này",
+  "openSession": "Mở session…",
+  "openSessionTip": "Mở session mới gắn với ghi chú họp",
+  "popoverTitle": "Mở session cho “{title}”",
+  "project": "Project",
+  "prepare": "Nhờ AI chuẩn bị cuộc họp",
+  "prepareHint": "khách, việc còn mở, câu hỏi cần chốt",
+  "cancel": "Huỷ",
+  "submit": "Mở session",
+  "noteTime": "Thời gian",
+  "noteGuests": "Khách",
+  "noteMeet": "Google Meet",
+  "sessionContext": "Cuộc họp “{title}”, {when}.",
+  "prepareRequest": "Hãy giúp tôi chuẩn bị cuộc họp này: khách tham dự, việc còn mở liên quan và câu hỏi cần chốt.",
+  "notesFailed": "Không mở được ghi chú họp.",
+  "sessionFailed": "Không mở được session cho cuộc họp."
+}
