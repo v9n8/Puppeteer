@@ -103,7 +103,7 @@ async fn profile_slug(db: &Db, profile: &str) -> Result<String, String> {
         .fetch_optional(db)
         .await
         .map_err(|e| e.to_string())?;
-    let label = label.ok_or("this Claude account no longer exists")?;
+    let label = label.ok_or("connector_account_missing: The Claude account of this connector no longer exists.")?;
     Ok(crate::import::library_name(&label))
 }
 
@@ -469,6 +469,20 @@ mod tests {
         // A connector has nothing to sync.
         let id: String = sqlx::query_scalar("SELECT id FROM mcp_servers WHERE connector_account = 'global'").fetch_one(&db).await.unwrap();
         assert_eq!(sync_server(&db, &[], &id, &sink(&vault)).await.unwrap_err(), "a claude.ai connector has nothing to sync");
+    }
+
+    /// A connector row whose account is gone (deleted between the probe check and the naming)
+    /// fails with a coded message.
+    #[tokio::test]
+    async fn a_connector_of_a_deleted_account_fails_coded() {
+        let db = test_db().await;
+        let ok: Result<Vec<ProbedServer>, String> = Ok(vec![connector("claude.ai Slack")]);
+        store_connectors(&db, "acc-gone", &ok, "t").await.unwrap();
+        let vault = Vault::default();
+        let out = import_rows(&db, &[], &["S1|acc-gone|claude.ai Slack".to_string()], &sink(&vault)).await;
+        assert_eq!(out[0].status, Status::Failed);
+        assert!(out[0].message.as_deref().unwrap_or_default().starts_with("connector_account_missing: "), "{:?}", out[0].message);
+        assert!(managed_servers(&db).await.unwrap().is_empty());
     }
 
     /// A copy in the Trash: the list and the states do not see it, and importing its source again

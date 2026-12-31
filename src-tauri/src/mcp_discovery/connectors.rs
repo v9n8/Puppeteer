@@ -161,7 +161,7 @@ pub async fn profile_of_run(db: &Db, run_id: &str) -> Result<Option<String>, Str
         .map_err(err)?;
     match exists {
         Some(id) => Ok(Some(id)),
-        None if own.is_some() => Err("the run's Claude account no longer exists".to_string()),
+        None if own.is_some() => Err("session_account_missing: The 'claude' account saved on this run no longer exists.".to_string()),
         None => Ok(Some(GLOBAL_PROFILE.to_string())),
     }
 }
@@ -568,7 +568,7 @@ mod tests {
         assert_eq!(profile_of_run(&db, "rg").await.unwrap().as_deref(), Some("acc-b"));
         // A run whose own account is gone: no connector at all.
         sqlx::query("UPDATE runs SET claude_account_id = 'gone' WHERE id = 'rb'").execute(&db).await.unwrap();
-        assert!(profile_of_run(&db, "rb").await.is_err());
+        assert!(profile_of_run(&db, "rb").await.unwrap_err().starts_with("session_account_missing: "));
         assert!(keys("rb").await.is_empty());
     }
 }

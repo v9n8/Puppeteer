@@ -40,6 +40,7 @@ export const BACKEND_ERRORS: Readonly<Record<string, CodedError>> = {
   codex_npm_incomplete: { key: 'errors.codexNpmIncomplete' },
   codex_account_in_use: { key: 'errors.codexAccountInUse' },
   claude_account_in_use: { key: 'errors.claudeAccountInUse' },
+  connector_account_missing: { key: 'errors.connectorAccountMissing' },
   git_account_in_use: { key: 'infraImpact.error.gitAccountInUse' },
   cloud_account_in_use: { key: 'infraImpact.error.cloudAccountInUse' },
   server_in_use: { key: 'infraImpact.error.serverInUse' },

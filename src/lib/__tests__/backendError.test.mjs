@@ -47,6 +47,14 @@ test('a Claude account in use gives its message key, in both languages', () => {
   for (const lang of ['en', 'vi']) assert.ok(messages(lang).claudeAccountInUse, lang)
 })
 
+test('a connector whose Claude account is gone gives its message key, in both languages', () => {
+  assert.equal(
+    backendErrorText('connector_account_missing: The Claude account of this connector no longer exists.', t),
+    'errors.connectorAccountMissing',
+  )
+  for (const lang of ['en', 'vi']) assert.ok(messages(lang).connectorAccountMissing, lang)
+})
+
 test('a git / cloud account or a server in use gives its message key, in both languages', () => {
   const cases = {
     'git_account_in_use: A running session uses this account. Stop it, then delete the account.': 'gitAccountInUse',
@@ -135,6 +143,7 @@ test('every code is one the backend sends', () => {
     'src-tauri/src/runs/codex_bin.rs',
     'src-tauri/src/commands/codex_accounts/delete.rs',
     'src-tauri/src/commands/claude_accounts/delete.rs',
+    'src-tauri/src/mcp_discovery/import_sync.rs',
     'src-tauri/src/runs/claude_bin.rs',
     'src-tauri/src/commands/translate_fallback.rs',
     'src-tauri/src/github_mentions/launch.rs',
