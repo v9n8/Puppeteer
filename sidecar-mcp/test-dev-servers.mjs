@@ -152,6 +152,7 @@ const LOG = ['ready in 300ms', 'GET /favicon.ico 200', `${ESC}[31mERROR${ESC}[0m
 let f = filterLog(LOG, { level: 'error' });
 check(f.text === 'ERROR TypeError: x is not a function' && f.matched === 1 && f.total === 5 && f.filtered, 'logs: error level, ANSI stripped, counted');
 check(filterLog(LOG, { level: 'warn' }).matched === 2, 'logs: warn keeps warnings and errors');
+check(filterLog(`${ESC}[>4;2mkeys${ESC}[<1m ${ESC}[38:5:1mon${ESC}[=0u`).text === 'keys on', 'logs: CSI with private or colon parameters stripped');
 check(filterLog(LOG, { contains: 'get /' }).matched === 2 && filterLog(LOG, { contains: 'GET . 200' }).matched === 0, 'logs: substring, not a regex');
 f = filterLog(LOG, { lines: 2 });
 check(f.text.split('\n').length === 2 && f.clipped, 'logs: last N lines, marked clipped');
@@ -163,6 +164,62 @@ check(redactLog('key sk-ant-api03-AbCdEf0123456789xyz end') === 'key [redacted] 
 check(redactLog('-----BEGIN OPENSSH PRIVATE KEY-----\nb3Bl\n-----END OPENSSH PRIVATE KEY-----') === '[redacted private key]', 'redact: private key');
 const plain = 'PASSWORD=$DB_PASSWORD and max_tokens=4096 on port 3000';
 check(redactLog(plain) === plain, 'redact: references and plain values stay');
+const fields = [
+  ['password=x', 'password=[redacted]'],
+  ['Password: hunter2', 'Password: [redacted]'],
+  ['"password": "hunter2",', '"password": "[redacted]",'],
+  ['client_secret: abc', 'client_secret: [redacted]'],
+  ['refresh_token=abc', 'refresh_token=[redacted]'],
+  ['GET /hook?token=abc', 'GET /hook?token=[redacted]'],
+  ['X-Api-Key: k1', 'X-Api-Key: [redacted]'],
+  ['Authorization: Basic Zm9v', 'Authorization: Basic [redacted]'],
+  ['Proxy-Authorization: Basic Zm9v', 'Proxy-Authorization: Basic [redacted]'],
+  ['tail -----BEGIN OPENSSH PRIVATE KEY-----\nb3Bl', 'tail [redacted private key]'],
+  ['foo_https://u:p@h/x', 'foo_https://[redacted]@h/x'],
+  ['https://user:p@ss@host/x', 'https://[redacted]@host/x'],
+  ['redis://:pw@h', 'redis://[redacted]@h'],
+  ["https://u:pa'S3cret@h/x", 'https://[redacted]@h/x'],
+  ['https://u:pa"S3cret@h/x', 'https://[redacted]@h/x'],
+  ["https://o'brien:S3cret@h", 'https://[redacted]@h'],
+  ['https://u:p?S3cret@h', 'https://[redacted]@h'],
+  ['https://u:p#S3cret@h', 'https://[redacted]@h'],
+  ['"https://u:p@h","e":"a@b.c"', '"https://[redacted]@h","e":"a@b.c"'],
+  ['{"authorization":"Digest username=\\"a\\", response=\\"6629fae4\\""}', '{"authorization":"[redacted]"}'],
+  ['{"password":"ab\\"S3cret"}', '{"password":"[redacted]"}'],
+  ['"password": "S3\\\\", "x": "y"', '"password": "[redacted]", "x": "y"'],
+  ["{'password':'ab\\'S3'}", "{'password':'[redacted]'}"],
+  ['PASSWORD=$(echo S3cret)', 'PASSWORD=[redacted]'],
+  ['password=$(echo S3cret) x', 'password=[redacted] x'],
+  ['Authorization: Basic Zm9vYmFy, X-Api-Key: k1', 'Authorization: Basic [redacted]'],
+  [`password=S3cret-sk-${'a'.repeat(20)}`, 'password=[redacted]'],
+  ['Server=db;UID=sa;PWD=S3cret;', 'Server=db;UID=sa;PWD=[redacted];'],
+  ['secret_key_base: x', 'secret_key_base: [redacted]'],
+  ['private_key=x', 'private_key=[redacted]'],
+  ['passphrase: x', 'passphrase: [redacted]'],
+  ['credentials=x', 'credentials=[redacted]'],
+  ['Authorization: Digest username="a", response="6629fae4"', 'Authorization: Digest [redacted]'],
+];
+for (const [input, expected] of fields) check(redactLog(input) === expected, `redact: ${JSON.stringify(input)} -> ${JSON.stringify(redactLog(input))}`);
+for (const input of ['Unexpected token: }', 'PWD=/root', 'OLDPWD=/x', 'OLDPWD=~/x', 'private_key_path=/x', 'export DB_PASSWORD="$PW"', 'compass=north', 'token_type=bearer', 'Enter password:']) {
+  check(redactLog(input) === input, `redact: ${JSON.stringify(input)} stays`);
+}
+// A crafted log line must not stall the tool: every rule is linear (some took 250-640 ms on 50 KB).
+const units = [
+  ...['a.', 'a-', 'sk-', 'eyJaaaaaaaaa.', 'TOKEN', 'PASSWORD', 'password', 'password:     ', 'api-key', 'Authorization: '].map((u) => ['', u]),
+  ...['proxy-authorization:', '-----BEGIN A PRIVATE KEY-----', 'x://a:', 'a_', 'x://:', 'x://u:a@', 'PWD=', 'secret_key_', 'passphrase'].map((u) => ['', u]),
+  ['x://:', '@'], ['x://:', ':'], ['Authorization: Digest ', '"'], ['', 'Authorization: Digest '], ['', 'password="${A}'], ['', `${ESC}[0;`],
+  ['x://:', "'@"], ['x://u:', '?@'], ['', 'x://a:"'], ['x://u:', '"a@'], ['{"password":"', '\\"'], ['"password": "', '\\\\'],
+  ['authorization: "', '\\"'], ['', 'password="\\"'], ['', '{"authorization":"Digest \\"'],
+  ["{'password':'", "\\'"], ['', "password='\\'"], ['', 'password=$('], ['PASSWORD=$(', 'a '], ["authorization: '", "\\'"],
+];
+for (const [start, unit] of units) {
+  const input = (start + unit.repeat(Math.ceil(51_200 / unit.length))).slice(0, 51_200);
+  const started = performance.now();
+  redactLog(input);
+  filterLog(input);
+  const ms = performance.now() - started;
+  check(ms < 100, `redact time: ${JSON.stringify(start + unit)} x 50 KB in ${ms.toFixed(1)} ms (< 100)`);
+}
 
 // ---- Drive the server (AWOG tool.test.ts) -----------------------------------------------
 

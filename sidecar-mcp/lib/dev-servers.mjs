@@ -360,12 +360,13 @@ const ERROR_RE =
   /(^|[^a-z])(error|errors|err!|fatal|failed|failure|exception|panic|traceback|unhandled|econnrefused|eaddrinuse|elifecycle)([^a-z]|$)/i;
 const WARN_RE = /(^|[^a-z])(warn|warning|deprecated)([^a-z]|$)/i;
 const OSC_RE = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g;
-const CSI_RE = /\x1b\[[0-9;?]*[ -/]*[@-~]/g;
+// Parameter bytes are the whole 0x30-0x3F range (`ESC[>4;2m`, `ESC[38:5:1m`), like the app's strip.
+const CSI_RE = /\x1b\[[0-?]*[ -/]*[@-~]/g;
 const ESC_2CHAR_RE = /\x1b[\x40-\x5f]/g;
 const CTRL_RE = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g;
 
 /** Colours, cursor moves and `\r` progress redraws removed. */
-function stripAnsi(raw) {
+export function stripAnsi(raw) {
   return raw
     .replace(OSC_RE, '')
     .replace(CSI_RE, '')
@@ -404,9 +405,16 @@ export function filterLog(raw, { lines, contains, level = 'all' } = {}) {
 }
 
 const REDACTED = '[redacted]';
+// Every rule starts only at the start of a word, scheme run or keyword, and what follows is
+// bounded or reads characters the next start cannot, so a crafted line costs linear time.
+// A key with no END (a tail cut) is masked to the end of the text: it would leak otherwise, and
+// each BEGIN rescanning the rest made the rule quadratic. URL credentials run to the last `@`
+// of the authority (`u:p@ss@host` has the password `p@ss`), and the user may be empty
+// (`redis://:pw@host`). That form stops at a quote, `?` or `#` so a JSON neighbour (`"e":"a@b"`)
+// is never taken; when it finds no `@`, the second form crosses them (`u:pa'S3@h`, `u:p?S3@h`).
 const SECRET_RULES = [
-  [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, '[redacted private key]'],
-  [/\b([a-z][a-z0-9+.-]*:\/\/)[^\s/@:]+:[^\s/@]+@/gi, `$1${REDACTED}@`],
+  [/-----BEGIN [A-Z ]*PRIVATE KEY-----(?:[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----|[\s\S]*$)/g, '[redacted private key]'],
+  [/(?<![a-z0-9+.-])([a-z][a-z0-9+.-]*:\/\/)(?:[^\s/?#@:"']*:[^\s/?#"']*|[^\s/@:]*:[^\s/]*)@/gi, `$1${REDACTED}@`],
   [/\b(Bearer\s+)[A-Za-z0-9._~+/=-]{8,}/gi, `$1${REDACTED}`],
   [
     /\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{16,}|xox[abposr]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,})/g,
@@ -415,17 +423,58 @@ const SECRET_RULES = [
   [/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, REDACTED],
 ];
 // `DB_PASSWORD=hunter2` → `DB_PASSWORD=[redacted]`. Env-style names only (`max_tokens=4096`
-// stays), and a `$VAR` reference is kept.
+// stays), and a `$VAR` reference is kept. The bounded suffix keeps `TOKENTOKEN…` linear.
 const SECRET_ASSIGN_RE =
-  /\b([A-Z0-9_]*(?:TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|PRIVATE_?KEY|ACCESS_?KEY)[A-Z0-9_]*\s*[=:]\s*)(["']?)([^\s"']+)\2/g;
+  /\b([A-Z0-9_]*(?:TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|PRIVATE_?KEY|ACCESS_?KEY)[A-Z0-9_]{0,64}\s*[=:]\s*)(["']?)([^\s"']+)\2/g;
+// Config, query and JSON fields in any case: `password=x`, `"password": "x"`, `?access_token=x`,
+// `Pwd=x;`. Bare `token` only before `=`: `Unexpected token: }` is an error the agent must read.
+// `pass` only as the whole name, after `_` or in `SSHPASS` (`compass=north` stays). `PWD=/root`
+// and `OLDPWD=~/x` (`env` output) are the current directory, but `UID=sa;PWD=x` (ODBC) is a
+// password. `[ \t]`, not `\s`, so `Enter password:` never takes the next line as its value.
+// Quoted values honour `\` escapes (JSON, JS, Python logs); a `$(…)` value is masked to its `)`,
+// since the command may hold the literal (`PASSWORD=$(echo S3cret)`).
+const SECRET_FIELD_RE = new RegExp(
+  String.raw`\b([A-Za-z0-9_]*(?:pass(?:word|wd|phrase)|pwd|secret(?:[_-]?key(?:[_-]?base)?)?|private[_-]?key|credentials|api[_-]?key|access[_-]?key|(?:access|auth|refresh|id|api|session)[_-]?token|token(?=["']?[ \t]*=))|(?:[A-Za-z0-9_]*_|ssh)?pass)(["']?[ \t]*[=:][ \t]*)("(?:[^"\\]|\\[\s\S])*"|'(?:[^'\\]|\\[\s\S])*'|\$\([^)\r\n]*\)?|[^\s"'&;|)]+)`,
+  'gi',
+);
+// `Authorization: Basic x`, any scheme or none; the scheme word stays so the log still reads.
+// Digest quotes its fields (`username="a", response="<hash>"`), so its value runs to the line end.
+const AUTH_HEADER_RE = new RegExp(
+  String.raw`\b((?:proxy-)?authorization["']?[ \t]*[=:][ \t]*(?:digest[ \t]+(?=[^\r\n])|(?:basic|bearer|token|negotiate|bot)[ \t]+)?)((?<=digest[ \t]+)[^\r\n]+|"(?:[^"\\]|\\[\s\S])*"|'(?:[^'\\]|\\[\s\S])*'|[^\r\n"']+)`,
+  'gi',
+);
+
+// `$NAME` or `${NAME}`. A command substitution (`$(echo S3cret)`) may hold the literal itself, so
+// it is masked.
+const REFERENCE = String.raw`\$(?:[A-Za-z_][A-Za-z0-9_]*|\{[A-Za-z_][A-Za-z0-9_]*\})`;
+const REFERENCE_RE = new RegExp(`^(?:${REFERENCE}|"${REFERENCE}")$`, 's');
+
+/** Only a pure shell reference (`$PW`, `${PW}`, `"$PW"`) names the secret without being it.
+ *  Literal text around it (`"${PW}S3cret"`, `$PW"x"`) or single quotes (no expansion) is a
+ *  literal. */
+export const isReference = (value) => REFERENCE_RE.test(value);
+
+/** `[redacted]`, keeping the quotes only when the value is one quoted chunk (an escaped quote
+ *  inside is part of it): masking `"S3"x` as `"[redacted]"` would leak the `x`. */
+export const maskValue = (value) => {
+  const q = /^(?:"(?:[^"\\]|\\[\s\S])*"|'(?:[^'\\]|\\[\s\S])*')$/.test(value) ? value[0] : '';
+  return `${q}${REDACTED}${q}`;
+};
 
 /** Credentials removed by shape: a server log goes to the model provider. */
 export function redactLog(text) {
   let out = text;
   for (const [re, to] of SECRET_RULES) out = out.replace(re, to);
-  return out.replace(SECRET_ASSIGN_RE, (all, key, q, value) =>
+  out = out.replace(SECRET_ASSIGN_RE, (all, key, q, value) =>
     value.startsWith('$') || value === REDACTED ? all : `${key}${q}${REDACTED}${q}`,
   );
+  // Skip only a value an earlier rule masked whole: a part masked (`Basic x, X-Api-Key: [redacted]`)
+  // still leaves the rest in clear.
+  const isKept = (value) => isReference(value) || maskValue(value) === value;
+  out = out.replace(SECRET_FIELD_RE, (all, name, sep, value) =>
+    ((name === 'PWD' || name === 'OLDPWD') && /^["']?[/~]/.test(value)) || isKept(value) ? all : `${name}${sep}${maskValue(value)}`,
+  );
+  return out.replace(AUTH_HEADER_RE, (all, head, value) => (isKept(value) ? all : `${head}${maskValue(value)}`));
 }
 
 function readTail(file) {

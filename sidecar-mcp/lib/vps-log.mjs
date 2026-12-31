@@ -5,7 +5,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { db } from './store.mjs';
-import { redactLog } from './dev-servers.mjs';
+import { isReference, maskValue, redactLog, stripAnsi } from './dev-servers.mjs';
 
 export const COMMAND_MAX = 4096;
 export const OUTPUT_TAIL_MAX = 2048;
@@ -16,40 +16,82 @@ const REDACT_WINDOW = 16_384;
 const REDACTED = '[redacted]';
 
 // redactLog has no rule for password flags, and it also feeds the dev-server logs, so these
-// stay here. Only the flags that always take a secret: `-p` is a password for mysql / mariadb
-// (attached only: `mysql -p shop` asks for one) and sshpass, and means something else for
-// `mkdir -p`, `ssh -p 22` or `cp -pr`. The program word may sit anywhere (`docker exec -it db
-// mysql`, `ssh h "mysql …"`), but `-p` counts only among its own options: the rule crosses
-// option tokens, each with at most one value, so `docker exec mysql mkdir -pv` is kept.
-// Every token's role is fixed by its first character (an option starts with `-`, a value never
-// does), and a value is never the program word itself (else each later `mysql` of a crafted
-// `mysql -x mysql -x …` line would rescan the rest), so a 16 KB output line costs linear time.
-const VALUE = String.raw`("[^"]*"|'[^']*'|[^\s"';&|)]+)`;
+// shell rules stay here. Only the flags that always take a secret: `-p` is a password for mysql /
+// mariadb (attached only: `mysql -p shop` asks for one) and sshpass, `-u user:pass` for curl, and
+// `-p` means something else for `mkdir -p`, `ssh -p 22` or `cp -pr`. The program word may sit
+// anywhere (`docker exec -it db mysql`, `ssh h "mysql …"`); a mysql or curl word with a path
+// counts only when the path ends in `bin/` (`tar -C /var/lib/mysql -pxf` names a data dir).
+// Every flag among the first 33 words of the same command counts (`mysql shop -pX`, and both of
+// `curl -u a h -u b:c`, curl takes the last): a word ends at an unquoted blank, `;&|()` or a
+// newline no `\` continues, so `mysql -V` then `ls -pa` on the next line stays kept. A container
+// named `mysql` (`docker exec mysql mkdir -pv`) reads the same way and is over-masked. Linear
+// time on a crafted line: the command's words are taken greedily and never retried (they stop at
+// those ends or at the next program word, at most 33 or 34), and each part of a word starts with
+// its own character (a quote, `\` escaping the next one, or anything else), so a word parses one
+// way only. `\(` is a literal `(` (`-pab\(cd` is one word); `\` + newline continues the line.
+// `\"` inside double quotes is a quote, not the end (`-p"ab\" S3cret"` is one value); single
+// quotes have no escapes in a shell.
+const DOUBLE_QUOTED = String.raw`"(?:[^"\\]|\\[\s\S])*"`;
+const VALUE = String.raw`((?:${DOUBLE_QUOTED}|'[^']*'|[^\s"';&|)])+)`;
 const PROGRAM_START = String.raw`(?:^|[\s;&|("'])`;
-const MYSQL_WORD = String.raw`(?:[^\s;&|"'(]*/)?(?:mysqldump|mariadb-dump|mysql|mariadb)(?=\s)`;
+const BIN_PATH = String.raw`(?:[^\s;&|"'(]*\bs?bin/)?`;
+const MYSQL_WORD = String.raw`${BIN_PATH}(?:mysqldump|mariadb-dump|mysql|mariadb)(?=\s)`;
+const CURL_WORD = String.raw`${BIN_PATH}curl(?=\s)`;
 const SSHPASS_WORD = String.raw`(?:[^\s;&|"'(]*/)?sshpass(?=\s)`;
-const OPTION_VALUE = String.raw`(?:"[^"]*"|'[^']*'|(?!${MYSQL_WORD})[^-\s;&|"'][^\s;&|]*)`;
-const MYSQL_OPTIONS = String.raw`(?:\s+-(?!p)[^\s;&|]*(?:\s+${OPTION_VALUE})?)*?`;
+const GAP = String.raw`(?:[ \t]|\\\r?\n)+`;
+const WORD = String.raw`(?:[^\s;&|()"'\\]|\\[^\r\n]|${DOUBLE_QUOTED}|'[^']*')+`;
+// The program word, then its words: up to 33, or 34 for curl so a flag at 33 keeps its value.
+const commandRule = (program, max) =>
+  new RegExp(String.raw`(${PROGRAM_START}${program})((?:${GAP}(?!${program})${WORD}){0,${max}})`, 'g');
+const GAP_WORD_RE = new RegExp(String.raw`(${GAP})(${WORD})`, 'g');
 // sshpass options before the wrapped command: -f / -d / -P take a value, -e / -v / -h / -V none.
-const SSHPASS_OPTIONS = String.raw`(?:\s+(?:-[fdP](?:[^\s;&|]+|\s+(?!${SSHPASS_WORD})[^\s;&|]+)|-[evhV]+))*`;
+const SSHPASS_OPTIONS = String.raw`(?:\s+(?:-[fdP](?:${WORD}|\s+(?!${SSHPASS_WORD})${WORD})|-[evhV]+)){0,32}`;
 const PASSWORD_FLAG_RULES = [
   new RegExp(String.raw`(--(?:password|passwd|passphrase|pass|token|secret|api-?key)(?:=|\s+))${VALUE}`, 'gi'),
-  new RegExp(String.raw`(${PROGRAM_START}${MYSQL_WORD}${MYSQL_OPTIONS}\s-p)${VALUE}`, 'g'),
   new RegExp(String.raw`(${PROGRAM_START}${SSHPASS_WORD}${SSHPASS_OPTIONS}\s+-p\s*)${VALUE}`, 'g'),
 ];
+const MYSQL_RULE = commandRule(MYSQL_WORD, 33);
+const CURL_RULE = commandRule(CURL_WORD, 34);
+// curl's `-u` / `-U` / `--user` / `--proxy-user`: alone, its value is the next word; `-u` or a
+// cluster ending in it (`-sSu`) may also hold it (`-uuser:pass`). `--user-agent` is another flag.
+const CURL_USER_FLAG_RE = /^(?:-[A-Za-z]*[uU]|--(?:proxy-)?user)$/;
+const CURL_USER_ATTACHED_RE = /^(-[A-Za-z]*[uU])(.+)$/s;
 
-// A `$VAR` reference is kept, like redactLog does; a quoted value keeps its quotes.
-const maskValue = (value) => {
-  if (value.startsWith('$')) return value;
-  const q = value[0] === '"' || value[0] === "'" ? value[0] : '';
-  return `${q}${REDACTED}${q}`;
+// A shell reference is kept, like redactLog does.
+const maskFlagValue = (value) => (isReference(value) ? value : maskValue(value));
+
+const ONE_CHUNK_RE = new RegExp(String.raw`^(?:${DOUBLE_QUOTED}|'[^']*')$`);
+// Only the password after the first `:`; `-u user` (curl prompts) or a pure `$PASS` reference
+// stays, but not in single quotes (no expansion: `'admin:$ecret'` is the password itself).
+const maskUserPass = (value) => {
+  const q = ONE_CHUNK_RE.test(value) ? value[0] : '';
+  const body = q ? value.slice(1, -1) : value;
+  const at = body.indexOf(':');
+  if (at < 0 || at === body.length - 1 || (q !== "'" && isReference(body.slice(at + 1)))) return value;
+  return `${q}${body.slice(0, at + 1)}${REDACTED}${q}`;
+};
+
+// mysql: every `-p` word with an attached value (`-p` alone asks for the password).
+const maskMysqlWords = (words) =>
+  words.replace(GAP_WORD_RE, (all, gap, word) => (/^-p./s.test(word) ? `${gap}-p${maskFlagValue(word.slice(2))}` : all));
+
+const maskCurlWords = (words) => {
+  let valueNext = false;
+  return words.replace(GAP_WORD_RE, (all, gap, word) => {
+    const isValue = valueNext;
+    valueNext = CURL_USER_FLAG_RE.test(word);
+    if (isValue) return `${gap}${maskUserPass(word)}`;
+    const attached = valueNext ? null : CURL_USER_ATTACHED_RE.exec(word);
+    return attached ? `${gap}${attached[1]}${maskUserPass(attached[2])}` : all;
+  });
 };
 
 /** redactLog plus the password flags of a shell command. */
 export function redactCommandText(text) {
   let out = redactLog(String(text ?? ''));
-  for (const re of PASSWORD_FLAG_RULES) out = out.replace(re, (_, flag, value) => `${flag}${maskValue(value)}`);
-  return out;
+  for (const re of PASSWORD_FLAG_RULES) out = out.replace(re, (_, flag, value) => `${flag}${maskFlagValue(value)}`);
+  out = out.replace(MYSQL_RULE, (_, program, words) => `${program}${maskMysqlWords(words)}`);
+  return out.replace(CURL_RULE, (_, program, words) => `${program}${maskCurlWords(words)}`);
 }
 
 const isHigh = (code) => code >= 0xd800 && code <= 0xdbff;
@@ -76,13 +118,14 @@ export function storedCommand(command) {
   return head(redactCommandText(window), COMMAND_MAX).toWellFormed();
 }
 
-/** The last 2048 units of the redacted output, or null when there is none. */
+/** The last 2048 units of the redacted output, or null when there is none. Terminal escapes go
+ *  first, as for the dev-server logs: `password=ESC[1mS3cret` would hide the secret's shape. */
 export function storedOutput(output) {
   const s = String(output ?? '');
   if (!s) return null;
   let window = tail(s, REDACT_WINDOW);
   if (window.length < s.length) window = window.replace(/^\S{1,512}(?=\s)/, '');
-  return tail(redactCommandText(window), OUTPUT_TAIL_MAX).toWellFormed();
+  return tail(redactCommandText(stripAnsi(window)), OUTPUT_TAIL_MAX).toWellFormed();
 }
 
 // Never the command or the output: they may hold a secret the redaction missed.

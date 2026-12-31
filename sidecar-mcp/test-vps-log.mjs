@@ -2,8 +2,8 @@
 // The `vps_run` command log (table `server_commands`, lib/vps-log.mjs): every call that reached
 // ssh writes one row (ok, failed or timed out), the command and output are redacted before they
 // are cut (4096 / last 2048 UTF-16 units, never half a character), rows older than 30 days are
-// pruned on each write, a refused call writes nothing, and a failed write never changes what the
-// agent gets back.
+// pruned on each write, a refused call writes nothing, and a failed write (a missing table, a
+// read-only or locked DB) never changes what the agent gets back.
 //
 // Builds a throwaway DB from every real migration and calls `vpsRun` in-process with a spy in
 // place of ssh; the concurrency check starts child processes of this same file (`--child`).
@@ -173,6 +173,64 @@ try {
     [`echo GITHUB_TOKEN=ghp_${'a'.repeat(36)}`, 'echo GITHUB_TOKEN=[redacted]'],
     ['curl https://user:pass@host/x', 'curl https://[redacted]@host/x'],
     ['curl -H "Authorization: Bearer abcdefghijklmnop" x', 'curl -H "Authorization: Bearer [redacted]" x'],
+    ['password=x', 'password=[redacted]'],
+    ['db_password=x', 'db_password=[redacted]'],
+    ['Password: hunter2', 'Password: [redacted]'],
+    ['DB_Passwd=x ./run', 'DB_Passwd=[redacted] ./run'],
+    ['MYSQL_PWD=x mysql', 'MYSQL_PWD=[redacted] mysql'],
+    ['SSHPASS=x sshpass -e ssh h', 'SSHPASS=[redacted] sshpass -e ssh h'],
+    ['user_pass=x', 'user_pass=[redacted]'],
+    ['pass=x', 'pass=[redacted]'],
+    ['"password": "hunter2",', '"password": "[redacted]",'],
+    ['Server=db;Uid=u;Pwd=s3;', 'Server=db;Uid=u;Pwd=[redacted];'],
+    ['curl "https://x/a?user=u&password=p&x=1"', 'curl "https://x/a?user=u&password=[redacted]&x=1"'],
+    ['curl "https://x/a?access_token=abc&x=1"', 'curl "https://x/a?access_token=[redacted]&x=1"'],
+    ['curl https://x/hook?token=abc', 'curl https://x/hook?token=[redacted]'],
+    ['api_key=abc', 'api_key=[redacted]'],
+    ['curl -H "X-Api-Key: abc123" h', 'curl -H "X-Api-Key: [redacted]" h'],
+    ['curl -H "X-Auth-Token: abc" h', 'curl -H "X-Auth-Token: [redacted]" h'],
+    ["curl -H 'Authorization: Basic Zm9v' h", "curl -H 'Authorization: Basic [redacted]' h"],
+    ['curl -H "authorization: bearer abc" h', 'curl -H "authorization: bearer [redacted]" h'],
+    ['curl -H "Authorization: Token ghx" h', 'curl -H "Authorization: Token [redacted]" h'],
+    ['Authorization: Bot abc def', 'Authorization: Bot [redacted]'],
+    ['authorization: abc def', 'authorization: [redacted]'],
+    ['Proxy-Authorization: Basic Zm9v', 'Proxy-Authorization: Basic [redacted]'],
+    ['{"authorization":"Basic Zm9v","host":"x"}', '{"authorization":"[redacted]","host":"x"}'],
+    ['curl -u user:pass h', 'curl -u user:[redacted] h'],
+    ['curl -uuser:pass h', 'curl -uuser:[redacted] h'],
+    ['curl -sSu user:pass h', 'curl -sSu user:[redacted] h'],
+    ['curl --user user:pass h', 'curl --user user:[redacted] h'],
+    ['curl -U proxy:pw h', 'curl -U proxy:[redacted] h'],
+    ['/usr/bin/curl -u a:b h', '/usr/bin/curl -u a:[redacted] h'],
+    ['curl --user-agent x -u a:b h', 'curl --user-agent x -u a:[redacted] h'],
+    ['curl -u user https://h -u a:b h', 'curl -u user https://h -u a:[redacted] h'],
+    ['curl -u a:b h -u c:d h', 'curl -u a:[redacted] h -u c:[redacted] h'],
+    ["curl -X POST 'https://h/x' -u 'me:p w' -d a", "curl -X POST 'https://h/x' -u 'me:[redacted]' -d a"],
+    ['mysql shop -pS3cret', 'mysql shop -p[redacted]'],
+    ['mysql -p shop -pX', 'mysql -p shop -p[redacted]'],
+    ['mysql -pA -pB', 'mysql -p[redacted] -p[redacted]'],
+    ['mysql -p"${PW}S3cret" db', 'mysql -p"[redacted]" db'],
+    ['mysql -p"$PW S3cret" db', 'mysql -p"[redacted]" db'],
+    ['app --password "$PREFIX-S3cret"', 'app --password "[redacted]"'],
+    ['app --password="${A}S3cret"', 'app --password="[redacted]"'],
+    ['password="${A}S3cret"', 'password="[redacted]"'],
+    ['mysql -pab\\(cd db', 'mysql -p[redacted] db'],
+    ['curl -u a:b\\(cd h', 'curl -u a:[redacted] h'],
+    ["curl -u 'admin:$ecret' h", "curl -u 'admin:[redacted]' h"],
+    ['curl -u "a:${P}S3cret" h', 'curl -u "a:[redacted]" h'],
+    ['mysql -p"ab\\" S3cret" db', 'mysql -p"[redacted]" db'],
+    ['app --password "ab\\" S3cret" x', 'app --password "[redacted]" x'],
+    ['curl -u "a:b\\" c" h', 'curl -u "a:[redacted]" h'],
+    ['mysqldump -u root shop users -pS3cret > a.sql', 'mysqldump -u root shop users -p[redacted] > a.sql'],
+    ['mysql -e"select 1" -pS3cret', 'mysql -e"select 1" -p[redacted]'],
+    ['mysql -u root \\\n  -pS3cret db', 'mysql -u root \\\n  -p[redacted] db'],
+    ['mysql -p"S3 cret" db', 'mysql -p"[redacted]" db'],
+    ['mysql -p"S3"x db', 'mysql -p[redacted] db'],
+    ['mysql -p$PW"x" db', 'mysql -p[redacted] db'],
+    ["mysql -p'$PW' db", "mysql -p'[redacted]' db"],
+    ['/usr/local/mysql/bin/mysql -pS3cret', '/usr/local/mysql/bin/mysql -p[redacted]'],
+    ['tail -----BEGIN OPENSSH PRIVATE KEY-----\nb3Bl', 'tail [redacted private key]'],
+    ['wget --http-password=x u', 'wget --http-password=[redacted] u'],
   ];
   for (const [input, expected] of masked) {
     check(redactCommandText(input) === expected, `redact: ${JSON.stringify(input)} -> ${JSON.stringify(redactCommandText(input))}`);
@@ -190,27 +248,66 @@ try {
     'mysql -p shop',
     'mysql -e "select 1"; cp -pr a b',
     'app --secret-file /etc/x',
-    'docker exec mysql mkdir -pv /x',
     'sshpass -f f ssh -p 22 h',
     'sshpass -e ssh -p22 h',
     'app --token $TOKEN',
     'max_tokens=4096',
+    'tar -C /var/lib/mysql -pxf /backup/db.tar',
+    'mysql -p"$PW" db',
+    'mysql -p"${PW}" db',
+    'mysql -p${PW} db',
+    'app --password "$PW"',
+    'password="$PW"',
+    'PWD=/root',
+    'OLDPWD=/x',
+    'token_type=bearer',
+    'password_file=/etc/x',
+    'Unexpected token: }',
+    'Enter password:',
+    'compass=north',
+    'bypass=1',
+    'curl -u user h',
+    'curl -u "$U:$P" h',
+    'curl -u admin:$PASS h',
+    'docker run --user 1000:1000 img',
+    'curl --user-agent a:b h',
+    'sudo -u www-data ls',
+    'curl -H "Authorization: Bearer $TOKEN" h',
+    'mysql shop\ncp -pr a b',
+    'mysql -V\nls -pa',
+    'docker run --name mysql -p 3306:3306 mysql:8',
+    'ls /etc/mysql -pa',
+    'mysql --help',
+    '  -p, --password[=name]',
   ];
   for (const input of kept) check(redactCommandText(input) === input, `redact: ${JSON.stringify(input)} is kept`);
-  // Known residual: shapes neither redactLog nor the flag rules know. Pinned so a change is seen.
-  for (const input of ['password=x', 'db_password=x', 'curl -u user:pass h', "curl -H 'Authorization: Basic Zm9v' h", 'mysql shop -pS3cret']) {
+  // Known residual: shapes the rules do not know (a path not ending in bin/, more than 32 words
+  // before -p, a bare JSON `token`, XML, httpie). Pinned so a change is seen.
+  const residual = ['./mysql -pS3cret', `mysql${' a'.repeat(33)} -pS3cret`, '"token": "abc"', '<password>x</password>', 'http -a user:pass h'];
+  for (const input of residual) {
     check(redactCommandText(input) === input, `redact, known residual: ${JSON.stringify(input)} is stored as typed`);
   }
-  // Known residual the other way: a path naming mysql makes tar's `-pxf` read as a password (no leak).
-  check(
-    redactCommandText('tar -C /var/lib/mysql -pxf /backup/db.tar') === 'tar -C /var/lib/mysql -p[redacted] /backup/db.tar',
-    'redact, known residual: tar -C /var/lib/mysql -pxf is over-masked',
-  );
+  // Known residual the other way: partly kept or over-masked, no leak. A container named mysql
+  // reads like the program; a cluster ending in u reads like curl's -u.
+  const overMasked = [
+    ['password="S3"x', 'password="[redacted]"x'],
+    ['docker exec mysql mkdir -pv /x', 'docker exec mysql mkdir -p[redacted] /x'],
+    ['curl -ou f:x h', 'curl -ou f:[redacted] h'],
+    ['Missing secret: JWT_SECRET', 'Missing secret: [redacted]'],
+    // A command substitution may hold the literal, so it is masked (`(cat f)` stays readable).
+    ['mysql -p$(cat f) db', 'mysql -p[redacted](cat f) db'],
+    ['mysql -p"$(echo S3cret)" db', 'mysql -p"[redacted]" db'],
+  ];
+  for (const [input, expected] of overMasked) {
+    check(redactCommandText(input) === expected, `redact, known residual: ${JSON.stringify(input)} -> ${JSON.stringify(redactCommandText(input))}`);
+  }
   // Crafted lines (a banner, a log the agent reads) must not stall the sidecar: linear time.
   const adversarial = {
     'sudo -x -u x40': `sudo${' -x -u'.repeat(40)} x`,
     'env -u x64': `env${' -u'.repeat(64)}`,
     '( x16384': '('.repeat(16_384),
+    'ESC[ x8192': '\x1b['.repeat(8192),
+    'ESC] x8192': '\x1b]'.repeat(8192),
     '/ x16384': '/'.repeat(16_384),
     'a/ x8192 (16 KB)': ' a/'.repeat(5400),
     'mysql -x (16 KB)': `mysql${' -x'.repeat(5400)}`,
@@ -230,6 +327,24 @@ try {
     storedCommand(input);
     const ms = performance.now() - started;
     check(ms < 50, `redact time: ${label} in ${ms.toFixed(1)} ms (< 50)`);
+  }
+  // The same on 50 KB without the window, so a quadratic rule shows (some took 250-640 ms).
+  const units = [
+    ['mysql ', '-x(mysql '], ['mysql ', '-x (mysql '], ['', 'mysql "a mysql b" '], ['', "mysql 'a mysql b' "], ['', 'mysql -x"mysql '],
+    ['sshpass ', '-f(sshpass '], ['sshpass ', '-f x(sshpass '], ['', 'sshpass -f "sshpass '], ['', 'curl -x('], ['', 'curl "a curl b" '],
+    ['', 'curl -u '], ['', 'mysql \\\n'], ['', 'mysql a\\'], ['', 'x/bin/mysql '], ['', '/bin/'], ['', '"'], ['', "'"], ['', '('],
+    ['', '\\\n'], ['', 'a.'], ['', 'a-'], ['', 'sk-'], ['', 'eyJaaaaaaaaa.'], ['', 'TOKEN'], ['', 'PASSWORD'], ['', 'password'],
+    ['', 'password:     '], ['', 'api-key'], ['', 'Authorization: '], ['', 'proxy-authorization:'], ['', '-----BEGIN A PRIVATE KEY-----'],
+    ['', 'x://a:'], ['', 'a_'], ['', 'mysql -p shop -pX '], ['mysql ', '-p '], ['curl ', '-u user '], ['', 'curl -u a h -u b:c '],
+    ['mysql ', '-pa\\('], ['curl -u a:', '\\('], ['mysql ', '\\'], ['mysql -p"', '${A}'], ['curl -u ', "'a:$"], ['', 'x://:@'],
+    ['mysql -p"', '$(a'], ['curl -u "a:', '$('], ['mysql -p"', '\\"'], ['', 'mysql "a\\" mysql b" '], ['curl -u "a:', '\\" '],
+  ];
+  for (const [start, unit] of units) {
+    const input = (start + unit.repeat(Math.ceil(51_200 / unit.length))).slice(0, 51_200);
+    const started = performance.now();
+    redactCommandText(input);
+    const ms = performance.now() - started;
+    check(ms < 100, `redact time: ${JSON.stringify(start + unit)} x 50 KB in ${ms.toFixed(1)} ms (< 100)`);
   }
   check(redactCommandText(undefined) === '' && redactCommandText(null) === '', 'redact: no text is an empty string');
 
@@ -255,6 +370,10 @@ try {
   const bigTail = storedOutput(big);
   check(Date.now() - t0 < 2000 && bigTail.endsWith('GITHUB_TOKEN=[redacted]'), 'cut: a 4 MiB output is redacted and cut in under 2 s');
   check(storedOutput('') === null && storedOutput(undefined) === null, 'cut: no output is NULL, never an empty string');
+  check(
+    storedOutput('ok\npassword=\x1b[1mS3cret\x1b[0m done\n\x1b]0;title\x07end') === 'ok\npassword=[redacted] done\nend',
+    'cut: terminal escapes are stripped before the redaction',
+  );
 
   // ---- vps_run writes one row per call that reached ssh ------------------------------
 
@@ -365,6 +484,49 @@ try {
   check(
     lines.length === 1 && lines[0].includes('vps_run log write failed for server live-1') && !writeFail.stderr.includes(marker),
     'write fails: exactly one stderr line with the server id, without the command or output',
+  );
+
+  // A read-only DB, then one another process holds locked (the store waits 100 ms, not 10 s).
+  const failedWrite = (label, reason, setUp, tearDown) => {
+    const before = count();
+    const ssh = spy({ ok: true, output: marker, exitCode: 0 });
+    let got;
+    try {
+      setUp();
+      got = runCaptured({ server_id: 'live-1', command: `mysql -p${marker}` }, ssh.run);
+    } finally {
+      tearDown();
+    }
+    check(got.reply === `✓ live (live.example.invalid)\n\n${marker}` && got.refused === null && ssh.seen.length === 1, `${label}: the reply is unchanged`);
+    const errLines = got.stderr.split('\n').filter(Boolean);
+    check(
+      errLines.length === 1 && errLines[0].includes('vps_run log write failed for server live-1') && reason.test(errLines[0]) && !got.stderr.includes(marker),
+      `${label}: one stderr line with the server id and the reason, without the command or output (${JSON.stringify(errLines)})`,
+    );
+    check(count() === before, `${label}: no row is written`);
+    recordVpsRun({ serverId: 'live-1', command: 'uptime', result: { ok: true, output: 'up', exitCode: 0 }, durationMs: 1 });
+    check(count() === before + 1, `${label}: the next write works`);
+  };
+  failedWrite(
+    'read-only DB',
+    /readonly/i,
+    () => storeDb().exec('PRAGMA query_only = ON'),
+    () => storeDb().exec('PRAGMA query_only = OFF'),
+  );
+  const locker = new DatabaseSync(dbPath);
+  failedWrite(
+    'locked DB',
+    /locked/i,
+    () => {
+      locker.exec('BEGIN EXCLUSIVE');
+      storeDb().exec('PRAGMA busy_timeout = 100');
+    },
+    () => {
+      // A setUp that failed half-way may have left no transaction to roll back.
+      if (locker.isTransaction) locker.exec('ROLLBACK');
+      locker.close();
+      storeDb().exec('PRAGMA busy_timeout = 10000');
+    },
   );
 
   // ---- Several sidecar processes at once ---------------------------------------------
