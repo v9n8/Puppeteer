@@ -9,8 +9,7 @@
 
 use crate::db::Db;
 use crate::secrets;
-use crate::procs::HideConsole;
-use crate::runs::ssh_access::probe_agent::{self, AgentRef};
+use crate::runs::ssh_access::{probe_agent, probe_config};
 use super::vps_ssh_diagnosis::{agent_failure_code, classify_ssh_failure, failure_detail, save_test_result};
 use serde::{Deserialize, Serialize};
 use sqlx::Row;
@@ -172,6 +171,10 @@ pub(crate) fn validate_payload(
             // newly selected source key file to import.
             let path = trimmed_optional(private_key_path);
             match path {
+                // Written into a run's ssh config: a line break would add a line there.
+                Some(p) if !probe_config::key_path_ok(&p) => {
+                    Err("private key path must not contain control characters or '\"'".to_string())
+                }
                 Some(p) => Ok(ValidatedFields {
                     port,
                     auth_method: auth_method.to_string(),
@@ -644,9 +647,10 @@ const SSH_TIMEOUT: Duration = Duration::from_secs(12);
 
 /// Run SSH non-interactively and report reachability.
 ///
-/// Command: `ssh -o BatchMode=yes -o ConnectTimeout=10 -o
-/// StrictHostKeyChecking=accept-new -p <port> [-i <key>] -- <user>@<host> echo
-/// puppeteer-ok`. `ok` requires exit 0 AND stdout containing `puppeteer-ok`. The result
+/// Command: `ssh -F <config> -o BatchMode=yes -o ConnectTimeout=10 -- probe echo
+/// puppeteer-ok`, where the config is a run's ssh config for this server alone
+/// (`probe_config`), so the test reads neither the user's ssh config nor an
+/// agent a run would not use. `ok` requires exit 0 AND stdout containing `puppeteer-ok`. The result
 /// (`online`/`offline`), `last_checked_at` and why it failed (code + redacted stderr
 /// end, cleared when ok) are written back to the row. Never logs the passphrase or
 /// raw ssh stdout.
@@ -665,7 +669,7 @@ pub async fn test_vps_connection(
     crate::features::require(db.inner(), FEATURE).await?;
     let server = fetch_server(db.inner(), &id).await?;
 
-    let result = run_ssh_probe(&app, db.inner(), &server).await;
+    let result = run_ssh_probe(&app, db.inner(), &server, None).await;
     Ok(save_test_result(db.inner(), &server, result).await)
 }
 
@@ -678,52 +682,19 @@ fn probe_key_path(server: &VpsServer) -> Option<&str> {
     server.private_key_path.as_deref().filter(|p| !p.is_empty())
 }
 
-/// The probe's ssh command. `agent` points ssh at the agent holding the loaded key.
-fn probe_command(server: &VpsServer, agent: Option<&AgentRef>) -> tokio::process::Command {
-    let mut cmd = tokio::process::Command::new("ssh");
-    cmd.hide_console();
-    cmd.arg("-o")
-        .arg("BatchMode=yes")
-        .arg("-o")
-        .arg("ConnectTimeout=10")
-        .arg("-o")
-        .arg("StrictHostKeyChecking=accept-new")
-        .arg("-p")
-        .arg(server.port.to_string());
-    match agent {
-        Some(AgentRef::Sock(sock)) => {
-            // An `IdentityAgent` in the user's ssh config would beat the env alone;
-            // the command line wins over config files, as a run's own config pins it.
-            cmd.env("SSH_AUTH_SOCK", sock).arg("-o").arg("IdentityAgent=SSH_AUTH_SOCK");
-        }
-        Some(AgentRef::Pipe(pipe)) => {
-            cmd.arg("-o").arg(format!("IdentityAgent={pipe}"));
-        }
-        None => {}
-    }
-    // Only pass an identity file for key auth (agent auth relies on ssh-agent).
-    if server.auth_method == "key" {
-        if let Some(path) = server.private_key_path.as_ref().filter(|p| !p.is_empty()) {
-            cmd.arg("-i").arg(path);
-        }
-    }
-    // `--` ends ssh's options, so a stored username can never be read as one.
-    cmd.arg("--")
-        .arg(format!("{}@{}", server.username, server.host))
-        .arg("echo")
-        .arg("puppeteer-ok");
-    cmd.stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        // A timed-out probe drops the `output()` future: the ssh process must die with it.
-        .kill_on_drop(true);
-    cmd
-}
-
 /// Spawn the non-interactive SSH probe under a hard timeout. Returns a concise
 /// `TestConnectionResult`: the message never holds raw output; `detail` holds only
 /// ssh's stderr, redacted and cut, so no server stdout can leak here.
-pub(crate) async fn run_ssh_probe(app: &AppHandle, db: &Db, server: &VpsServer) -> TestConnectionResult {
+/// `host_key_algorithms` pins the key type (trusting a new host key only).
+pub(crate) async fn run_ssh_probe(
+    app: &AppHandle,
+    db: &Db,
+    server: &VpsServer,
+    host_key_algorithms: Option<&str>,
+) -> TestConnectionResult {
+    if let Some(refused) = probe_config::refuse_unsafe(server) {
+        return refused;
+    }
     // Held until ssh exits: dropping it kills the temporary agent / releases the key.
     let loaded = match probe_key_path(server) {
         None => None,
@@ -732,7 +703,13 @@ pub(crate) async fn run_ssh_probe(app: &AppHandle, db: &Db, server: &VpsServer) 
             Err(e) => return TestConnectionResult::failed(e.message(), agent_failure_code(&e), None),
         },
     };
-    let mut cmd = probe_command(server, loaded.as_ref().map(|a| &a.agent));
+    // Held until ssh exits too; dropped before `loaded`, which may own the same dir.
+    let config = match probe_config::write(server, loaded.as_ref()) {
+        Ok(config) => config,
+        Err(failed) => return failed,
+    };
+    let agent = loaded.as_ref().map(|a| &a.agent);
+    let mut cmd = probe_config::probe_command(config.path(), server, agent, host_key_algorithms, cfg!(windows));
 
     let output = match tokio::time::timeout(SSH_TIMEOUT, cmd.output()).await {
         Ok(Ok(o)) => o,
@@ -1010,14 +987,6 @@ pub(crate) async fn unmap_server_role(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn ssh_probe_dies_with_its_timeout() {
-        let src = include_str!("vps_servers.rs");
-        let probe = &src[src.find("fn probe_command(").unwrap()..];
-        let probe = &probe[..probe.find(".output()").unwrap()];
-        assert!(probe.contains(".kill_on_drop(true)"), "a timed-out ssh must be killed");
-    }
 
     #[test]
     fn sanitize_key_filename_keeps_safe_names() {

@@ -21,7 +21,7 @@ pub(crate) const PROBE_KEY_LOAD_TIMEOUT: Duration = Duration::from_secs(35);
 pub(crate) enum AgentRef {
     /// macOS / Linux: `SSH_AUTH_SOCK` of the temporary agent, set on the ssh child.
     Sock(PathBuf),
-    /// Windows: the agent service pipe, passed as `-o IdentityAgent=`, as the run config pins key hosts.
+    /// Windows: the agent service pipe, written as the probe config's `IdentityAgent`, as the run config pins key hosts.
     Pipe(&'static str),
 }
 
@@ -70,10 +70,17 @@ pub(crate) struct ProbeAgent {
     pub(crate) agent: AgentRef,
 }
 
+impl ProbeAgent {
+    /// The agent's dir, where the probe writes its ssh config.
+    pub(crate) fn dir(&self) -> &Path {
+        &self._guard.dir
+    }
+}
+
 /// `<root>/ssh-runs/probe-<30 hex>`: under `ssh-runs` so a leftover of a crash
 /// (dir and agent) is swept at the next start like a run's; as long as a run
 /// dir (36-char uuid), so the agent socket path stays within the macOS limit.
-fn probe_dir(root: &Path) -> PathBuf {
+pub(super) fn probe_dir(root: &Path) -> PathBuf {
     let id = uuid::Uuid::new_v4().simple().to_string();
     root.join("ssh-runs").join(format!("probe-{}", &id[..30]))
 }
@@ -131,7 +138,7 @@ async fn load_into_service(
         return Err(ProbeAgentError::KeyNotLoaded(KeyLoadError::AskpassMissing));
     };
     // `prepare_run` also writes a config for this one server into the probe
-    // dir; the probe does not read it and it goes with the dir.
+    // dir; the probe overwrites it with its own (`probe_config::write`).
     let one = [MappedServerWithId {
         server_id: server.id.clone(),
         server: MappedServer {

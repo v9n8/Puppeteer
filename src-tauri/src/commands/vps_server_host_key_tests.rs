@@ -323,3 +323,83 @@ async fn stdin_reaches_the_tool() {
     let keys = parse_scanned_fingerprints(&String::from_utf8_lossy(&output.stdout));
     assert_eq!(keys, vec![kp("ED25519", FP_A)]);
 }
+
+#[test]
+fn host_key_pin_maps_types_and_refuses_others() {
+    assert_eq!(host_key_pin(&format!("{FP_A} (ED25519)")), Ok((FP_A, "ssh-ed25519")));
+    let ecdsa = "ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521";
+    assert_eq!(host_key_pin(&format!("{FP_ECDSA} (ECDSA)")), Ok((FP_ECDSA, ecdsa)));
+    assert_eq!(host_key_pin("SHA256:abc (RSA)"), Ok(("SHA256:abc", "rsa-sha2-512,rsa-sha2-256")));
+    for label in ["SHA256:abc (DSA)", "SHA256:abc (ED25519-SK)", "SHA256:abc (ECDSA-SK)", "SHA256:abc ED25519", "SHA256: (ED25519)", "MD5:ab (RSA)", "SHA256:abc", ""] {
+        assert_eq!(host_key_pin(label), Err(NOT_PINNABLE.to_string()), "{label}");
+    }
+
+    // Refused before `trust_with`, so a type that can't be pinned removes nothing.
+    let src = include_str!("vps_server_host_key.rs");
+    let cmd = &src[src.find("pub async fn trust_new_host_key(").unwrap()..];
+    let cmd = &cmd[..cmd.find("\n}\n").unwrap()];
+    assert!(cmd.find("host_key_pin(expected)?").unwrap() < cmd.find("trust_with(").unwrap(), "{cmd}");
+    let check = cmd.find("keep_only_confirmed(").unwrap();
+    assert!(cmd.find("run_ssh_probe(").unwrap() < check, "{cmd}");
+    assert!(cmd[check..].contains("save_test_result(db.inner(), &server, result)") && !cmd.contains("let _ ="), "{cmd}");
+}
+
+fn passed() -> TestConnectionResult {
+    TestConnectionResult::passed()
+}
+
+#[tokio::test]
+async fn retest_keeps_the_confirmed_key() {
+    let kh = TempKnownHosts::new(&[format!("[example.com]:2222 {ED_B}"), format!("other.org {ED_A}")]);
+    let before = std::fs::read_to_string(&kh.file).unwrap();
+    let result = keep_only_confirmed(&kh.file, "[example.com]:2222", FP_B, passed()).await;
+    assert!(result.ok && result.code.is_none(), "{result:?}");
+    assert_eq!(std::fs::read_to_string(&kh.file).unwrap(), before);
+}
+
+#[tokio::test]
+async fn retest_drops_a_different_key_and_fails() {
+    // Another type next to the confirmed key, and the confirmed type with another key.
+    for lines in [vec![format!("example.com {ED_A}"), format!("example.com {ECDSA}")], vec![format!("example.com {ED_B}")]] {
+        let kh = TempKnownHosts::new(&[lines, vec![format!("other.org {ED_B}")]].concat());
+        let result = keep_only_confirmed(&kh.file, "example.com", FP_A, passed()).await;
+        assert!(!result.ok, "{result:?}");
+        assert_eq!(result.code.as_deref(), Some("host_key_changed"));
+        assert_eq!(result.message, OTHER_KEY_KEPT);
+        assert_eq!(kh.hosts(), ["other.org"]);
+    }
+}
+
+#[tokio::test]
+async fn retest_without_a_stored_key_keeps_the_result() {
+    let kh = TempKnownHosts::new(&[format!("other.org {ED_A}")]);
+    let result = keep_only_confirmed(&kh.file, "example.com", FP_A, passed()).await;
+    assert!(result.ok, "{result:?}");
+    let failed = TestConnectionResult::failed("Connection failed or host unreachable", "timeout", None);
+    let result = keep_only_confirmed(&kh.file, "example.com", FP_A, failed).await;
+    assert_eq!((result.message.as_str(), result.code.as_deref()), ("Connection failed or host unreachable", Some("timeout")));
+    assert_eq!(kh.hosts(), ["other.org"]);
+    let missing = kh.dir.join("missing");
+    assert!(keep_only_confirmed(&missing, "example.com", FP_A, passed()).await.ok);
+    assert!(!missing.exists());
+}
+
+/// Unreadable after the retest: whatever `accept-new` stored is dropped, never trusted.
+#[cfg(unix)]
+#[tokio::test]
+async fn retest_that_cant_read_known_hosts_fails_closed() {
+    use std::os::unix::fs::PermissionsExt;
+    let kh = TempKnownHosts::new(&[format!("example.com {ED_B}")]);
+    let set_mode = |mode| std::fs::set_permissions(&kh.file, std::fs::Permissions::from_mode(mode)).unwrap();
+    set_mode(0o000);
+    if std::fs::read(&kh.file).is_ok() {
+        set_mode(0o600);
+        eprintln!("skipped: a mode-000 file is still readable here (root)");
+        return;
+    }
+    let result = keep_only_confirmed(&kh.file, "example.com", FP_A, passed()).await;
+    set_mode(0o600);
+    assert!(!result.ok, "{result:?}");
+    assert_eq!(result.code.as_deref(), Some("unknown"));
+    assert!(result.message.starts_with(UNCHECKED_KEY), "{}", result.message);
+}

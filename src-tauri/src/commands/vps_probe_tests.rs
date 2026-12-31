@@ -1,4 +1,5 @@
 use super::*;
+use crate::runs::ssh_access::probe_agent::AgentRef;
 use std::ffi::OsStr;
 
 const SERVICE_PIPE: &str = "//./pipe/openssh-ssh-agent";
@@ -34,14 +35,6 @@ fn env(cmd: &tokio::process::Command, name: &str) -> Option<Option<String>> {
         .map(|(_, v)| v.map(|v| v.to_string_lossy().into_owned()))
 }
 
-/// `--` must stay right before `user@host`, so a stored username is never read as an option.
-fn assert_safe_shape(args: &[String]) -> usize {
-    assert!(args.windows(2).any(|w| w == ["-o", "BatchMode=yes"]), "{args:?}");
-    let dd = args.iter().position(|a| a == "--").expect("`--` present");
-    assert_eq!(args[dd + 1], "deploy@example.com");
-    dd
-}
-
 #[test]
 fn probe_loads_an_agent_only_for_a_passphrase_key() {
     let key = "/keys/id_ed25519";
@@ -53,42 +46,20 @@ fn probe_loads_an_agent_only_for_a_passphrase_key() {
 }
 
 #[test]
-fn probe_command_points_ssh_at_the_loaded_key() {
-    let s = server("key", Some("/keys/id_ed25519"), true);
-    let sock = PathBuf::from("/data/ssh-runs/probe-1/agent.sock");
-
-    let cmd = probe_command(&s, Some(&AgentRef::Sock(sock.clone())));
-    assert_eq!(env(&cmd, "SSH_AUTH_SOCK"), Some(Some(sock.to_string_lossy().into_owned())));
-    let a = args(&cmd);
-    let dd = assert_safe_shape(&a);
-    // A user `IdentityAgent` must not send ssh to another agent.
-    let at = a.iter().position(|x| x == "IdentityAgent=SSH_AUTH_SOCK").expect("IdentityAgent pinned to the env");
-    assert!(at < dd && a[at - 1] == "-o", "{a:?}");
-
-    let cmd = probe_command(&s, None);
-    assert_eq!(env(&cmd, "SSH_AUTH_SOCK"), None, "no loaded key: ssh keeps the inherited agent");
-    assert!(!args(&cmd).iter().any(|a| a.starts_with("IdentityAgent=")));
-    assert_safe_shape(&args(&cmd));
-
-    let cmd = probe_command(&s, Some(&AgentRef::Pipe(SERVICE_PIPE)));
-    let a = args(&cmd);
-    let dd = assert_safe_shape(&a);
-    let pinned = format!("IdentityAgent={SERVICE_PIPE}");
-    let at = a.iter().position(|x| *x == pinned).expect("IdentityAgent option present");
-    assert!(at < dd && a[at - 1] == "-o", "{a:?}");
-    assert_eq!(env(&cmd, "SSH_AUTH_SOCK"), None);
-}
-
-#[test]
 fn probe_never_hands_ssh_the_passphrase() {
     let s = server("key", Some("/keys/id_ed25519"), true);
     let sock = AgentRef::Sock(PathBuf::from("/tmp/agent.sock"));
+    let config = Path::new("/data/ssh-runs/probe-1/config");
     for agent in [None, Some(&sock), Some(&AgentRef::Pipe(SERVICE_PIPE))] {
-        let cmd = probe_command(&s, agent);
-        for name in ["PUPPETEER_ASKPASS_PASS", "SSH_ASKPASS"] {
-            assert_eq!(env(&cmd, name), None, "{name} on the probe ssh");
+        for is_windows in [false, true] {
+            let cmd = probe_config::probe_command(config, &s, agent, Some("ssh-ed25519"), is_windows);
+            for name in ["PUPPETEER_ASKPASS_PASS", "SSH_ASKPASS"] {
+                assert_eq!(env(&cmd, name), None, "{name} on the probe ssh");
+            }
+            assert!(!args(&cmd).iter().any(|a| a.contains("ASKPASS")));
+            let body = probe_config::probe_config_body(&s, agent, Some("/tmp/user.sock"), is_windows);
+            assert!(!body.contains("ASKPASS") && !body.contains("Passphrase"), "{body}");
         }
-        assert!(!args(&cmd).iter().any(|a| a.contains("ASKPASS")));
     }
 
     // The passphrase is set only on `ssh-add` children: `add_key`, and `win_agent::add_one` on Windows.
@@ -96,6 +67,7 @@ fn probe_never_hands_ssh_the_passphrase() {
     let non_test = |src: &'static str| src.split("#[cfg(test)]").next().unwrap();
     assert!(!non_test(include_str!("vps_servers.rs")).contains(needle));
     assert!(!non_test(include_str!("../runs/ssh_access/probe_agent.rs")).contains(needle));
+    assert!(!non_test(include_str!("../runs/ssh_access/probe_config.rs")).contains(needle));
     let src = include_str!("../runs/ssh_access.rs").replace("\r\n", "\n");
     let set = format!(".env(\"{needle}\"");
     assert_eq!(src.matches(&set).count(), 1);
@@ -106,4 +78,15 @@ fn probe_never_hands_ssh_the_passphrase() {
     assert_eq!(win.matches(&set).count(), 1);
     let start = win.find("async fn add_one(").unwrap();
     assert!(win[start..start + win[start..].find("\n}\n").unwrap()].contains(&set));
+}
+
+/// The key path is written into a run's ssh config: a line break or quote there would add a line.
+#[test]
+fn a_key_path_that_would_change_the_ssh_config_is_refused() {
+    let check = |path: &str| validate_payload("Prod", "example.com", "deploy", Some(22), "key", &Some(path.into()), &None);
+    for bad in ["/keys/a\nProxyCommand x", "/keys/a\"b", "/keys/a\rb"] {
+        let err = check(bad).unwrap_err();
+        assert_eq!(err, "private key path must not contain control characters or '\"'", "{bad:?}");
+    }
+    assert!(check("/Users/me/Library/Application Support/k1").is_ok());
 }

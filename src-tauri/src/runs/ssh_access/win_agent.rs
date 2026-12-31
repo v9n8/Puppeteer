@@ -199,7 +199,7 @@ async fn add_one(key_path: &str, askpass: &Path, passphrase: &str) -> bool {
     matches!(tokio::time::timeout(SSH_ADD_TIMEOUT, cmd.status()).await, Ok(Ok(s)) if s.success())
 }
 
-fn restrict(path: &Path) {
+pub(super) fn restrict(path: &Path) {
     if let Err(e) = restrict_to_owner(path) {
         tracing::warn!(
             event = "ssh_file_acl_failed",

@@ -2,7 +2,9 @@
 //! "trust the new host key" after a test failed with `host_key_changed`.
 //!
 //! known_hosts is only read and changed by OpenSSH's own `ssh-keygen` (`-F`, `-R`), never edited
-//! here, and the probe keeps `StrictHostKeyChecking=accept-new`. Host and port always come from
+//! here, and the probe keeps `StrictHostKeyChecking=accept-new`. The probe and a run's ssh read
+//! the user's known_hosts under the same name as this module (their ssh config sets no other
+//! file or alias), so what is shown and removed here is what they check. Host and port always come from
 //! the server row; the UI sends only the id (and the fingerprint it showed the user, which is
 //! compared, never passed to a process). Nothing a server sends (keyscan output, banners) is
 //! stored or put into an error text.
@@ -46,6 +48,9 @@ const TYPE_ORDER: [&str; 3] = ["ED25519", "ECDSA", "RSA"];
 /// A pattern or list character turns a known_hosts lookup into something other than this host.
 const PATTERN_CHARS: [char; 6] = ['*', '?', '!', ',', '[', ']'];
 const CHANGED_AGAIN: &str = "The server's host key changed again since the preview; nothing was removed";
+const NOT_PINNABLE: &str = "This host key type can't be pinned for the check after trusting; nothing was removed";
+const OTHER_KEY_KEPT: &str = "The server presented a host key other than the one you confirmed; it was not kept";
+const UNCHECKED_KEY: &str = "Couldn't check the host key stored after trusting, so it was not kept";
 
 // ---- Pure parts --------------------------------------------------------------
 
@@ -203,6 +208,24 @@ pub(crate) fn check_expected(expected: &str) -> Result<&str, String> {
         return Err("Missing or invalid expected fingerprint".into());
     }
     Ok(expected)
+}
+
+/// The confirmed label's (`SHA256:<b64> (<TYPE>)`) hash, and the host-key algorithms of its type
+/// for the test after trusting, so ssh negotiates the confirmed key and not another type the
+/// server also offers. No SHA-1 `ssh-rsa`: OpenSSH 8.8+ refuses it by default, so a run does too.
+pub(crate) fn host_key_pin(expected: &str) -> Result<(&str, &'static str), String> {
+    let (hash, key_type) = expected
+        .split_once(' ')
+        .and_then(|(hash, rest)| Some((hash, rest.strip_prefix('(')?.strip_suffix(')')?)))
+        .filter(|(hash, _)| hash.len() > "SHA256:".len() && hash.starts_with("SHA256:"))
+        .ok_or_else(|| NOT_PINNABLE.to_string())?;
+    let algorithms = match key_type {
+        "ED25519" => "ssh-ed25519",
+        "ECDSA" => "ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521",
+        "RSA" => "rsa-sha2-512,rsa-sha2-256",
+        _ => return Err(NOT_PINNABLE.into()),
+    };
+    Ok((hash, algorithms))
 }
 
 /// Reads the server's key again and removes the old entry only when it is still the one the
@@ -373,6 +396,27 @@ async fn ensure_only_this_host(file: &Path, target: &HostTarget) -> Result<(), S
     }
 }
 
+/// After the test that follows trusting, `name` may hold only the confirmed key. Any other key
+/// (stored by `accept-new` from whoever answered) or an unreadable file drops every entry of
+/// `name` and fails the result; the shared-entry check already passed before the first removal.
+pub(crate) async fn keep_only_confirmed(
+    file: &Path,
+    name: &str,
+    confirmed_hash: &str,
+    result: TestConnectionResult,
+) -> TestConnectionResult {
+    let (mut message, code) = match known_fingerprints(file, name).await {
+        Ok(keys) if keys.iter().all(|k| k.hash == confirmed_hash) => return result,
+        Ok(_) => (OTHER_KEY_KEPT.to_string(), "host_key_changed"),
+        Err(e) => (format!("{UNCHECKED_KEY}: {e}"), "unknown"),
+    };
+    if let Err(e) = remove_known_host(file, name).await {
+        tracing::warn!(event = "server_host_key_drop_failed", error = %e, "could not drop an unconfirmed host key");
+        message = format!("{message}. {e}");
+    }
+    TestConnectionResult::failed(message, code, None)
+}
+
 /// Drops the server's own entries; nothing when one of them also covers other hosts.
 pub(crate) async fn remove_this_host(file: &Path, target: &HostTarget) -> Result<(), String> {
     ensure_only_this_host(file, target).await?;
@@ -412,9 +456,11 @@ pub async fn preview_new_host_key(db: State<'_, Db>, id: String) -> Result<HostK
 }
 
 /// Removes the old known_hosts entry when the server still presents `expected_fingerprint`
-/// and no entry of the server also covers other hosts, then tests again exactly like the Test
-/// button (the result is recorded on the row; the probe's `accept-new` saves the new key). A
-/// changed key, a shared entry or a failed read removes nothing.
+/// and no entry of the server also covers other hosts, then tests again like the Test button
+/// with the confirmed key type pinned (the result is recorded on the row; the probe's
+/// `accept-new` saves the new key). A stored key other than the confirmed one is dropped again
+/// and fails the test. A changed key, a shared entry, a failed read or a key type that can't be
+/// pinned removes nothing.
 #[tauri::command]
 pub async fn trust_new_host_key(
     app: AppHandle,
@@ -426,11 +472,13 @@ pub async fn trust_new_host_key(
     let server = fetch_server(db.inner(), &id).await?;
     let target = host_target(&server.host, server.port)?;
     let expected = check_expected(&expected_fingerprint)?;
+    let (confirmed_hash, algorithms) = host_key_pin(expected)?;
     let file = user_known_hosts()?;
     trust_with(expected, || new_fingerprint(&file, &target), || remove_this_host(&file, &target)).await?;
     tracing::info!(event = "server_host_key_trusted", server_id = %id);
 
-    let result = run_ssh_probe(&app, db.inner(), &server).await;
+    let result = run_ssh_probe(&app, db.inner(), &server, Some(algorithms)).await;
+    let result = keep_only_confirmed(&file, &target.known_hosts_name(), confirmed_hash, result).await;
     Ok(save_test_result(db.inner(), &server, result).await)
 }
 

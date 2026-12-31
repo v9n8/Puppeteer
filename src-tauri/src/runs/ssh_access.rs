@@ -28,6 +28,7 @@ mod agent_leases;
 mod passphrases;
 pub(crate) mod owner_acl;
 pub(crate) mod probe_agent;
+pub(crate) mod probe_config;
 pub(crate) mod win_agent;
 
 /// One project-mapped server, ready to render into an ssh config `Host` block.
@@ -113,6 +114,9 @@ pub fn slugify_alias(label: &str, existing: &mut HashSet<String>) -> String {
 ///
 /// This is still a PURE function: it reads no environment; both socket paths are
 /// passed in by the caller.
+///
+/// `sidecar-mcp/lib/ssh.mjs` (`runConfigAlias`) parses this output to pick a server's
+/// `Host` alias for `vps_run`: a format change here must update that parser too.
 pub fn build_ssh_config(
     servers: &[MappedServer],
     user_sock: Option<&str>,
@@ -277,7 +281,7 @@ async fn granted_servers(
     if !crate::features::is_on(db, FEATURE).await {
         return Ok(Vec::new());
     }
-    let mapped = mapped_servers_for_project(db, project_id).await?;
+    let mapped = probe_config::config_safe_servers(mapped_servers_for_project(db, project_id).await?);
     if servers == ProtectedServers::Include {
         return Ok(mapped);
     }
@@ -625,6 +629,20 @@ mod tests {
     }
 
     // ---- config renders the right fields, isolates unmapped servers ----
+
+    /// ssh takes the first block of a repeated `Host`, so a second server must never share one.
+    #[test]
+    fn build_ssh_config_never_repeats_a_host_alias() {
+        let mut taken = HashSet::new();
+        let servers: Vec<MappedServer> = ["Prod Web", "prod-web", "PROD_WEB", "", "!!"]
+            .iter()
+            .enumerate()
+            .map(|(i, label)| key_server(&slugify_alias(label, &mut taken), &format!("h{i}"), None, false))
+            .collect();
+        let cfg = build_ssh_config(&servers, None, None);
+        let hosts: Vec<&str> = cfg.lines().filter_map(|l| l.strip_prefix("Host ")).collect();
+        assert_eq!(hosts, ["prod-web", "prod-web-2", "prod-web-3", "server", "server-2"]);
+    }
 
     #[test]
     fn paths_with_spaces_are_quoted() {
