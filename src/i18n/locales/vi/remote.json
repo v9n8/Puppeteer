@@ -84,6 +84,121 @@
       "intro": "Dùng cho Điều khiển từ xa. Web controller nhập tên thiết bị và mật khẩu chính này để điều khiển máy này."
     }
   },
+  "activity": {
+    "title": "Hoạt động",
+    "filterLabel": "Lọc hoạt động",
+    "openRun": "Mở Session",
+    "runGone": "Session không còn nữa",
+    "runUntitled": "Session chưa đặt tên",
+    "empty": "Chưa có hoạt động nào.",
+    "emptyFiltered": "Nhóm này chưa có hoạt động.",
+    "group": {
+      "all": "Tất cả",
+      "login": "Đăng nhập",
+      "command": "Lệnh",
+      "permission": "Quyền",
+      "config": "Cấu hình"
+    },
+    "result": {
+      "accepted": "Xong",
+      "rejected": "Bị từ chối"
+    },
+    "event": {
+      "authenticate": {
+        "accepted": "Một điện thoại đã kết nối",
+        "rejected": "Một điện thoại không kết nối được",
+        "badCode": "Có người nhập sai mã"
+      },
+      "login": {
+        "accepted": "Một điện thoại đã đăng nhập bằng mật khẩu chính",
+        "rejected": "Đăng nhập từ điện thoại bị từ chối",
+        "badPassword": "Có người nhập sai mật khẩu chính"
+      },
+      "create_session_link": {
+        "accepted": "Đã tạo link điều khiển Session",
+        "rejected": "Không tạo được link Session"
+      },
+      "end_session": {
+        "accepted": "Đã kết thúc điều khiển từ xa",
+        "rejected": "Không kết thúc được điều khiển từ xa"
+      },
+      "set_master_password": {
+        "accepted": "Đã đặt mật khẩu chính",
+        "rejected": "Không đặt được mật khẩu chính"
+      },
+      "clear_master_password": {
+        "accepted": "Đã xoá mật khẩu chính",
+        "rejected": "Không xoá được mật khẩu chính"
+      },
+      "kick_controller": {
+        "accepted": "Đã ngắt tạm điện thoại",
+        "rejected": "Không ngắt tạm được điện thoại"
+      },
+      "revoke_all": {
+        "accepted": "Đã thu hồi tất cả điện thoại",
+        "rejected": "Không thu hồi được điện thoại"
+      }
+    },
+    "command": {
+      "respond_permission": "Đã trả lời yêu cầu quyền",
+      "start_run": "Đã bắt đầu một Session",
+      "request_history": "Đã tải lịch sử chat",
+      "cancel_run": "Đã dừng một Session",
+      "send_chat_message": "Đã gửi tin nhắn",
+      "set_run_meta": "Đã đổi thông tin Session",
+      "list_runs": "Đã xem danh sách Session",
+      "list_projects": "Đã xem danh sách Project",
+      "list_slash_commands": "Đã xem danh sách Command",
+      "list_engine_models": "Đã xem danh sách Model",
+      "list_project_files": "Đã xem file của Project",
+      "list_plan_usage": "Đã xem mức dùng gói",
+      "open_run": "Đã mở một Session",
+      "close_run": "Đã đóng một Session",
+      "mark_run_read": "Đã đánh dấu Session là đã đọc",
+      "list_pending": "Đã tải các yêu cầu quyền đang chờ",
+      "save_pasted_text": "Đã lưu đoạn dán thành file",
+      "note_list": "Đã xem danh sách ghi chú",
+      "note_search": "Đã tìm ghi chú",
+      "note_add": "Đã thêm ghi chú",
+      "note_update": "Đã sửa ghi chú",
+      "note_delete": "Đã xoá ghi chú",
+      "note_get": "Đã mở ghi chú",
+      "project_toggles_get": "Đã xem các công tắc của Project",
+      "project_toggle_set": "Đã đổi một công tắc của Project",
+      "push_config": "Đã đọc cài đặt thông báo",
+      "push_visibility": "Đã báo app đang mở hay không",
+      "push_subscribe": "Đã bật thông báo",
+      "push_unsubscribe": "Đã tắt thông báo",
+      "push_test": "Đã gửi thông báo thử",
+      "unknown": "Đã gửi một lệnh không đọc được"
+    },
+    "reason": {
+      "action_not_allowed": "Hành động này không được phép",
+      "bad_decision": "Câu trả lời không hợp lệ",
+      "duplicate_request": "Đã xử lý rồi",
+      "rate_limited": "Quá nhiều yêu cầu",
+      "malformed": "Yêu cầu sai định dạng",
+      "wrong_run": "Sai Session",
+      "not_found": "Không tìm thấy",
+      "remember_not_allowed": "Không được chọn \"Luôn\" ở đây",
+      "too_large": "Quá lớn",
+      "permission_mode_not_allowed": "Chế độ quyền không được phép",
+      "in_flight": "Đang gửi",
+      "mirrored_fork_required": "Cần Fork trên máy tính trước",
+      "session_selection": "Cài đặt Session không khớp",
+      "account_rejected": "Tài khoản không được phép",
+      "bad_otp": "Sai mã",
+      "bad_password": "Sai mật khẩu chính",
+      "legacy_salt": "Cần đặt lại mật khẩu chính",
+      "throttled": "Thử quá nhiều lần, chờ một chút",
+      "outdated_controller": "Trang điều khiển trên điện thoại đã cũ",
+      "allow_always": "Luôn cho phép",
+      "deny_always": "Luôn từ chối",
+      "bad_mime": "Loại file không hỗ trợ",
+      "too_many": "Quá nhiều ảnh",
+      "too_many_images": "Quá nhiều ảnh"
+    }
+  },
   "session": {
     "title": "Điều khiển từ điện thoại",
     "heading": "Điều khiển các run từ điện thoại",

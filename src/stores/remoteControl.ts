@@ -107,12 +107,6 @@ export const useRemoteControlStore = defineStore('remoteControl', () => {
     return list
   }
 
-  /** Load everything the Settings screen needs in one shot. */
-  async function refreshAll(): Promise<void> {
-    await refreshStatus()
-    await refreshAudit()
-  }
-
   /**
    * Purge the entire audit log (owner-initiated, destructive). Returns the
    * number of entries removed and clears the local mirror so the UI updates
@@ -263,7 +257,6 @@ export const useRemoteControlStore = defineStore('remoteControl', () => {
     loaded,
     refreshStatus,
     refreshAudit,
-    refreshAll,
     clearAudit,
     setConfig,
     enable,

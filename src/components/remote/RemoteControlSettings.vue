@@ -1,33 +1,28 @@
 <script setup lang="ts">
-// Host-side Remote Control settings. Lets the Owner enable the feature and
-// review the audit log; the relay, device name and master password it uses are
-// in DeviceRelaySettings. A device is paired from the sidebar Remote dot
-// (RemoteIndicator → RemoteSessionModal).
-import { formatDateTime } from '@/lib/dateFormat'
+// Host-side Remote Control settings. Lets the Owner enable the feature; the
+// activity log is RemoteActivityLog, and the relay, device name and master
+// password it uses are in DeviceRelaySettings. A device is paired from the
+// sidebar Remote dot (RemoteIndicator → RemoteSessionModal).
 import { onMounted, onUnmounted, ref, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { Button, Card, Badge, InfoTip, ToggleSwitch, Spinner } from '@/components/ui'
+import { Card, Badge, InfoTip, ToggleSwitch, Spinner } from '@/components/ui'
 import SettingsRow from '@/components/settings/SettingsRow.vue'
 import { useToast } from '@/composables/useToast'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
-import { useConfirm } from '@/composables/useConfirm'
 import { useRemoteControlStore } from '@/stores/remoteControl'
-import { errorText } from '@/lib/featureGate'
-import { visibleInterval } from '@/lib/visibleInterval'
 import RemotePushSettings from './RemotePushSettings.vue'
-import { Radio, Wifi, WifiOff, ShieldCheck, RefreshCw, Trash2 } from 'lucide-vue-next'
+import RemoteActivityLog from './RemoteActivityLog.vue'
+import { Radio, Wifi, WifiOff } from 'lucide-vue-next'
 
 const store = useRemoteControlStore()
 const { t } = useI18n()
 const { toast } = useToast()
 const { toastError } = useFeatureErrorToast()
-const { confirm } = useConfirm()
-const clearingAudit = ref(false)
 
 const togglingEnabled = ref(false)
 const savingKeepAwake = ref(false)
 
-let stopPoll: (() => void) | null = null
+let stopWatch: (() => void) | null = null
 
 const status = computed(() => store.status)
 const enabled = computed(() => status.value?.enabled ?? false)
@@ -47,32 +42,21 @@ const perRunHint = computed(() => t('remote.settings.perRunHint', {
 
 async function load() {
   try {
-    await store.refreshAll()
+    await store.refreshStatus()
   } catch (e) {
     toastError(e, { summary: t('errors.remote.loadFailed') })
   }
 }
 
-async function onRefreshAudit() {
-  try {
-    await store.refreshAudit()
-  } catch (e) {
-    toast.error(t('remote.settings.refreshAuditFailed', { error: errorText(e, t) }))
-  }
-}
-
 onMounted(() => {
   load()
-  // Keep the status + audit trail reasonably fresh while the screen is open
-  // (remote sessions come and go out-of-band from another device).
-  stopPoll = visibleInterval(() => {
-    store.refreshStatus().catch(() => {})
-    store.refreshAudit().catch(() => {})
-  }, 5000)
+  // Remote sessions come and go from another device: the shared status feed
+  // (remote:// events + a slow poll) keeps the badge and switch current.
+  stopWatch = store.watchStatus()
 })
 
 onUnmounted(() => {
-  stopPoll?.()
+  stopWatch?.()
 })
 
 async function toggleEnabled() {
@@ -102,42 +86,6 @@ async function toggleKeepAwake() {
   } finally {
     savingKeepAwake.value = false
   }
-}
-
-async function clearAudit() {
-  if (clearingAudit.value) return
-  const ok = await confirm({
-    title: t('remote.settings.confirmClearAudit.title'),
-    message: t('remote.settings.confirmClearAudit.message'),
-    confirmLabel: t('remote.settings.confirmClearAudit.confirmLabel'),
-    variant: 'destructive',
-  })
-  if (!ok) return
-  clearingAudit.value = true
-  try {
-    const removed = await store.clearAudit()
-    toast.success(
-      removed > 0
-        ? t('remote.settings.toast.auditCleared', { count: removed })
-        : t('remote.settings.toast.auditAlreadyEmpty'),
-    )
-  } catch (e) {
-    toastError(e, { summary: t('errors.remote.auditClearFailed') })
-  } finally {
-    clearingAudit.value = false
-  }
-}
-
-function fmtTime(ts: string | null): string {
-  if (!ts) return '—'
-  const d = new Date(ts)
-  return Number.isNaN(d.getTime()) ? ts : formatDateTime(d)
-}
-
-function resultTone(r: string): 'success' | 'error' | 'neutral' {
-  if (r === 'accepted') return 'success'
-  if (r === 'rejected') return 'error'
-  return 'neutral'
 }
 </script>
 
@@ -209,62 +157,6 @@ function resultTone(r: string): 'success' | 'error' | 'neutral' {
     <!-- Web Push to paired phones -->
     <RemotePushSettings />
 
-    <!-- Audit log -->
-    <Card>
-      <template #header>
-        <ShieldCheck class="h-4 w-4 text-primary" />
-        <h3 class="text-sm font-semibold flex-1">{{ t('remote.settings.auditLog') }}</h3>
-        <div class="flex items-center gap-1">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            :title="t('common.refresh')"
-            :aria-label="t('common.refresh')"
-            @click="onRefreshAudit"
-          >
-            <RefreshCw class="h-3.5 w-3.5" />
-          </Button>
-          <Button
-            variant="destructive-ghost"
-            size="icon-sm"
-            :title="t('remote.settings.clearLog')"
-            :aria-label="t('remote.settings.clearLog')"
-            :disabled="clearingAudit || !store.audit.length"
-            @click="clearAudit"
-          >
-            <Spinner v-if="clearingAudit" size="sm" />
-            <Trash2 v-else class="h-3.5 w-3.5" />
-          </Button>
-        </div>
-      </template>
-      <div v-if="store.audit.length" class="max-h-80 overflow-auto">
-        <table class="w-full text-xs">
-          <thead class="sticky top-0 bg-muted/40 text-muted-foreground">
-            <tr>
-              <th class="px-3 py-2 text-left font-medium">{{ t('remote.settings.table.time') }}</th>
-              <th class="px-3 py-2 text-left font-medium">{{ t('remote.settings.table.action') }}</th>
-              <th class="px-3 py-2 text-left font-medium">{{ t('remote.settings.table.result') }}</th>
-              <th class="px-3 py-2 text-left font-medium">{{ t('remote.settings.table.run') }}</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-border/40">
-            <tr v-for="a in store.audit" :key="a.id">
-              <td class="px-3 py-1.5 whitespace-nowrap text-muted-foreground">{{ fmtTime(a.ts) }}</td>
-              <td class="px-3 py-1.5 font-mono">{{ a.action }}</td>
-              <td class="px-3 py-1.5">
-                <Badge :tone="resultTone(a.result)" size="xs">{{ a.result }}</Badge>
-                <span v-if="a.reason" class="ml-1 text-muted-foreground">{{ a.reason }}</span>
-              </td>
-              <td class="px-3 py-1.5 font-mono text-muted-foreground">
-                {{ a.run_id ? a.run_id.slice(0, 8) : '—' }}
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <div v-else class="px-4 py-6 text-center text-xs text-muted-foreground">
-        {{ t('remote.settings.noActivity') }}
-      </div>
-    </Card>
+    <RemoteActivityLog />
   </div>
 </template>

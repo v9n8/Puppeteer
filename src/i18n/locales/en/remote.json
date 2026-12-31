@@ -84,6 +84,121 @@
       "intro": "Used by Remote Control. The web controller enters this device name and master password to control this machine."
     }
   },
+  "activity": {
+    "title": "Activity",
+    "filterLabel": "Filter activity",
+    "openRun": "Open the session",
+    "runGone": "Session no longer exists",
+    "runUntitled": "Untitled session",
+    "empty": "No activity yet.",
+    "emptyFiltered": "No activity in this group.",
+    "group": {
+      "all": "All",
+      "login": "Sign-in",
+      "command": "Commands",
+      "permission": "Permissions",
+      "config": "Settings"
+    },
+    "result": {
+      "accepted": "Done",
+      "rejected": "Refused"
+    },
+    "event": {
+      "authenticate": {
+        "accepted": "A phone connected",
+        "rejected": "A phone could not connect",
+        "badCode": "Someone entered a wrong code"
+      },
+      "login": {
+        "accepted": "A phone signed in with the master password",
+        "rejected": "A phone sign-in was refused",
+        "badPassword": "Someone entered a wrong master password"
+      },
+      "create_session_link": {
+        "accepted": "Created a link to control a session",
+        "rejected": "Could not create a session link"
+      },
+      "end_session": {
+        "accepted": "Ended remote control",
+        "rejected": "Could not end remote control"
+      },
+      "set_master_password": {
+        "accepted": "Set the master password",
+        "rejected": "Could not set the master password"
+      },
+      "clear_master_password": {
+        "accepted": "Removed the master password",
+        "rejected": "Could not remove the master password"
+      },
+      "kick_controller": {
+        "accepted": "Disconnected the phone for now",
+        "rejected": "Could not disconnect the phone for now"
+      },
+      "revoke_all": {
+        "accepted": "Revoked all phones",
+        "rejected": "Could not revoke the phones"
+      }
+    },
+    "command": {
+      "respond_permission": "Answered a permission request",
+      "start_run": "Started a session",
+      "request_history": "Loaded the chat history",
+      "cancel_run": "Stopped a session",
+      "send_chat_message": "Sent a message",
+      "set_run_meta": "Changed session details",
+      "list_runs": "Listed sessions",
+      "list_projects": "Listed projects",
+      "list_slash_commands": "Listed commands",
+      "list_engine_models": "Listed models",
+      "list_project_files": "Listed project files",
+      "list_plan_usage": "Checked plan usage",
+      "open_run": "Opened a session",
+      "close_run": "Closed a session",
+      "mark_run_read": "Marked a session as read",
+      "list_pending": "Loaded waiting permission requests",
+      "save_pasted_text": "Saved pasted text as a file",
+      "note_list": "Listed notes",
+      "note_search": "Searched notes",
+      "note_add": "Added a note",
+      "note_update": "Edited a note",
+      "note_delete": "Deleted a note",
+      "note_get": "Opened a note",
+      "project_toggles_get": "Read project switches",
+      "project_toggle_set": "Changed a project switch",
+      "push_config": "Read notification settings",
+      "push_visibility": "Told whether the app is open",
+      "push_subscribe": "Turned on notifications",
+      "push_unsubscribe": "Turned off notifications",
+      "push_test": "Sent a test notification",
+      "unknown": "Sent a command that could not be read"
+    },
+    "reason": {
+      "action_not_allowed": "This action is not allowed",
+      "bad_decision": "Unknown answer",
+      "duplicate_request": "Already handled",
+      "rate_limited": "Too many requests",
+      "malformed": "Bad request",
+      "wrong_run": "Wrong session",
+      "not_found": "Not found",
+      "remember_not_allowed": "\"Always\" is not allowed here",
+      "too_large": "Too large",
+      "permission_mode_not_allowed": "Permission mode not allowed",
+      "in_flight": "Still being sent",
+      "mirrored_fork_required": "Fork it on the computer first",
+      "session_selection": "Session settings do not match",
+      "account_rejected": "Account not allowed",
+      "bad_otp": "Wrong code",
+      "bad_password": "Wrong master password",
+      "legacy_salt": "Set the master password again",
+      "throttled": "Too many tries, wait a moment",
+      "outdated_controller": "The phone page is out of date",
+      "allow_always": "Always allow",
+      "deny_always": "Always deny",
+      "bad_mime": "File type not supported",
+      "too_many": "Too many images",
+      "too_many_images": "Too many images"
+    }
+  },
   "session": {
     "title": "Control from phone",
     "heading": "Control your runs from your phone",

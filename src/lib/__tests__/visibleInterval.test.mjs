@@ -164,7 +164,6 @@ const PAUSED_WHILE_HIDDEN = [
   'components/sessions/useRunningClock.ts',
   'components/sessions/useRunSubagents.ts',
   'components/sessions/useSubagentTranscript.ts',
-  'components/remote/RemoteControlSettings.vue',
   'components/remote/RemotePushSettings.vue',
   'components/remote/RemoteSessionModal.vue',
   'views/StatsView.vue',
