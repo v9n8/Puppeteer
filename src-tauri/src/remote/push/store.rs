@@ -127,6 +127,7 @@ pub async fn by_endpoint(db: &Db, endpoint: &str) -> Option<Subscription> {
         .bind(endpoint)
         .fetch_optional(db)
         .await
+        .inspect_err(|e| tracing::warn!(event = "remote_push_store_failed", op = "by_endpoint", error = %e))
         .ok()
         .flatten()
         .map(|r| from_row(&r))
@@ -137,6 +138,7 @@ pub async fn by_id(db: &Db, id: &str) -> Option<Subscription> {
         .bind(id)
         .fetch_optional(db)
         .await
+        .inspect_err(|e| tracing::warn!(event = "remote_push_store_failed", op = "by_id", id = %id, error = %e))
         .ok()
         .flatten()
         .map(|r| from_row(&r))
@@ -146,7 +148,9 @@ pub async fn by_id(db: &Db, id: &str) -> Option<Subscription> {
 #[derive(Debug, PartialEq, Eq)]
 pub enum UpsertError {
     TooMany,
-    /// An automatic re-subscribe of a device removed on the desktop.
+    /// An automatic re-subscribe of a device removed on the desktop, or a row deleted
+    /// (session end, purge, new Host key) while this subscribe ran: the delete wins and
+    /// the phone retries on its next load or tap.
     Removed,
     Db(String),
 }
@@ -166,29 +170,38 @@ pub struct NewRow<'a> {
 }
 
 /// Add a subscription, or refresh a known endpoint (a browser re-subscribing).
-/// Returns its id.
+/// Returns its id. Reviving a removed row restarts its `created_at`, so the answer
+/// to a send begun before the revive matches no row (see [`tombstone`]).
 pub async fn upsert(db: &Db, row: NewRow<'_>, now: &str) -> Result<String, UpsertError> {
     if let Some(existing) = by_endpoint(db, row.endpoint).await {
         // Only the user's own removal stands: a device the Host removed on its own
         // (push service said gone / refused) comes back on any re-subscribe, as it did
         // when such rows were deleted.
-        if existing.removed && existing.removed_reason.is_none() && row.automatic {
-            return Err(UpsertError::Removed);
-        }
-        sqlx::query(
+        // Both that rule and the revive test are in SQL (SET and WHERE see the row
+        // before the update), not on `existing`: a Remove or a tombstone may land
+        // between the read above and this write.
+        let changed = sqlx::query(
             "UPDATE remote_push_subscriptions SET p256dh = ?, auth = ?, label = ?, vapid_key = ?, \
-             session_tag = ?, removed_at = NULL, removed_reason = NULL, auth_failures = 0, \
-             last_error = NULL, last_error_at = NULL WHERE id = ?",
+             session_tag = ?, created_at = CASE WHEN removed_at IS NOT NULL THEN ? ELSE created_at END, \
+             removed_at = NULL, removed_reason = NULL, auth_failures = 0, \
+             last_error = NULL, last_error_at = NULL \
+             WHERE id = ? AND NOT (? AND removed_at IS NOT NULL AND removed_reason IS NULL)",
         )
         .bind(row.p256dh)
         .bind(row.auth)
         .bind(row.label)
         .bind(row.vapid_key)
         .bind(row.session_tag)
+        .bind(now)
         .bind(&existing.id)
+        .bind(row.automatic)
         .execute(db)
         .await
         .map_err(|e| UpsertError::Db(e.to_string()))?;
+        if changed.rows_affected() == 0 {
+            // See [`UpsertError::Removed`]: falling through to an insert would undo the delete.
+            return Err(UpsertError::Removed);
+        }
         return Ok(existing.id);
     }
     let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM remote_push_subscriptions WHERE removed_at IS NULL")
@@ -225,6 +238,7 @@ pub async fn remove_endpoint(db: &Db, endpoint: &str) -> bool {
         .bind(endpoint)
         .execute(db)
         .await
+        .inspect_err(|e| tracing::warn!(event = "remote_push_store_failed", op = "remove_endpoint", error = %e))
         .map(|r| r.rows_affected() > 0)
         .unwrap_or(false)
 }
@@ -236,6 +250,7 @@ pub async fn mark_removed(db: &Db, id: &str, now: &str) -> bool {
         .bind(id)
         .execute(db)
         .await
+        .inspect_err(|e| tracing::warn!(event = "remote_push_store_failed", op = "mark_removed", id = %id, error = %e))
         .map(|r| r.rows_affected() > 0)
         .unwrap_or(false)
 }
@@ -249,6 +264,7 @@ pub async fn remove_session(db: &Db, session_tag: &str) -> u64 {
         .bind(session_tag)
         .execute(db)
         .await
+        .inspect_err(|e| tracing::warn!(event = "remote_push_store_failed", op = "remove_session", error = %e))
         .map(|r| r.rows_affected())
         .unwrap_or(0)
 }
@@ -259,47 +275,59 @@ pub async fn remove_other_keys(db: &Db, vapid_key: &str) -> u64 {
         .bind(vapid_key)
         .execute(db)
         .await
+        .inspect_err(|e| tracing::warn!(event = "remote_push_store_failed", op = "remove_other_keys", error = %e))
         .map(|r| r.rows_affected())
         .unwrap_or(0)
 }
 
 /// Count one more 401/403; true when that makes the subscription gone.
-pub async fn note_auth_failure(db: &Db, id: &str) -> bool {
+/// `created_at` is the snapshot the send used, as for [`tombstone`].
+pub async fn note_auth_failure(db: &Db, id: &str, created_at: &str) -> bool {
     let n: Option<i64> = sqlx::query_scalar(
-        "UPDATE remote_push_subscriptions SET auth_failures = auth_failures + 1 WHERE id = ? RETURNING auth_failures",
+        "UPDATE remote_push_subscriptions SET auth_failures = auth_failures + 1 WHERE id = ? AND created_at = ? \
+         RETURNING auth_failures",
     )
     .bind(id)
+    .bind(created_at)
     .fetch_optional(db)
     .await
+    .inspect_err(|e| tracing::warn!(event = "remote_push_store_failed", op = "note_auth_failure", id = %id, error = %e))
     .ok()
     .flatten();
     n.is_some_and(|n| n >= MAX_AUTH_FAILURES)
 }
 
 /// Removed by the Host on its own: stop sending, keep a tombstone with the reason
-/// so the desktop can say why the device went (see the migration).
-pub async fn tombstone(db: &Db, id: &str, reason: &str, now: &str) {
-    let res = sqlx::query(
-        "UPDATE remote_push_subscriptions SET removed_at = ?, removed_reason = ? WHERE id = ? AND removed_at IS NULL",
+/// so the desktop can say why the device went (see the migration). Whether a row
+/// changed. `created_at` is the snapshot the send used: a revive since then
+/// restarted it, so a late answer for the old registration is a no-op.
+pub async fn tombstone(db: &Db, id: &str, created_at: &str, reason: &str, now: &str) -> bool {
+    sqlx::query(
+        "UPDATE remote_push_subscriptions SET removed_at = ?, removed_reason = ? \
+         WHERE id = ? AND created_at = ? AND removed_at IS NULL",
     )
     .bind(now)
     .bind(reason)
     .bind(id)
+    .bind(created_at)
     .execute(db)
-    .await;
-    if let Err(e) = res {
-        tracing::warn!(event = "remote_push_store_failed", op = "tombstone", id = %id, error = %e);
-    }
+    .await
+    .inspect_err(|e| tracing::warn!(event = "remote_push_store_failed", op = "tombstone", id = %id, error = %e))
+    .is_ok_and(|r| r.rows_affected() > 0)
 }
 
 /// Record a failed send; `error` must already be short and endpoint-free.
-pub async fn note_failure(db: &Db, id: &str, error: &str, now: &str) {
-    let res = sqlx::query("UPDATE remote_push_subscriptions SET last_error = ?, last_error_at = ? WHERE id = ?")
-        .bind(error)
-        .bind(now)
-        .bind(id)
-        .execute(db)
-        .await;
+/// `created_at` is the snapshot the send used, as for [`tombstone`].
+pub async fn note_failure(db: &Db, id: &str, created_at: &str, error: &str, now: &str) {
+    let res = sqlx::query(
+        "UPDATE remote_push_subscriptions SET last_error = ?, last_error_at = ? WHERE id = ? AND created_at = ?",
+    )
+    .bind(error)
+    .bind(now)
+    .bind(id)
+    .bind(created_at)
+    .execute(db)
+    .await;
     if let Err(e) = res {
         tracing::warn!(event = "remote_push_store_failed", op = "note_failure", id = %id, error = %e);
     }
@@ -428,7 +456,12 @@ pub(crate) mod tests {
         let id = upsert(&db, row(e), "t").await.unwrap();
         assert!(mark_removed(&db, &id, "t1").await);
         assert!(list(&db).await.unwrap().is_empty(), "no longer sent to");
-        assert_eq!(upsert(&db, NewRow { automatic: true, ..row(e) }, "t2").await, Err(UpsertError::Removed));
+        // The refusal is in the UPDATE itself, so a Remove landing between upsert's read
+        // and its write also stands; that gap cannot be forced in a single-threaded test.
+        let again = NewRow { p256dh: "k2", automatic: true, ..row(e) };
+        assert_eq!(upsert(&db, again, "t2").await, Err(UpsertError::Removed));
+        let s = by_id(&db, &id).await.unwrap();
+        assert_eq!((s.p256dh.as_str(), s.created_at.as_str(), s.removed_at.as_deref()), ("k", "t", Some("t1")), "unchanged");
         // The user turning it on again on the phone wins.
         assert_eq!(upsert(&db, row(e), "t3").await.unwrap(), id);
         assert_eq!(list(&db).await.unwrap().len(), 1);
@@ -470,9 +503,9 @@ pub(crate) mod tests {
         {
             let e = format!("https://fcm.googleapis.com/{i}");
             let id = upsert(&db, row(&e), "t").await.unwrap();
-            note_failure(&db, &id, "http 500", "t1").await;
-            note_auth_failure(&db, &id).await;
-            tombstone(&db, &id, reason, "t2").await;
+            note_failure(&db, &id, "t", "http 500", "t1").await;
+            note_auth_failure(&db, &id, "t").await;
+            assert!(tombstone(&db, &id, "t", reason, "t2").await);
             assert!(list(&db).await.unwrap().iter().all(|s| s.id != id));
             assert_eq!(upsert(&db, NewRow { automatic, ..row(&e) }, "t3").await.unwrap(), id);
             let back = by_id(&db, &id).await.unwrap();
@@ -481,6 +514,7 @@ pub(crate) mod tests {
                 (back.removed_at, back.removed_reason, back.last_error, back.last_error_at),
                 (None, None, None, None)
             );
+            assert_eq!(back.created_at, "t3", "a revive restarts the registration");
         }
         assert_eq!(list(&db).await.unwrap().len(), 3);
     }
@@ -489,15 +523,15 @@ pub(crate) mod tests {
     async fn a_tombstone_keeps_its_first_reason_and_time() {
         let db = mem_db().await;
         let id = upsert(&db, row("https://fcm.googleapis.com/x"), "t").await.unwrap();
-        tombstone(&db, &id, REMOVED_UNAUTHORIZED, "t1").await;
-        tombstone(&db, &id, REMOVED_GONE, "t2").await;
+        assert!(tombstone(&db, &id, "t", REMOVED_UNAUTHORIZED, "t1").await);
+        assert!(!tombstone(&db, &id, "t", REMOVED_GONE, "t2").await, "already removed");
         // A desktop remove on it changes nothing (it would restart the 7 days).
         assert!(!mark_removed(&db, &id, "t3").await);
         let s = by_id(&db, &id).await.unwrap();
         assert_eq!((s.removed_reason.as_deref(), s.removed_at.as_deref()), (Some(REMOVED_UNAUTHORIZED), Some("t1")));
         // An unknown id is a no-op, not an error.
-        tombstone(&db, "nope", REMOVED_GONE, "t4").await;
-        note_failure(&db, "nope", "network", "t4").await;
+        assert!(!tombstone(&db, "nope", "t", REMOVED_GONE, "t4").await);
+        note_failure(&db, "nope", "t", "network", "t4").await;
     }
 
     #[tokio::test]
@@ -510,12 +544,12 @@ pub(crate) mod tests {
             ids.push(upsert(&db, row(&format!("https://fcm.googleapis.com/{name}")), &format!("t{i}")).await.unwrap());
         }
         // Mixed offsets and fraction digits, as stored times come; "s" = one second past the cut.
-        tombstone(&db, &ids[1], REMOVED_GONE, "2026-12-29T12:00:00Z").await;
-        tombstone(&db, &ids[2], REMOVED_UNAUTHORIZED, "2026-12-24T19:00:00+07:00").await;
-        tombstone(&db, &ids[3], REMOVED_GONE, "2026-12-24T11:59:59Z").await;
-        tombstone(&db, &ids[4], REMOVED_GONE, "2026-12-21T12:00:00.123456789+00:00").await;
-        tombstone(&db, &ids[5], REMOVED_GONE, "2026-12-01T12:00:00Z").await;
-        tombstone(&db, &ids[6], REMOVED_GONE, "2026-12-01T11:59:59Z").await;
+        tombstone(&db, &ids[1], "t1", REMOVED_GONE, "2026-12-29T12:00:00Z").await;
+        tombstone(&db, &ids[2], "t2", REMOVED_UNAUTHORIZED, "2026-12-24T19:00:00+07:00").await;
+        tombstone(&db, &ids[3], "t3", REMOVED_GONE, "2026-12-24T11:59:59Z").await;
+        tombstone(&db, &ids[4], "t4", REMOVED_GONE, "2026-12-21T12:00:00.123456789+00:00").await;
+        tombstone(&db, &ids[5], "t5", REMOVED_GONE, "2026-12-01T12:00:00Z").await;
+        tombstone(&db, &ids[6], "t6", REMOVED_GONE, "2026-12-01T11:59:59Z").await;
         assert!(mark_removed(&db, &ids[7], "2025-11-21T12:00:00Z").await);
 
         let shown = overview_devices(&db, now).await.unwrap();
@@ -561,7 +595,7 @@ pub(crate) mod tests {
             upsert(&db, row(&format!("https://fcm.googleapis.com/{i}")), "t").await.unwrap();
         }
         let first = by_endpoint(&db, "https://fcm.googleapis.com/0").await.unwrap();
-        tombstone(&db, &first.id, REMOVED_GONE, "t1").await;
+        tombstone(&db, &first.id, &first.created_at, REMOVED_GONE, "t1").await;
         assert!(upsert(&db, row("https://fcm.googleapis.com/new"), "t").await.is_ok());
     }
 

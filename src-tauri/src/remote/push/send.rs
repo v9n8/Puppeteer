@@ -194,25 +194,31 @@ fn url_host(endpoint: &str) -> Option<String> {
 /// Record what a delivery attempt means for the stored subscription.
 /// A device the push service gave up on becomes a tombstone with the reason (not a
 /// delete), so the desktop can show why it stopped getting notifications.
+/// The removal and failure writes are keyed to `sub`'s registration: after the row
+/// was removed and revived (the phone subscribed again), an answer to an older send
+/// changes nothing. A delivery still marks the device: that endpoint did take the push.
 pub async fn apply_outcome(db: &Db, sub: &Subscription, outcome: &Outcome) {
     let now = chrono::Utc::now().to_rfc3339();
+    let (id, created_at) = (sub.id.as_str(), sub.created_at.as_str());
     match outcome {
         Outcome::Unauthorized => {
-            if store::note_auth_failure(db, &sub.id).await {
-                store::tombstone(db, &sub.id, store::REMOVED_UNAUTHORIZED, &now).await;
-                tracing::info!(event = "remote_push_subscription_unauthorized", id = %sub.id);
+            if store::note_auth_failure(db, id, created_at).await {
+                if store::tombstone(db, id, created_at, store::REMOVED_UNAUTHORIZED, &now).await {
+                    tracing::info!(event = "remote_push_subscription_unauthorized", id = %sub.id);
+                }
             } else {
-                store::note_failure(db, &sub.id, "unauthorized", &now).await;
+                store::note_failure(db, id, created_at, "unauthorized", &now).await;
             }
         }
-        Outcome::Delivered => store::mark_ok(db, &sub.id, &now).await,
+        Outcome::Delivered => store::mark_ok(db, id, &now).await,
         Outcome::Gone => {
-            store::tombstone(db, &sub.id, store::REMOVED_GONE, &now).await;
-            tracing::info!(event = "remote_push_subscription_gone", id = %sub.id);
+            if store::tombstone(db, id, created_at, store::REMOVED_GONE, &now).await {
+                tracing::info!(event = "remote_push_subscription_gone", id = %sub.id);
+            }
         }
         Outcome::Failed(reason) => {
             tracing::warn!(event = "remote_push_failed", id = %sub.id, host = ?url_host(&sub.endpoint), reason = %reason);
-            store::note_failure(db, &sub.id, &short_error(reason, &sub.endpoint), &now).await;
+            store::note_failure(db, id, created_at, &short_error(reason, &sub.endpoint), &now).await;
         }
     }
 }
@@ -365,6 +371,40 @@ mod tests {
         let removed = store::by_id(&db, &a.id).await.expect("kept as a tombstone");
         assert!(removed.removed);
         assert_eq!(removed.removed_reason.as_deref(), Some(store::REMOVED_UNAUTHORIZED));
+        assert!(store::list(&db).await.unwrap().is_empty());
+    }
+
+    /// Send A takes its snapshot, send B's `Gone` removes the device, the phone
+    /// re-subscribes, then A's answers arrive: they are about the old registration.
+    #[tokio::test]
+    async fn a_stale_answer_cannot_remove_a_revived_device() {
+        let db = mem_db().await;
+        let e = "https://fcm.googleapis.com/r";
+        store::upsert(&db, row(e), "t0").await.unwrap();
+        let a = store::by_endpoint(&db, e).await.unwrap();
+        apply_outcome(&db, &a, &classify(410)).await;
+        assert!(store::by_id(&db, &a.id).await.unwrap().removed);
+        assert_eq!(store::upsert(&db, store::NewRow { automatic: true, ..row(e) }, "t2").await.unwrap(), a.id);
+
+        apply_outcome(&db, &a, &classify(410)).await;
+        for _ in 0..store::MAX_AUTH_FAILURES {
+            apply_outcome(&db, &a, &classify(403)).await;
+        }
+        apply_outcome(&db, &a, &classify(500)).await;
+        // The old snapshot can no longer write, so `apply_outcome` has no removal to log.
+        assert!(!store::tombstone(&db, &a.id, &a.created_at, store::REMOVED_GONE, "t3").await);
+        let s = store::by_id(&db, &a.id).await.unwrap();
+        assert!(!s.removed, "still subscribed");
+        assert_eq!((s.removed_reason, s.auth_failures, s.last_error), (None, 0, None));
+        assert_eq!(s.created_at, "t2");
+        assert_eq!(store::list(&db).await.unwrap().len(), 1, "still sent to");
+
+        // A send begun after the revive still removes it.
+        let b = store::by_endpoint(&db, e).await.unwrap();
+        apply_outcome(&db, &b, &classify(410)).await;
+        let gone = store::by_id(&db, &a.id).await.unwrap();
+        assert!(gone.removed);
+        assert_eq!(gone.removed_reason.as_deref(), Some(store::REMOVED_GONE));
         assert!(store::list(&db).await.unwrap().is_empty());
     }
 }
