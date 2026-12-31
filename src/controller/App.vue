@@ -49,6 +49,7 @@ import { ControllerConnection, type AuthState, type ConnStatus, type SecretSourc
 import { HANDSHAKE_ALTERED_ERROR } from './gateRefusal'
 import { createRunStore } from './runStore'
 import { requestPasteFile, type PasteSaveResult } from './pasteFile'
+import { rejectNoticeKey } from './rejectNotice'
 import { DUPLICATE_REASON, IN_FLIGHT_REASON, createDraftIds, onDuplicateTurn, tagTurn } from './clientMsgId'
 import { readMarkCmd } from './readMark'
 import * as tokenStore from './sessionTokenStore'
@@ -759,6 +760,8 @@ function hostRejectedNotice(reason: string | null | undefined): string {
   if (reason === 'connection_lost' || reason === 'disconnected') return t('controller.app.connectionLost')
   if (reason === IN_FLIGHT_REASON) return t('controller.app.inFlight')
   if (reason === 'mirrored_fork_required') return t('controller.app.mirroredForkRequired')
+  const own = rejectNoticeKey(reason)
+  if (own) return t(own)
   return reason === 'permission_mode_not_allowed'
     ? t('controller.app.permissionModeRefused')
     : reason

@@ -335,6 +335,7 @@ pub async fn handle(ctx: &Arc<HandlerCtx>, cmd: CmdPayload) {
     if let Some(rid) = run_id.as_deref() {
         if !ctx.may_touch(rid).await {
             reject(ctx, action, run_id.as_deref(), RejectReason::WrongRun).await;
+            command_ack(ctx, &cmd, false, Some(RejectReason::WrongRun.as_str())).await;
             return;
         }
     }
@@ -347,6 +348,7 @@ pub async fn handle(ctx: &Arc<HandlerCtx>, cmd: CmdPayload) {
         if !rl.allow(action, Instant::now()) {
             drop(rl);
             reject(ctx, action, run_id.as_deref(), RejectReason::RateLimited).await;
+            command_ack(ctx, &cmd, false, Some(RejectReason::RateLimited.as_str())).await;
             return;
         }
     }

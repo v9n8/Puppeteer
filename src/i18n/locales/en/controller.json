@@ -6,7 +6,14 @@
     "hostRejectedReason": "Host rejected the command: {reason}",
     "permissionModeRefused": "Bypass and Don't ask can only be used at the host computer. Pick another permission mode.",
     "inFlight": "The previous message is still being sent. Wait a moment, then try again.",
-    "mirroredForkRequired": "This session is synced from the CLI. Open Puppeteer on the desktop and fork it to continue."
+    "mirroredForkRequired": "This session is synced from the CLI. Open Puppeteer on the desktop and fork it to continue.",
+    "reject": {
+      "tooLarge": "The images are too large: up to 10 MB each and 24 MB per message.",
+      "badMime": "Only PNG, JPEG, GIF and WebP images can be attached.",
+      "tooManyImages": "Too many images: up to 20 per message.",
+      "rateLimited": "Sending too fast. Try again in a minute.",
+      "malformed": "The host could not take this message. Check the Session on the computer, then try again."
+    }
   },
   "planBar": {
     "noPlanData": "no plan data",

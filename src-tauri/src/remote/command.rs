@@ -219,8 +219,13 @@ pub enum RejectReason {
     /// Always (allow_always / deny_always) where the desktop has none: a bare
     /// MCP, AskUserQuestion or ExitPlanMode prompt, a once-only or a broker prompt.
     RememberNotAllowed,
-    /// `save_pasted_text`: the text is over the paste file's size cap.
+    /// `save_pasted_text`: the text is over the paste file's size cap; or an
+    /// image attachment is over the per-image or per-turn cap.
     TooLarge,
+    /// An attachment is not one of the image types the engines accept.
+    BadMime,
+    /// More image attachments than one turn may carry.
+    TooManyImages,
     /// A launch or selection in a mode a paired device may not use
     /// ([`crate::remote::permission_ceiling`]).
     PermissionModeNotAllowed,
@@ -245,6 +250,8 @@ impl RejectReason {
             RejectReason::NotFound => "not_found",
             RejectReason::RememberNotAllowed => "remember_not_allowed",
             RejectReason::TooLarge => "too_large",
+            RejectReason::BadMime => "bad_mime",
+            RejectReason::TooManyImages => "too_many_images",
             RejectReason::PermissionModeNotAllowed => "permission_mode_not_allowed",
             RejectReason::InFlight => "in_flight",
             RejectReason::MirroredForkRequired => crate::runs::mirrored_guard::MIRRORED_FORK_REQUIRED_CODE,

@@ -7,9 +7,10 @@
  * file reference (sent in `mentions`, which the Host backticks into the prompt —
  * the model reads it like the desktop's "Attached files:" list).
  *
- * The Host's run gate can drop the command with only a notice and no ack, so a
- * missing ack after {@link PASTE_ACK_TIMEOUT_MS} is a failure: the caller puts
- * the text back into the draft so nothing pasted is lost.
+ * A Host gate (the allow-list, or an older Host's run gate) can drop the command
+ * with only a notice and no ack, so a missing ack after {@link PASTE_ACK_TIMEOUT_MS}
+ * is a failure: the caller puts the text back into the draft so nothing pasted
+ * is lost.
  */
 import { shouldPasteAsFile, type PasteAsFileSetting } from '../lib/pasteAsFile.ts'
 import type { CmdPayload } from './protocol.ts'
