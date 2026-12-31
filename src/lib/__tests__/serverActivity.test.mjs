@@ -9,6 +9,7 @@ import {
   commandOutcome,
   formatCommandDuration,
   hasMore,
+  pageCursor,
   projectLabel,
   sessionTarget,
 } from '../serverActivity.ts'
@@ -41,6 +42,15 @@ test('appendPage keeps the order and drops rows already shown', () => {
   assert.deepEqual(appendPage([a, b], [b, c]), [a, b, c])
   assert.deepEqual(appendPage([], [a]), [a])
   assert.deepEqual(appendPage([a], []), [a])
+})
+
+test('pageCursor: the time and id of the last row shown, none before the first page', () => {
+  const rows = [
+    { id: 'b', created_at: '2026-12-01T00:00:02.000Z' },
+    { id: 'a', created_at: '2026-12-01T00:00:02.000Z' },
+  ]
+  assert.deepEqual(pageCursor(rows), { before: '2026-12-01T00:00:02.000Z', beforeId: 'a' })
+  assert.equal(pageCursor([]), null)
 })
 
 test('hasMore: only a full page can have more', () => {

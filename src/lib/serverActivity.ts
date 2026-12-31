@@ -34,6 +34,12 @@ export function appendPage<T extends { id: string }>(shown: readonly T[], page: 
   return [...shown, ...page.filter((row) => !seen.has(row.id))]
 }
 
+/** Where the next page starts: after the last row shown. The id splits rows of one millisecond. */
+export function pageCursor(shown: readonly { id: string; created_at: string }[]): { before: string; beforeId: string } | null {
+  const last = shown[shown.length - 1]
+  return last ? { before: last.created_at, beforeId: last.id } : null
+}
+
 /** Only a full page can have older rows behind it. */
 export function hasMore(page: readonly unknown[], limit = ACTIVITY_PAGE): boolean {
   return page.length > 0 && page.length >= limit

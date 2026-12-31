@@ -204,12 +204,20 @@ export const useServersStore = defineStore('servers', () => {
     return invoke<ServerProject[]>('list_server_projects', { serverId })
   }
 
-  /** The server's `vps_run` log, newest first; `before` = the last shown row's `created_at`. */
+  /**
+   * The server's `vps_run` log, newest first. `before` / `beforeId` = the last shown row's
+   * `created_at` / `id` (`pageCursor`); both are needed so rows of one millisecond are not skipped.
+   */
   async function listCommands(
     serverId: string,
-    opts: { limit?: number; before?: string | null } = {},
+    opts: { limit?: number; before?: string | null; beforeId?: string | null } = {},
   ): Promise<ServerCommand[]> {
-    return invoke<ServerCommand[]>('list_server_commands', { serverId, limit: opts.limit ?? null, before: opts.before ?? null })
+    return invoke<ServerCommand[]>('list_server_commands', {
+      serverId,
+      limit: opts.limit ?? null,
+      before: opts.before ?? null,
+      beforeId: opts.beforeId ?? null,
+    })
   }
 
   /** Map a server to a project under a role (empty role → 'production'). */

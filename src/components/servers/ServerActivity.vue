@@ -15,6 +15,7 @@ import {
   commandOutcome,
   formatCommandDuration,
   hasMore,
+  pageCursor,
   projectLabel,
   sessionTarget,
 } from '@/lib/serverActivity'
@@ -53,12 +54,12 @@ async function load(id: string) {
 
 async function loadMore() {
   const id = props.serverId
-  const last = rows.value[rows.value.length - 1] as ServerCommand | undefined
-  if (!last || loadingMore.value) return
+  const cursor = pageCursor(rows.value)
+  if (!cursor || loadingMore.value) return
   loadingMore.value = true
   error.value = null
   try {
-    const page = await store.listCommands(id, { limit: ACTIVITY_PAGE, before: last.created_at })
+    const page = await store.listCommands(id, { limit: ACTIVITY_PAGE, ...cursor })
     if (id !== props.serverId) return
     rows.value = appendPage(rows.value, page)
     more.value = hasMore(page)

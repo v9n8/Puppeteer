@@ -35,34 +35,67 @@ pub async fn list_server_commands(
     server_id: String,
     limit: Option<i64>,
     before: Option<String>,
+    before_id: Option<String>,
 ) -> Result<Vec<ServerCommand>, String> {
-    server_commands(db.inner(), &server_id, limit, before.as_deref()).await
+    let (before, before_id) = (before.as_deref(), before_id.as_deref());
+    server_commands(db.inner(), &server_id, limit, before, before_id).await
 }
 
-/// Newest first; `before` is the `created_at` of the last row already shown (exclusive, blank =
-/// none). The id breaks a tie of the same millisecond so the order is stable.
+/// Longest cursor part accepted; real values are an ISO time and a UUID.
+const MAX_CURSOR_LEN: usize = 128;
+
+/// One server's rows, newest first: `$filter` narrows them, `$limit` names the LIMIT parameter.
+macro_rules! list_sql {
+    ($filter:literal, $limit:literal) => {
+        concat!(
+            "SELECT c.id, c.server_id, c.project_id, p.name AS project_name, c.run_id, c.source, \
+             c.command, c.exit_code, c.ok, c.duration_ms, c.output_tail, c.created_at \
+             FROM server_commands c \
+             LEFT JOIN projects p ON p.id = c.project_id AND p.deleted_at IS NULL \
+             WHERE c.server_id = ?1",
+            $filter,
+            " ORDER BY c.created_at DESC, c.id DESC LIMIT ",
+            $limit
+        )
+    };
+}
+
+const FIRST_PAGE_SQL: &str = list_sql!("", "?2");
+
+/// A separate statement (not `?2 IS NULL OR ...`) so the `created_at` bound reaches the index
+/// seek. `c.id < NULL` is never true, so a cursor without an id skips the whole tie.
+const NEXT_PAGE_SQL: &str = list_sql!(
+    " AND c.created_at <= ?2 AND (c.created_at < ?2 OR c.id < ?3)",
+    "?4"
+);
+
+/// Newest first; the cursor is the `created_at` and `id` of the last row already shown
+/// (exclusive, blank = none). Two sessions can log in the same millisecond, so the id breaks the
+/// tie in the order and in the cursor: a page edge between such rows neither skips nor repeats one.
+/// Without `before_id`, every row of that `created_at` counts as shown.
 pub(crate) async fn server_commands(
     db: &Db,
     server_id: &str,
     limit: Option<i64>,
     before: Option<&str>,
+    before_id: Option<&str>,
 ) -> Result<Vec<ServerCommand>, String> {
     let limit = limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
     let before = before.filter(|b| !b.trim().is_empty());
-    let rows = sqlx::query(
-        "SELECT c.id, c.server_id, c.project_id, p.name AS project_name, c.run_id, c.source, c.command, \
-         c.exit_code, c.ok, c.duration_ms, c.output_tail, c.created_at \
-         FROM server_commands c \
-         LEFT JOIN projects p ON p.id = c.project_id AND p.deleted_at IS NULL \
-         WHERE c.server_id = ?1 AND (?2 IS NULL OR c.created_at < ?2) \
-         ORDER BY c.created_at DESC, c.id DESC LIMIT ?3",
-    )
-    .bind(server_id)
-    .bind(before)
-    .bind(limit)
-    .fetch_all(db)
-    .await
-    .map_err(|e| e.to_string())?;
+    let before_id = before_id.filter(|b| !b.trim().is_empty());
+    let too_long = |v: Option<&str>| v.is_some_and(|v| v.len() > MAX_CURSOR_LEN);
+    if too_long(before) || too_long(before_id) {
+        return Err("invalid activity cursor".into());
+    }
+    let query = match before {
+        None => sqlx::query(FIRST_PAGE_SQL).bind(server_id).bind(limit),
+        Some(before) => sqlx::query(NEXT_PAGE_SQL)
+            .bind(server_id)
+            .bind(before)
+            .bind(before_id)
+            .bind(limit),
+    };
+    let rows = query.fetch_all(db).await.map_err(|e| e.to_string())?;
     Ok(rows
         .iter()
         .map(|row| ServerCommand {
