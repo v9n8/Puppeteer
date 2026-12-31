@@ -74,7 +74,7 @@
   },
   "otp": {
     "title": "Enter password or code",
-    "subtitle": "Type your remote master password, or the one-time code shown on your Puppeteer host, to finish connecting.",
+    "subtitle": "Enter the pairing code shown on your computer, or your master password.",
     "host": "host {fp}…",
     "placeholder": "Password or code",
     "connecting": "Connecting…",

@@ -27,7 +27,7 @@
     "masterPassword": "Mật khẩu chính",
     "set": "(đã đặt)",
     "masterPasswordReplace": "Nhập mật khẩu mới để thay thế mật khẩu hiện tại",
-    "masterPasswordSet": "Đặt mật khẩu để bỏ qua OTP mỗi lần",
+    "masterPasswordSet": "Tuỳ chọn: đăng nhập từ trình duyệt mà không cần QR",
     "masterPasswordHint": "Nhập mật khẩu này trên điện thoại thay cho mã OTP. Lưu trong keychain của hệ điều hành. Cố định — chỉ dùng nếu bạn là người dùng duy nhất. Đổi hoặc xoá mật khẩu sẽ đăng xuất mọi thiết bị đã đăng nhập.",
     "legacySalt": "Chấp nhận trang điều khiển cũ",
     "legacySaltHint": "Trang web controller cũ đăng nhập bằng salt mà mọi Puppeteer dùng chung trước khi mỗi máy có salt riêng. Mục này nay mặc định tắt, nên trang như vậy bị từ chối cho tới khi được tải lại. Chỉ bật khi bạn vẫn cần dùng trang cũ. Relay vẫn có thể bỏ salt của máy khỏi lời mời đăng nhập; khi đó máy này từ chối lần đăng nhập ấy.",
@@ -45,7 +45,7 @@
       "failed": "Không kết nối được: {error}"
     },
     "hostLabel": "host: {id}",
-    "perRunHint": "Kết nối điều khiển từ xa giờ được tạo theo từng run: mở một run và nhấn nút {remote} trên thanh công cụ để tạo link. Nhập {masterPassword} (nếu đã đặt) hoặc mã OTP trên điện thoại để kết nối.",
+    "perRunHint": "Ghép điện thoại từ chấm Remote ở thanh bên, hoặc bằng nút \"Ghép điện thoại\". Trên điện thoại, nhập mã ghép đôi hiện trên máy tính này, hoặc mật khẩu chính nếu bạn đã đặt.",
     "remote": "Remote",
     "masterPasswordInline": "mật khẩu chính",
     "auditLog": "Nhật ký kiểm toán",
@@ -208,13 +208,9 @@
     "cannotDeriveController": "Không xác định được địa chỉ controller từ relay URL. Sao chép các trường dưới đây và dán vào controller thủ công.",
     "copied": "Đã sao chép!",
     "copyFields": "Sao chép các trường",
-    "enterMasterOnPhone": "Nhập {masterPassword} trên điện thoại để kết nối. (Đặt mật khẩu ở Cài đặt → Remote Control.)",
-    "masterPassword": "mật khẩu chính",
-    "connecting": "Điện thoại đang kết nối…",
-    "enterMasterToFinish": "Nhập mật khẩu chính trên điện thoại để hoàn tất.",
     "connectedLive": "Đang kết nối — điều khiển trực tiếp",
     "phoneControlling": "Điện thoại đã ghép và điều khiển được mọi run. Đóng cửa sổ này không ngắt kết nối.",
-    "idleExpiry": "Kết nối hết hạn nếu không thao tác trong ~{time}",
+    "idleExpiry": "Tự hết hạn nếu không thao tác ({time})",
     "stopControl": "Dừng điều khiển",
     "authFailed": "Xác thực thất bại",
     "attemptsLeft": "Còn {count} lần thử",
@@ -228,7 +224,40 @@
     "enableNow": "Bật Remote Control",
     "openSettings": "Mở Cài đặt",
     "expiresIn": "Hết hạn sau {n} giây",
-    "qrRenderFailed": "Không vẽ được mã QR"
+    "qrRenderFailed": "Không vẽ được mã QR",
+    "pairingCode": "Mã ghép đôi",
+    "codeAria": "Mã ghép đôi {digits}",
+    "codeExpiresIn": "Còn {time}",
+    "codeExpired": "Mã đã hết hạn. Hãy tạo link mới.",
+    "orMasterPassword": "Hoặc nhập mật khẩu chính trên điện thoại.",
+    "codeWillShow": "Khi điện thoại mở link, mã ghép đôi sẽ hiện ở đây. Nhập mã đó trên điện thoại.",
+    "steps": {
+      "label": "Các bước ghép đôi",
+      "scan": "Quét QR",
+      "enter": "Nhập mã",
+      "done": "Xong"
+    },
+    "reason": {
+      "badOtp": "Mã hoặc mật khẩu sai",
+      "locked": "Hết lượt hoặc mã đã hết hạn",
+      "unknown": "Điện thoại không đăng nhập được."
+    },
+    "idleLeft": {
+      "days": "còn {d} ngày {h} giờ",
+      "hours": "còn {h} giờ {m} phút",
+      "minutes": "còn {m} phút"
+    },
+    "pairedIdle": "Đã ghép một điện thoại. Điện thoại đăng nhập không cần mã ({time}).",
+    "pairAnother": "Ghép điện thoại khác",
+    "live": {
+      "codeShown": "Mã ghép đôi đã hiện. Nhập mã trên điện thoại.",
+      "paired": "Đã ghép một điện thoại."
+    },
+    "confirmPairAnother": {
+      "title": "Ghép điện thoại khác?",
+      "message": "Ghép điện thoại mới sẽ đăng xuất điện thoại đã ghép.",
+      "confirmLabel": "Ghép điện thoại"
+    }
   },
   "push": {
     "title": "Thông báo điện thoại",

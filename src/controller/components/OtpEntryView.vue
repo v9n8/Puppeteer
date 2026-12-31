@@ -11,6 +11,7 @@ import { useI18n } from 'vue-i18n'
 import { KeyRound, ShieldCheck } from 'lucide-vue-next'
 import { Button, Spinner } from '@/components/ui'
 import { enterUnlessIme } from '@/lib/imeKey'
+import { pairingSecret } from '../pairingSecret'
 
 const { t } = useI18n()
 
@@ -42,7 +43,7 @@ function onInput(e: Event): void {
 
 function submit(): void {
   if (!canSubmit.value) return
-  emit('otp', code.value.trim())
+  emit('otp', pairingSecret(code.value))
 }
 
 // Clear the field after a failed attempt so the user can retype cleanly.

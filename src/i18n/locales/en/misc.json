@@ -98,7 +98,7 @@
     "agentStopped": "Not running — check the relay settings",
     "controller": "A phone / web controller is signed in",
     "nobody": "No controller connected",
-    "pair": "Pair a device",
+    "pair": "Pair a phone",
     "settings": "Remote Control settings",
     "disconnect": "Disconnect and sign out",
     "disconnectHint": "A phone / web controller is driving this app through Remote Control. Disconnecting cuts it off now and signs it out: it has to sign in again with the master password or a pairing code. To keep it out, change the master password.",

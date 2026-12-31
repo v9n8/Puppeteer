@@ -74,7 +74,7 @@
   },
   "otp": {
     "title": "Nhập mật khẩu hoặc mã",
-    "subtitle": "Nhập mật khẩu master từ xa của bạn, hoặc mã một lần hiển thị trên host Puppeteer, để hoàn tất kết nối.",
+    "subtitle": "Nhập mã ghép đôi hiện trên máy tính, hoặc mật khẩu chính.",
     "host": "host {fp}…",
     "placeholder": "Mật khẩu hoặc mã",
     "connecting": "Đang kết nối…",

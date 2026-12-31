@@ -165,7 +165,7 @@ const PAUSED_WHILE_HIDDEN = [
   'components/sessions/useRunSubagents.ts',
   'components/sessions/useSubagentTranscript.ts',
   'components/remote/RemotePushSettings.vue',
-  'components/remote/RemoteSessionModal.vue',
+  'components/remote/RemotePairingPanel.vue',
   'views/StatsView.vue',
   'views/PrInboxView.vue',
 ]

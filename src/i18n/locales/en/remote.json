@@ -27,7 +27,7 @@
     "masterPassword": "Master password",
     "set": "(set)",
     "masterPasswordReplace": "Enter a new password to replace the current one",
-    "masterPasswordSet": "Set a password to skip the OTP each time",
+    "masterPasswordSet": "Optional: sign in from a browser without the QR",
     "masterPasswordHint": "Enter it on your phone instead of the OTP code. Stored in the OS keychain. Fixed — only use it if you are the sole user. Changing or clearing it signs out every device signed in so far.",
     "legacySalt": "Accept old controller pages",
     "legacySaltHint": "Old web controller pages sign in with the salt every Puppeteer shared before each device got its own. This is now off by default, so such a page is refused until it is reloaded. Turn it on only if you still need one. A relay can still remove this device's salt from the offer; this machine then refuses that sign-in.",
@@ -45,7 +45,7 @@
       "failed": "Could not connect: {error}"
     },
     "hostLabel": "host: {id}",
-    "perRunHint": "Remote sessions are now created per run: open a run and click the {remote} button in the toolbar to generate a link. Enter your {masterPassword} (if set) or the OTP code on your phone to connect.",
+    "perRunHint": "Pair a phone from the Remote dot in the sidebar, or with the \"Pair a phone\" button. On the phone, enter the pairing code shown on this computer, or your master password if you set one.",
     "remote": "Remote",
     "masterPasswordInline": "master password",
     "auditLog": "Audit log",
@@ -208,13 +208,9 @@
     "cannotDeriveController": "Could not determine the controller address from the relay URL. Copy the fields below and paste them into the controller manually.",
     "copied": "Copied!",
     "copyFields": "Copy fields",
-    "enterMasterOnPhone": "Enter the {masterPassword} on your phone to connect. (Set a password in Settings → Remote Control.)",
-    "masterPassword": "master password",
-    "connecting": "Phone is connecting…",
-    "enterMasterToFinish": "Enter the master password on your phone to finish.",
     "connectedLive": "Connected — live control",
     "phoneControlling": "Your phone is paired and can drive any run. Closing this modal will not disconnect.",
-    "idleExpiry": "Session expires if idle for ~{time}",
+    "idleExpiry": "Ends if left idle ({time})",
     "stopControl": "Stop control",
     "authFailed": "Authentication failed",
     "attemptsLeft": "{count} attempts left",
@@ -228,7 +224,40 @@
     "enableNow": "Enable Remote Control",
     "openSettings": "Open Settings",
     "expiresIn": "Expires in {n}s",
-    "qrRenderFailed": "Could not render the QR code"
+    "qrRenderFailed": "Could not render the QR code",
+    "pairingCode": "Pairing code",
+    "codeAria": "Pairing code {digits}",
+    "codeExpiresIn": "Expires in {time}",
+    "codeExpired": "The code expired. Create a new link.",
+    "orMasterPassword": "Or enter your master password on the phone.",
+    "codeWillShow": "When your phone opens the link, a pairing code shows here. Type it on the phone.",
+    "steps": {
+      "label": "Pairing steps",
+      "scan": "Scan the QR",
+      "enter": "Enter the code",
+      "done": "Done"
+    },
+    "reason": {
+      "badOtp": "Wrong code or password",
+      "locked": "Out of attempts or the code expired",
+      "unknown": "The phone could not sign in."
+    },
+    "idleLeft": {
+      "days": "{d} d {h} h left",
+      "hours": "{h} h {m} min left",
+      "minutes": "{m} min left"
+    },
+    "pairedIdle": "A phone is paired. It signs in without a code ({time}).",
+    "pairAnother": "Pair another phone",
+    "live": {
+      "codeShown": "Pairing code shown. Type it on your phone.",
+      "paired": "A phone is paired."
+    },
+    "confirmPairAnother": {
+      "title": "Pair another phone?",
+      "message": "Pairing a new phone signs out the paired one.",
+      "confirmLabel": "Pair a phone"
+    }
   },
   "push": {
     "title": "Phone notifications",

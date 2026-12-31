@@ -52,7 +52,7 @@ export interface RemoteStatus {
   subscribed_run_ids: string[]
   /** Whether a controller has completed the OTP handshake. */
   session_authenticated: boolean
-  /** Unix seconds at which the idle session token expires (sliding 3h). */
+  /** Unix seconds at which the idle session token expires (sliding 7 days). */
   session_idle_expires_at: number | null
 }
 
