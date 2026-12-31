@@ -3,7 +3,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { findBannedTerms, findEnglishWords } from '../../../scripts/i18n-glossary.mjs'
+import { findBannedTerms, findEnglishWords, findMisspellings } from '../../../scripts/i18n-glossary.mjs'
 
 const GLOSSARY = {
   terms: [
@@ -91,6 +91,10 @@ test('the shipped glossary lists every N4 term and only well-formed entries', ()
   assert.deepEqual(findEnglishWords('History ({n})', glossary, 'run.archive.tabHistory'), [
     { word: 'History', use: 'Lịch sử' },
   ])
+  for (const e of glossary.spelling) {
+    assert.ok(e.word && e.use && e.word !== e.use, `spelling entry needs word, use: ${JSON.stringify(e)}`)
+  }
+  assert.deepEqual(findMisspellings('Hủy', glossary), [{ word: 'Hủy', use: 'Huỷ' }])
 })
 
 const ENGLISH = {
@@ -129,4 +133,34 @@ test('an allow entry exempts its phrase only in its own key', () => {
     { word: 'login', use: 'Đăng nhập' },
     { word: 'Login', use: 'Đăng nhập' },
   ])
+})
+
+const SPELLING = {
+  spelling: [
+    { word: 'hủy', use: 'huỷ' },
+    { word: 'xóa', use: 'xoá' },
+  ],
+}
+
+const findSp = (message) => findMisspellings(message, SPELLING)
+
+test('reports an old spelling with the agreed form in the same case', () => {
+  assert.deepEqual(findSp('Xóa'), [{ word: 'Xóa', use: 'Xoá' }])
+  assert.deepEqual(findSp('Đã xóa'), [{ word: 'xóa', use: 'xoá' }])
+  assert.deepEqual(findSp('HỦY'), [{ word: 'HỦY', use: 'HUỶ' }])
+})
+
+test('the agreed spelling itself is fine', () => {
+  assert.deepEqual(findSp('Huỷ'), [])
+  assert.deepEqual(findSp('xoá hết'), [])
+})
+
+test('only whole words count', () => {
+  assert.deepEqual(findSp('thủy'), [])
+  assert.deepEqual(findSp('Thủy điện'), [])
+  assert.deepEqual(findSp('Đã hủy.'), [{ word: 'hủy', use: 'huỷ' }])
+})
+
+test('decomposed (NFD) text matches like composed text', () => {
+  assert.deepEqual(findSp('Xóa'.normalize('NFD')), [{ word: 'Xóa', use: 'Xoá' }])
 })

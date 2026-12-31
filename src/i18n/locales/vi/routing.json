@@ -48,7 +48,7 @@
     "codexUnknown": "Không có model Codex nào đang bật, hoặc Codex chưa liệt kê model (Cài đặt › Model): các ô Codex chỉ giữ nguyên hoặc xoá. Nếu mọi model Codex đều tắt, giữ ô Codex có ghi model sẽ khiến Lưu bị từ chối.",
     "edit": "Sửa",
     "save": "Lưu",
-    "cancel": "Hủy",
+    "cancel": "Huỷ",
     "discardTitle": "Bỏ thay đổi?",
     "discardMessage": "Các ô bạn đã đổi trong lần sửa này sẽ mất.",
     "discard": "Bỏ thay đổi",

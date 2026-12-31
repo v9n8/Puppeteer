@@ -152,9 +152,9 @@
     "adding": "Đang thêm…",
     "accountAdded": "Đã thêm tài khoản",
     "accountUpdated": "Đã cập nhật tài khoản",
-    "accountDeleted": "Đã xóa tài khoản",
-    "deleteTitle": "Xóa tài khoản GitHub",
-    "deleteMessage": "Xóa tài khoản GitHub này? Các Project liên kết với nó sẽ bị hủy liên kết."
+    "accountDeleted": "Đã xoá tài khoản",
+    "deleteTitle": "Xoá tài khoản GitHub",
+    "deleteMessage": "Xoá tài khoản GitHub này? Các Project liên kết với nó sẽ bị huỷ liên kết."
   },
   "gitlab": {
     "title": "Tài khoản GitLab",
@@ -174,8 +174,8 @@
     "commitEmailLabel": "Email commit",
     "tokenLabel": "Token truy cập cá nhân",
     "adding": "Đang thêm…",
-    "deleteTitle": "Xóa tài khoản GitLab",
-    "deleteMessage": "Xóa tài khoản GitLab này? Các Project liên kết với nó sẽ bị hủy liên kết."
+    "deleteTitle": "Xoá tài khoản GitLab",
+    "deleteMessage": "Xoá tài khoản GitLab này? Các Project liên kết với nó sẽ bị huỷ liên kết."
   },
   "claude": {
     "login": "Đăng nhập",
@@ -189,7 +189,7 @@
     "waitingLogin": "đang chờ đăng nhập…",
     "validReady": "Hợp lệ",
     "validNeedsLogin": "Chưa đăng nhập — bấm Đăng nhập để xác thực",
-    "deleteTitle": "Xóa tài khoản Claude",
+    "deleteTitle": "Xoá tài khoản Claude",
     "deleteMessage": "Thao tác này gỡ tài khoản khỏi Puppeteer và bỏ liên kết khỏi mọi Project. Đăng nhập ~/.claude toàn cục không bị ảnh hưởng.",
     "status": {
       "unknown": "Chưa rõ",
@@ -229,7 +229,7 @@
     "codexBalanceTitle": "Tự cân bằng mặc định Codex",
     "codexBalanceHint": "Tự trỏ tài khoản Codex mặc định sang tài khoản sẵn sàng còn dư quota nhiều nhất so với thời gian còn lại trước khi đặt lại (xét cả cửa sổ 5 giờ và tuần). Run Codex mới (không gán cứng cho Project hay tài khoản) sẽ theo mặc định này; run đang chạy/tiếp tục vẫn giữ tài khoản cũ. Không bao giờ chọn đăng nhập Codex dùng chung.",
     "setDefaultFailed": "Không đặt được tài khoản mặc định.",
-    "deleteFailed": "Không xóa được tài khoản.",
+    "deleteFailed": "Không xoá được tài khoản.",
     "add": {
       "title": "Thêm tài khoản",
       "stepType": "Loại",
@@ -564,7 +564,7 @@
     "allow": "Cho phép dùng {id}",
     "unsaved": "Chưa lưu",
     "changes": "{n} thay đổi chưa lưu",
-    "cancel": "Hủy",
+    "cancel": "Huỷ",
     "saveTip": "Lưu ({mod}S)",
     "saved": "Đã lưu thay đổi model",
     "projectLine": "Mỗi Project có thể chỉ cho dùng một phần các model khả dụng, ở",

@@ -1,5 +1,5 @@
 {
-  "about": "Terms the Vietnamese UI keeps in English. scripts/check-i18n-messages.mjs reports every vi message that uses a banned translation. Matching ignores case and only hits whole words. 'ignore' lists longer phrases that contain a banned word but mean something else (phiên bản = version); they never count. 'allow' exempts one phrase in one message on purpose: { key: '<namespace>.<dotted.key>', phrase, reason }, where phrase is the banned word itself or a longer phrase around it. Only list a banned word here when it is clearly a translation of the term: generic words such as 'lệnh', 'công cụ', 'vấn đề', 'điều hướng' or 'trích' are left out on purpose. 'english' lists English UI words that are NOT glossary terms, so the vi locale must translate them: { word, use, ignore? }. Matching ignores case, only hits whole words, and skips `code`, {placeholders} and words glued to - : . / (paths, CLI flags, scopes). 'ignore' lists longer phrases (brand or product names such as Google Calendar) that contain the word and stay as they are. 'allow' entries exempt English words too (CLI commands, literal text Puppeteer sends).",
+  "about": "Terms the Vietnamese UI keeps in English. scripts/check-i18n-messages.mjs reports every vi message that uses a banned translation. Matching ignores case and only hits whole words. 'ignore' lists longer phrases that contain a banned word but mean something else (phiên bản = version); they never count. 'allow' exempts one phrase in one message on purpose: { key: '<namespace>.<dotted.key>', phrase, reason }, where phrase is the banned word itself or a longer phrase around it. Only list a banned word here when it is clearly a translation of the term: generic words such as 'lệnh', 'công cụ', 'vấn đề', 'điều hướng' or 'trích' are left out on purpose. 'english' lists English UI words that are NOT glossary terms, so the vi locale must translate them: { word, use, ignore? }. Matching ignores case, only hits whole words, and skips `code`, {placeholders} and words glued to - : . / (paths, CLI flags, scopes). 'ignore' lists longer phrases (brand or product names such as Google Calendar) that contain the word and stay as they are. 'allow' entries exempt English words too (CLI commands, literal text Puppeteer sends). 'spelling' lists Vietnamese words with one agreed spelling: { word, use }; a vi message holding 'word' (any case, whole word, NFC) is reported with 'use' in the same case.",
   "terms": [
     { "term": "Session", "banned": ["phiên"], "ignore": ["phiên bản", "phiên dịch", "phiên âm"] },
     { "term": "Project", "banned": ["dự án"] },
@@ -100,5 +100,11 @@
     { "key": "prInbox.autoDone.label", "phrase": "Done", "reason": "the Done flag's own name: default flags show as stored, in English, in every UI language" },
     { "key": "prInbox.autoDone.hint", "phrase": "Done", "reason": "the Done flag's own name: default flags show as stored, in English, in every UI language" },
     { "key": "prInbox.autoDone.applied", "phrase": "Done", "reason": "the Done flag's own name: default flags show as stored, in English, in every UI language" }
+  ],
+  "spelling": [
+    { "word": "hủy", "use": "huỷ" },
+    { "word": "xóa", "use": "xoá" },
+    { "word": "khóa", "use": "khoá" },
+    { "word": "hóa", "use": "hoá" }
   ]
 }

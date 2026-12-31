@@ -22,7 +22,7 @@
   "details": "Chi tiết",
   "agentSays": "Lời agent tự mô tả (Puppeteer chưa kiểm):",
   "whyAsk": "Vì sao phải hỏi",
-  "hintQuestions": "↑↓ Chọn · ←→ Điều hướng · ↵ Tiếp · Esc Hủy",
+  "hintQuestions": "↑↓ Chọn · ←→ Điều hướng · ↵ Tiếp · Esc Huỷ",
   "hintPlan": "↵ Phê duyệt · Esc Tiếp tục lập kế hoạch",
   "next": "Tiếp",
   "submit": "Gửi",
@@ -36,7 +36,7 @@
   "allow": "Cho phép",
   "allowShape": "Cho phép trong run này",
   "allowShapeTitle": "Cho phép ngay, và tự cho phép lại đúng lệnh này trong run này (chỉ khác số)",
-  "broadScopeWarning": "\"Luôn cho phép\" ở đây áp dụng cho toàn bộ server Google — Drive, Gmail và Calendar, gồm cả gửi mail và xóa file vĩnh viễn — chứ không riêng thao tác này.",
+  "broadScopeWarning": "\"Luôn cho phép\" ở đây áp dụng cho toàn bộ server Google — Drive, Gmail và Calendar, gồm cả gửi mail và xoá file vĩnh viễn — chứ không riêng thao tác này.",
   "copy": "Sao chép",
   "showAllLines": "Xem đủ {n} dòng",
   "prevRequest": "Yêu cầu trước",
@@ -170,7 +170,7 @@
     "requestTitle": "Yêu cầu quyền",
     "questionHint": "Chọn câu trả lời bên dưới rồi gửi.",
     "requestHint": "Cho phép hoặc từ chối lệnh gọi công cụ này. \"Luôn cho phép\" ghi nhớ lựa chọn cho công cụ này trong Project, giống trên máy tính.",
-    "cancel": "Hủy",
+    "cancel": "Huỷ",
     "allowAlwaysFor": "Luôn cho phép {tool} cho Project này",
     "moreActions": "Thao tác khác"
   }

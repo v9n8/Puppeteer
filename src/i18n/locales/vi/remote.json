@@ -18,14 +18,14 @@
       "failed": "Không kết nối được: {error}"
     },
     "refreshAuditFailed": "Không làm mới được nhật ký: {error}",
-    "clearLog": "Xóa nhật ký",
+    "clearLog": "Xoá nhật ký",
     "confirmClearAudit": {
-      "title": "Xóa nhật ký kiểm toán",
-      "message": "Xóa vĩnh viễn tất cả bản ghi kiểm toán remote-control?\nKhông thể hoàn tác.",
-      "confirmLabel": "Xóa nhật ký"
+      "title": "Xoá nhật ký kiểm toán",
+      "message": "Xoá vĩnh viễn tất cả bản ghi kiểm toán remote-control?\nKhông thể hoàn tác.",
+      "confirmLabel": "Xoá nhật ký"
     },
     "toast": {
-      "auditCleared": "Đã xóa {count} bản ghi kiểm toán",
+      "auditCleared": "Đã xoá {count} bản ghi kiểm toán",
       "auditAlreadyEmpty": "Nhật ký kiểm toán đã trống"
     }
   },

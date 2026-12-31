@@ -20,7 +20,7 @@
     "notice": "{label}: chỉ báo, không đổi gì"
   },
   "op": {
-    "delete_response_style": "Xóa phong cách trả lời"
+    "delete_response_style": "Xoá phong cách trả lời"
   },
   "detail": {
     "style_default_setting_cleared": "Phong cách mặc định cho session mới: về Không dùng",

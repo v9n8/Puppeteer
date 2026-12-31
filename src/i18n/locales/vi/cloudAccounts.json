@@ -1,7 +1,7 @@
 {
   "google": {
     "title": "Tài khoản Google (Drive + Gmail + Lịch)",
-    "intro": "Kết nối một hoặc nhiều tài khoản Google để AI làm việc với file Drive, Gmail và Lịch của bạn. Các tool xuất hiện dưới dạng mcp__google__* theo bốn nhóm — drive_*, sheets_*, mail_* và cal_*; với nhiều tài khoản, AI chọn một tài khoản qua tham số account của mỗi tool (dùng tài khoản mặc định khi bỏ trống). Hành động ghi, xóa, chia sẻ và gửi vẫn qua bước xác nhận quyền; riêng lịch sẽ không gửi mail cho người tham dự trừ khi AI yêu cầu rõ ràng. Refresh token được lưu trong OS Keychain (không ghi ra đĩa). Có hiệu lực ở lần chạy tiếp theo.",
+    "intro": "Kết nối một hoặc nhiều tài khoản Google để AI làm việc với file Drive, Gmail và Lịch của bạn. Các tool xuất hiện dưới dạng mcp__google__* theo bốn nhóm — drive_*, sheets_*, mail_* và cal_*; với nhiều tài khoản, AI chọn một tài khoản qua tham số account của mỗi tool (dùng tài khoản mặc định khi bỏ trống). Hành động ghi, xoá, chia sẻ và gửi vẫn qua bước xác nhận quyền; riêng lịch sẽ không gửi mail cho người tham dự trừ khi AI yêu cầu rõ ràng. Refresh token được lưu trong OS Keychain (không ghi ra đĩa). Có hiệu lực ở lần chạy tiếp theo.",
     "credsWarning": "Tự tạo thông tin xác thực OAuth Desktop app trong Google Cloud Console, bật Drive API, Sheets API, Gmail API và Calendar API, rồi dán Client ID và Secret vào bên dưới.",
     "default": "mặc định",
     "driveGmail": "Drive + Gmail",
@@ -23,7 +23,7 @@
     "waitingForGoogle": "Đang chờ Google…",
     "addAccount": "Thêm tài khoản",
     "changeCredentials": "Đổi thông tin xác thực",
-    "forgetSaved": "Xóa thông tin đã lưu",
+    "forgetSaved": "Xoá thông tin đã lưu",
     "availableTools": "Tool khả dụng",
     "enterLabel": "Nhập nhãn cho tài khoản (ví dụ: work, personal).",
     "enterBothCreds": "Nhập cả Client ID và Client Secret.",
@@ -31,9 +31,9 @@
     "removeTitle": "Gỡ {label}?",
     "removeMessage": "AI sẽ mất quyền truy cập tài khoản này. Thông tin xác thực OAuth đã lưu vẫn được giữ để bạn có thể thêm lại mà không cần nhập lại.",
     "accountRemoved": "Đã gỡ tài khoản",
-    "forgetTitle": "Xóa thông tin xác thực đã lưu?",
-    "forgetMessage": "Thao tác này xóa Client ID/Secret đã lưu và TẤT CẢ tài khoản đã kết nối. Lần sau bạn sẽ cần dán lại thông tin xác thực.",
-    "credsRemoved": "Đã xóa thông tin xác thực Google đã lưu",
+    "forgetTitle": "Xoá thông tin xác thực đã lưu?",
+    "forgetMessage": "Thao tác này xoá Client ID/Secret đã lưu và TẤT CẢ tài khoản đã kết nối. Lần sau bạn sẽ cần dán lại thông tin xác thực.",
+    "credsRemoved": "Đã xoá thông tin xác thực Google đã lưu",
     "invalidClient": "{reason}. Client Secret không thuộc về Client ID này. Sửa bằng \"Đổi thông tin xác thực\" rồi đăng nhập lại."
   },
   "aws": {
@@ -61,8 +61,8 @@
     "tagsPlaceholder": "Tag (tùy chọn)",
     "saving": "Đang lưu…",
     "adding": "Đang thêm…",
-    "deleteTitle": "Xóa tài khoản AWS",
-    "deleteMessage": "Xóa tài khoản AWS này? Các Project liên kết với nó sẽ bị hủy liên kết."
+    "deleteTitle": "Xoá tài khoản AWS",
+    "deleteMessage": "Xoá tài khoản AWS này? Các Project liên kết với nó sẽ bị huỷ liên kết."
   },
   "azure": {
     "title": "Tài khoản Azure",

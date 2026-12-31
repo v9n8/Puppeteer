@@ -1,7 +1,7 @@
 {
   "version": 1,
   "files": {
-    "sidecar-codex/main.mjs": 79402,
+    "sidecar-codex/main.mjs": 79400,
     "src-tauri/src/commands/mcp.rs": 53064,
     "src-tauri/src/commands/projects.rs": 62250,
     "src-tauri/src/commands/settings_backup.rs": 110168,

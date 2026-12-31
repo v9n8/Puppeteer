@@ -155,7 +155,7 @@
   },
   "turnCut": {
     "title": "Đã dừng giữa chừng",
-    "user": "· bạn bấm Hủy lúc {time}",
+    "user": "· bạn bấm Huỷ lúc {time}",
     "quota": "· chạm quota lúc {time}",
     "agent": "· conductor dừng lúc {time}",
     "app_closed": "· app tắt lúc {time}",

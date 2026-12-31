@@ -8,7 +8,7 @@
   "backfill": "Nạp lại từ log",
   "backfillTitle": "Dựng lại bản ghi sử dụng từ log run hiện có",
   "reset": "Đặt lại",
-  "resetTitle": "Xóa toàn bộ run và đưa mọi số liệu về 0",
+  "resetTitle": "Xoá toàn bộ run và đưa mọi số liệu về 0",
   "range": {
     "last7": "7 ngày qua",
     "last30": "30 ngày qua",
@@ -88,7 +88,7 @@
     "tokens": "Token",
     "cost": "Chi phí",
     "percent": "%",
-    "deletedProject": "(đã xóa)",
+    "deletedProject": "(đã xoá)",
     "byModel": "Theo model",
     "model": "Model",
     "runs": "Lần chạy",
@@ -99,7 +99,7 @@
   "action": {
     "backfilled": "Đã nạp {inserted} bản ghi từ {scanned} log run.",
     "backfillFailed": "Nạp lại thất bại: {error}",
-    "resetDone": "Đặt lại xong — đã xóa {runs} run, xóa {usage} bản ghi sử dụng.",
+    "resetDone": "Đặt lại xong — đã xoá {runs} run, xoá {usage} bản ghi sử dụng.",
     "resetFailed": "Đặt lại thất bại: {error}",
     "storageReadFailed": "Không đọc được dung lượng: {error}"
   },
@@ -160,7 +160,7 @@
   },
   "resetModal": {
     "title": "Đặt lại thống kê sử dụng",
-    "line1": "Thao tác này sẽ xóa toàn bộ run cũ (kèm log và transcript Claude/Codex CLI) và đưa mọi số liệu thống kê về 0.",
+    "line1": "Thao tác này sẽ xoá toàn bộ run cũ (kèm log và transcript Claude/Codex CLI) và đưa mọi số liệu thống kê về 0.",
     "irreversible": "Không thể hoàn tác.",
     "typeToConfirm": "Gõ {word} để xác nhận:",
     "resetEverything": "Đặt lại toàn bộ"

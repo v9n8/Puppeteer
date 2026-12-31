@@ -10,7 +10,7 @@
       "settings": "Cài đặt Google",
       "needsClient": "Tích hợp sẵn · cần OAuth client",
       "noAccount": "Tích hợp sẵn · chưa có tài khoản",
-      "googleDescription": "Drive (drive_*): liệt kê, tìm, đọc, tải lên, chia sẻ, xóa file. Sheets (sheets_*): đọc mọi tab, sửa từng ô, thêm dòng. Gmail (mail_*): tìm, đọc, tệp đính kèm, gửi, trả lời, nhãn. Calendar (cal_*): xem sự kiện, tìm giờ trống, tạo và cập nhật cuộc họp — dưới dạng các tool {tools}.",
+      "googleDescription": "Drive (drive_*): liệt kê, tìm, đọc, tải lên, chia sẻ, xoá file. Sheets (sheets_*): đọc mọi tab, sửa từng ô, thêm dòng. Gmail (mail_*): tìm, đọc, tệp đính kèm, gửi, trả lời, nhãn. Calendar (cal_*): xem sự kiện, tìm giờ trống, tạo và cập nhật cuộc họp — dưới dạng các tool {tools}.",
       "googlePurpose": "Cho AI làm việc với Google Drive, Sheets, Gmail và Calendar qua các tài khoản bạn kết nối. Mặc định tắt vì nó chạm tới mail và file của bạn: chỉ được chèn khi bạn bật và đã kết nối ít nhất một tài khoản Google (Cài đặt Google)."
     },
     "empty": {
@@ -34,7 +34,7 @@
       "enabled": "Đã bật",
       "importFailed": "Không nhập được MCP server.",
       "exportFailed": "Không xuất được MCP server.",
-      "deleteFailed": "Không xóa được MCP server.",
+      "deleteFailed": "Không xoá được MCP server.",
       "toggleFailed": "Không bật/tắt được MCP server.",
       "addFailed": "Không thêm được MCP server."
     },
@@ -94,8 +94,8 @@
       "nameFormat": "Tên chỉ được chứa chữ cái, số, dấu gạch ngang và gạch dưới",
       "commandRequired": "Transport stdio cần một lệnh",
       "urlRequired": "Transport {transport} cần một url",
-      "keyEmpty": "Khóa secret không được để trống",
-      "duplicateKey": "Khóa trùng \"{key}\"",
+      "keyEmpty": "Khoá secret không được để trống",
+      "duplicateKey": "Khoá trùng \"{key}\"",
       "valueRequired": "Hãy điền giá trị cho \"{key}\", dạng: {hint}"
     },
     "toast": {

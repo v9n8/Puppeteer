@@ -44,7 +44,7 @@
     "retry": "Thử lại",
     "reorderFailed": "Không lưu được thứ tự flag.",
     "colorFailed": "Không đổi được màu flag.",
-    "deleteFailed": "Không xóa được flag.",
+    "deleteFailed": "Không xoá được flag.",
     "restored": "Đã khôi phục {n} flag mặc định",
     "restoreFailed": "Không khôi phục được flag mặc định."
   },

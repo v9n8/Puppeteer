@@ -60,14 +60,14 @@
   "closeWindowTip": "Đóng cửa sổ ({keys})",
   "empty": "Chưa có cửa sổ riêng nào. Bấm “Tách cửa sổ” ở header một màn (Lịch, Duyệt PR, Thống kê…) hoặc mở Session ở cửa sổ riêng để nó hiện ở đây.",
   "noMatch": "Không có cửa sổ riêng nào khớp “{query}”.",
-  "clearFilter": "Xóa lọc",
+  "clearFilter": "Xoá lọc",
   "confirm": {
     "title": "Đóng tất cả cửa sổ riêng?",
     "titleSome": "Đóng {count} cửa sổ đã chọn?",
     "body": "Đóng {count} cửa sổ riêng. Cửa sổ chính vẫn mở. Session đang chạy vẫn chạy tiếp, mở lại được từ dock Run hoặc màn Đang chạy.",
     "bodyHere": "Đóng {count} cửa sổ riêng. Cửa sổ này cũng đóng; cửa sổ chính vẫn mở và lên trước. Session đang chạy vẫn chạy tiếp, mở lại được từ dock Run hoặc màn Đang chạy.",
     "action": "Đóng {count} cửa sổ",
-    "cancel": "Hủy"
+    "cancel": "Huỷ"
   },
   "closed": "Đã đóng {count} cửa sổ riêng",
   "foot": {
@@ -80,6 +80,6 @@
     "markAll": "đánh dấu tất cả",
     "clear": "bỏ chọn",
     "box": "Kéo ở chỗ trống: khoanh chọn",
-    "cancelBox": "hủy khoanh"
+    "cancelBox": "huỷ khoanh"
   }
 }

@@ -3,7 +3,7 @@
   "tabNote": "Ghi chú",
   "newNote": "Ghi chú mới",
   "searchPlaceholder": "Tìm kiếm…",
-  "clearSearch": "Xóa từ khóa",
+  "clearSearch": "Xoá từ khoá",
   "allProjects": "Tất cả Project",
   "justNow": "vừa xong",
   "minsAgo": "{mins} phút",
@@ -48,7 +48,7 @@
   "noProjectPath": "Mục này chưa gắn Project có thư mục để mở liên kết.",
   "openFileFailed": "Không mở được {path}: {error}",
   "saveFailed": "Không lưu được: {error}",
-  "deleteFailed": "Không xóa được: {error}",
+  "deleteFailed": "Không xoá được: {error}",
   "deletedNoteDraftCopied": "Ghi chú này đã bị xoá ở nơi khác — nội dung chưa lưu đã được chép vào clipboard.",
   "deletedNoteDraftKept": "Ghi chú này đã bị xoá ở nơi khác và không chép được nội dung chưa lưu vào clipboard. Nội dung đã được giữ lại: mở Ghi chú mới để khôi phục.",
   "rescuedDraft": {
@@ -57,8 +57,8 @@
   },
   "deletedNoteDraftLost": "Ghi chú này đã bị xoá ở nơi khác và không chép được nội dung chưa lưu.",
   "fieldProject": "Project",
-  "deleteFolder": "Xóa thư mục",
-  "deleteFolderFailed": "Không xóa được thư mục: {error}",
+  "deleteFolder": "Xoá thư mục",
+  "deleteFolderFailed": "Không xoá được thư mục: {error}",
   "capture": {
     "discardPrompt": "Bỏ nội dung chưa lưu?",
     "keepWriting": "Tiếp tục viết"

@@ -1,8 +1,8 @@
 {
   "save": "Lưu",
-  "cancel": "Hủy",
+  "cancel": "Huỷ",
   "default": "Mặc định",
-  "delete": "Xóa",
+  "delete": "Xoá",
   "edit": "Sửa",
   "add": "Thêm",
   "new": "Mới",
@@ -18,7 +18,7 @@
     "tip": "Tính năng đang thử nghiệm: chưa được tối ưu và test đầy đủ. Sẽ tiếp tục được phát triển trong thời gian tới."
   },
   "closeEsc": "Đóng (Esc)",
-  "clear": "Xóa hết",
+  "clear": "Xoá hết",
   "resizeList": "Đổi chiều rộng danh sách",
   "confirm": "Xác nhận",
   "loading": "Đang tải…",
@@ -46,7 +46,7 @@
     "running": "Đang chạy",
     "done": "Xong",
     "failed": "Lỗi",
-    "cancelled": "Đã hủy",
+    "cancelled": "Đã huỷ",
     "fetched": "Đã tải",
     "draft": "Nháp",
     "appClosed": "Bị ngắt khi app tắt",

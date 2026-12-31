@@ -221,10 +221,10 @@ function safeCwd() {
     ctrl('_puppeteer_error', {
       error:
         `Không truy cập được thư mục làm việc (${e?.code || 'EPERM'}). ` +
-        `Thư mục dự án có thể nằm ở nơi macOS chặn quyền (Desktop/Documents/Downloads/iCloud), ` +
-        `trên ổ mạng/ổ ngoài chưa được cấp quyền, hoặc đã bị xóa/di chuyển. ` +
+        `Thư mục Project có thể nằm ở nơi macOS chặn quyền (Desktop/Documents/Downloads/iCloud), ` +
+        `trên ổ mạng/ổ ngoài chưa được cấp quyền, hoặc đã bị xoá/di chuyển. ` +
         `Hãy cấp Full Disk Access cho Puppeteer trong System Settings → Privacy & Security, ` +
-        `hoặc chuyển dự án sang thư mục khác (ví dụ ~/Projects). Đang tạm dùng: ${fallback}`,
+        `hoặc chuyển Project sang thư mục khác (ví dụ ~/Projects). Đang tạm dùng: ${fallback}`,
     })
     return fallback
   }

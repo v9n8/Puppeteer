@@ -15,7 +15,7 @@
   "restoreHint": "Thêm lại các phong cách mẫu đã bị xoá. Phong cách mẫu còn trong danh sách được giữ nguyên, kể cả khi đã sửa.",
   "restored": "Đã khôi phục {n} phong cách mẫu",
   "loadFailed": "Không tải được phong cách trả lời.",
-  "deleteFailed": "Không xóa được phong cách.",
+  "deleteFailed": "Không xoá được phong cách.",
   "restoreFailed": "Không khôi phục được phong cách mẫu.",
   "newTitle": "Phong cách mới",
   "editTitle": "Sửa phong cách",

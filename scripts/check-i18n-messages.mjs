@@ -21,6 +21,8 @@
  * is reported with the term to use instead. The reverse holds for the
  * glossary's `english` list: UI words such as History or Copy are not terms, so
  * a vi message that leaves them in English is reported with the Vietnamese to use.
+ * Words with one agreed spelling (the glossary's `spelling` list) fail when a vi
+ * message writes the other form, e.g. "Xóa" is reported with "Xoá".
  *
  * Last, it scans src for static `t('a.b.c')` / `$t('a.b.c')` calls in .vue and
  * .ts files and fails when a key is missing from en or vi: vue-i18n only warns
@@ -37,7 +39,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
-import { findBannedTerms, findEnglishWords } from './i18n-glossary.mjs'
+import { findBannedTerms, findEnglishWords, findMisspellings } from './i18n-glossary.mjs'
 import { compareLocales, placeholders } from './i18n-parity.mjs'
 
 // `@intlify/message-compiler` is vue-i18n's own dependency, not ours, and pnpm's
@@ -75,6 +77,7 @@ function* leaves(node, prefix = '') {
 const failures = []
 const glossaryHits = []
 const englishHits = []
+const spellingHits = []
 let checked = 0
 const definedKeys = {}
 const messages = {}
@@ -109,6 +112,9 @@ for (const locale of readdirSync(LOCALES_DIR)) {
         }
         for (const hit of findEnglishWords(message, GLOSSARY, `${namespace}.${key}`)) {
           englishHits.push({ where: `${locale}/${namespace}.${key}`, ...hit })
+        }
+        for (const hit of findMisspellings(message, GLOSSARY)) {
+          spellingHits.push({ where: `${locale}/${namespace}.${key}`, ...hit })
         }
       }
     }
@@ -178,7 +184,13 @@ if (englishHits.length > 0) {
   for (const h of englishHits) console.error(`  ${h.where}: "${h.word}" → ${h.use}`)
   console.error('')
 }
-const glossaryFails = (GLOSSARY_FAILS_BUILD && glossaryHits.length > 0) || englishHits.length > 0 || missingKeys.size > 0
+if (spellingHits.length > 0) {
+  console.error(`i18n spelling (error): ${spellingHits.length} old spellings in vi — write the form shown (scripts/i18n-glossary.json, "spelling")\n`)
+  for (const h of spellingHits) console.error(`  ${h.where}: "${h.word}" → ${h.use}`)
+  console.error('')
+}
+const glossaryFails =
+  (GLOSSARY_FAILS_BUILD && glossaryHits.length > 0) || englishHits.length > 0 || spellingHits.length > 0 || missingKeys.size > 0
 
 if (failures.length === 0) {
   console.log(`i18n: ${checked} messages compile cleanly`)

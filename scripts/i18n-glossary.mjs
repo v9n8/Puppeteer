@@ -3,6 +3,8 @@
  * stay in English, and a vi message that uses a Vietnamese translation of one
  * of them is reported. The term list lives in i18n-glossary.json next to this
  * file; check-i18n-messages.mjs runs the rule during `pnpm build:vite`.
+ * The glossary's `spelling` list also fixes one spelling for words Vietnamese
+ * writes two ways (hủy / huỷ): the other form is reported.
  *
  * Kept free of file IO so the unit test can feed it any glossary
  * (src/lib/__tests__/i18nGlossary.test.mjs).
@@ -87,6 +89,28 @@ export function findEnglishWords(message, glossary, key) {
       if (use) hits.push({ word: match, use })
       return MASK.repeat(match.length)
     })
+  }
+  return hits
+}
+
+/** `use` written in the case of `written`: "HỦY" → "HUỶ", "Xóa" → "Xoá". */
+function sameCase(written, use) {
+  if (written === written.toUpperCase()) return use.toUpperCase()
+  if (written[0] === written[0].toUpperCase()) return use[0].toUpperCase() + use.slice(1)
+  return use
+}
+
+/**
+ * The words in one vi message written in a spelling other than the agreed one,
+ * as `{ word, use }` where `word` is the text as written and `use` the agreed
+ * spelling in the same case. Whole words only, so "thủy" never matches "hủy".
+ */
+export function findMisspellings(message, glossary) {
+  const text = message.normalize('NFC')
+  const hits = []
+  for (const { word, use } of glossary.spelling ?? []) {
+    const pattern = new RegExp(`(?<!${WORD_CHAR})${escapeRegExp(word.normalize('NFC'))}(?!${WORD_CHAR})`, 'giu')
+    for (const [match] of text.matchAll(pattern)) hits.push({ word: match, use: sameCase(match, use.normalize('NFC')) })
   }
   return hits
 }

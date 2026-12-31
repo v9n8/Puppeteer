@@ -16,9 +16,9 @@ test('DoD i18n: a confirm without labels leaves them blank for the host to trans
 
 test('explicit labels are kept', () => {
   const { state, confirm, respond } = useConfirm()
-  const pending = confirm({ message: 'x', cancelLabel: 'Hủy', confirmLabel: 'Xóa' })
-  assert.equal(state.cancelLabel, 'Hủy')
-  assert.equal(state.confirmLabel, 'Xóa')
+  const pending = confirm({ message: 'x', cancelLabel: 'Huỷ', confirmLabel: 'Xoá' })
+  assert.equal(state.cancelLabel, 'Huỷ')
+  assert.equal(state.confirmLabel, 'Xoá')
   respond(null)
   return pending
 })

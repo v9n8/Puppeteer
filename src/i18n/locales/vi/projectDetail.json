@@ -2,7 +2,7 @@
   "toastToolRevoked": "Đã thu hồi quyền cho {tool}",
   "toastToolFlipped": "{tool} → {to} always",
   "resetToolPermsTitle": "Đặt lại quyền tool",
-  "resetToolPermsMessage": "Xóa toàn bộ quyết định \"allow/deny always\" đã lưu cho Project này?",
+  "resetToolPermsMessage": "Xoá toàn bộ quyết định \"allow/deny always\" đã lưu cho Project này?",
   "resetAll": "Đặt lại tất cả",
   "toastToolPermsReset": "Đã đặt lại quyền tool",
   "sections": {
@@ -236,7 +236,7 @@
     "dontUse": "Không dùng {id} trong Project này",
     "unsaved": "Chưa lưu",
     "changes": "{n} thay đổi chưa lưu",
-    "cancel": "Hủy",
+    "cancel": "Huỷ",
     "save": "Lưu",
     "saveTip": "Lưu ({mod}S)",
     "savedOwn": "Đã lưu model cho {project}: Claude {claude} · Codex {codex}",
