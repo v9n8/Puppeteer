@@ -6,7 +6,43 @@ What changed in each Puppeteer release, newest first. Each line is in English, w
 
 Những gì thay đổi qua từng bản Puppeteer, bản mới nhất ở trên. Mỗi dòng có tiếng Anh, tiếng Việt ở ngay bên dưới.
 
-## Next release · Bản sắp phát hành
+## 4.0.0 — 2027-01-01
+
+### New · Mới
+
+- Calendar has week and month views (an agenda on narrow windows), a Today panel with the next meeting and its Meet button, and quick create. You can answer invitations, hide declined events, choose which calendars show, and change a repeating event once or for the whole series.
+  - Lịch có chế độ xem tuần và tháng (dạng danh sách khi cửa sổ hẹp), bảng Hôm nay với cuộc họp kế tiếp kèm nút Meet, và tạo nhanh sự kiện. Bạn trả lời được lời mời, ẩn sự kiện đã từ chối, chọn lịch nào hiện, và sửa sự kiện lặp lại cho một lần hoặc cả chuỗi.
+- Each calendar event keeps its own meeting notes and can start a Session from them. Schedule runs and note Deadlines can show in the Calendar as an extra layer, and Google can be connected from the Calendar with calendar-only access.
+  - Mỗi sự kiện lịch có ghi chú cuộc họp riêng và mở được Session từ đó. Lần chạy của Lịch chạy và Deadline của ghi chú có thể hiện trên Lịch như một lớp thêm, và kết nối Google ngay từ Lịch chỉ với quyền lịch.
+- Schedules has a Run history tab. A schedule can run several times a day or every few hours from a set time, with a preview of the next runs, pins its account, Model and Effort, and decides what to do with slots missed while the computer was off or asleep. An option keeps the computer awake for upcoming runs.
+  - Lịch chạy có tab Lịch sử chạy. Một lịch chạy được nhiều lần trong ngày hoặc vài giờ một lần tính từ một mốc giờ, có xem trước các lần chạy tới, ghim tài khoản, Model và Effort, và chọn cách xử lý lượt bị lỡ khi máy tắt hoặc ngủ. Có tuỳ chọn giữ máy không ngủ cho các lần chạy sắp tới.
+- Servers: mark a server as Production so every command on it asks first, even in Bypass. The server detail has tabs for its host key (trust a changed key without a terminal), the Projects that use it (attach and detach them there) and an Activity log of the commands agents ran.
+  - Máy chủ: đánh dấu một máy chủ là Production để mọi lệnh trên đó đều hỏi trước, kể cả ở chế độ Bypass. Chi tiết máy chủ có tab host key (tin cậy key mới mà không cần terminal), các Project đang dùng (gắn và gỡ ngay tại đó) và nhật ký Hoạt động ghi các lệnh Agent đã chạy.
+- Remote control has its own screen in the sidebar and can be turned on in Settings › Features as a beta. It shows the pairing code, writes its activity log in plain sentences and has a Revoke all action; the relay installs with one Docker command.
+  - Điều khiển từ xa có màn hình riêng trên thanh bên và bật được ở Cài đặt › Tính năng dưới dạng beta. Màn hình hiện mã ghép nối, ghi nhật ký hoạt động bằng câu dễ đọc và có thao tác Thu hồi tất cả; Relay cài được bằng một lệnh Docker.
+- Side chats can be renamed, and a middle click closes a side chat tab.
+  - Side chat đổi tên được, và bấm chuột giữa để đóng tab side chat.
+
+### Improved · Cải thiện
+
+- The config health popup lists every new issue, not only errors, grouped by Project. Later hides them for 4 hours and Ignore dismisses them; the scan runs every 5 minutes.
+  - Popup sức khoẻ cấu hình liệt kê mọi vấn đề mới, không chỉ lỗi, nhóm theo Project. Để sau ẩn chúng 4 giờ, Bỏ qua thì tắt hẳn; lần quét chạy mỗi 5 phút.
+- Schedules: an agent's schedule proposal is approved in one click, a schedule skipped twice in a row sends a notification, and the list shows each schedule's last result, including why a limit stopped it.
+  - Lịch chạy: đề xuất lịch chạy của Agent được duyệt bằng một cú bấm, lịch bị bỏ qua hai lần liền sẽ gửi thông báo, và danh sách hiện kết quả lần chạy gần nhất, kể cả lý do bị giới hạn dừng.
+- Server tests work with passphrase-protected keys, explain why a connection failed, show how old the last check is and retest stale servers. A new server is saved and tested in one step, and vps_run approvals name the server, host and risk of the command.
+  - Kiểm tra máy chủ chạy được với key có passphrase, giải thích vì sao kết nối lỗi, cho biết lần kiểm tra gần nhất cách đây bao lâu và tự kiểm tra lại máy chủ đã cũ. Máy chủ mới được lưu và kiểm tra trong một bước, và yêu cầu duyệt vps_run nêu rõ máy chủ, host và mức rủi ro của lệnh.
+- Calendar shows load errors, sync status and empty states, reminds you of events missed while the computer slept, emails guests only when a change matters, and its compact event editor never loses what you typed.
+  - Lịch hiện lỗi tải, trạng thái đồng bộ và trạng thái trống, nhắc lại sự kiện bị lỡ khi máy ngủ, chỉ gửi mail cho khách khi thay đổi đáng báo, và trình sửa sự kiện gọn hơn, không làm mất nội dung đang gõ.
+- When a Session's account must sign in again, the notice names that account, Settings › Model and Project › Model still list the Models of your other ready accounts, and a Session with no Model can pick any account that has one.
+  - Khi tài khoản của Session cần đăng nhập lại, thông báo nêu đúng tài khoản đó, Cài đặt › Model và Project › Model vẫn liệt kê Model của các tài khoản khác đang sẵn sàng, và Session chưa có Model chọn được bất kỳ tài khoản nào có Model.
+- When background agents are still running after a turn, the Queue waits for their results before it sends the next message, and the Send button says it will queue. Running tools and agents count their time every second.
+  - Khi Agent chạy nền vẫn chạy sau một lượt, Queue chờ kết quả của chúng rồi mới gửi tin nhắn kế tiếp, và nút Gửi cho biết tin sẽ vào Queue. Tool và Agent đang chạy đếm thời gian từng giây.
+- Permission windows open in a free spot, wrap into rows so each stays on its own screen, and show the agent's whole purpose as their title. Always is now a quieter button, labelled Always allow.
+  - Cửa sổ xin quyền mở ở chỗ trống, xếp thành hàng để mỗi cửa sổ nằm gọn trên màn hình của nó, và lấy toàn bộ mục đích của Agent làm tiêu đề. Nút Luôn cho phép giờ kém nổi hơn để tránh bấm nhầm.
+- Safer imports and logs: the Project trust dialog flags interpreter Rules, launcher chains and risky env names; a settings backup preview lists worktree scripts and MCP launch commands, and the MCP servers it adds start turned off; logs mask more kinds of secrets, including ones passed as command-line flags.
+  - Nhập cấu hình và log an toàn hơn: hộp thoại tin cậy Project đánh dấu Rule gọi trình thông dịch, chuỗi lệnh khởi chạy và tên biến môi trường rủi ro; bản xem trước khi nhập sao lưu cài đặt liệt kê script Worktree và lệnh chạy MCP, và MCP server mới thêm vào ở trạng thái tắt; log che được nhiều dạng bí mật hơn, kể cả khi truyền qua cờ dòng lệnh.
+- Forms and headings look the same across the app; date and time pickers say what is wrong with typed input, drag handles reorder with the keyboard, and tab lists work with arrow keys and screen readers. Backup has its own Settings section, and a long paste can be undone from its toast.
+  - Form và tiêu đề đồng nhất khắp app; bộ chọn ngày giờ báo rõ nội dung gõ vào sai ở đâu, tay kéo sắp xếp được bằng bàn phím, và danh sách tab dùng được với phím mũi tên và trình đọc màn hình. Sao lưu có mục Cài đặt riêng, và một lần dán dài hoàn tác được ngay từ thông báo.
 
 ### Changed · Thay đổi
 
@@ -14,6 +50,23 @@ Những gì thay đổi qua từng bản Puppeteer, bản mới nhất ở trên
   - Đã bỏ Inbox API (cổng cục bộ cho Chrome extension), cùng mục cài đặt và phần soát ngữ pháp đi kèm.
 - Threads is gone: the Slack / Telegram / Discord thread reader, its bots, the translation queue and Settings › Channels. Read chats through each source's MCP server instead: Settings › MCP has Slack, a read-only Telegram and a new Discord preset. Rules or Skills that call slack_threads_* tools stop working.
   - Đã bỏ Threads: màn đọc thread Slack / Telegram / Discord, bot, hàng đợi dịch và Cài đặt › Kênh trao đổi. Giờ đọc chat qua MCP server của từng nguồn: Cài đặt › MCP có Slack, Telegram chỉ đọc và preset Discord mới. Rule hoặc Skill nào gọi tool slack_threads_* sẽ không còn chạy.
+- vps_list and vps_run only reach the servers linked to the Session's Project; a Session with no Project sees none. Schedules, Calendar and Servers carry a Beta badge while they are being finished.
+  - vps_list và vps_run chỉ thấy máy chủ gắn với Project của Session; Session không thuộc Project nào thì không thấy máy chủ nào. Lịch chạy, Lịch và Máy chủ có nhãn Beta trong lúc đang hoàn thiện.
+- Side chats can no longer run Bash in the background or wake themselves later, so they stay quick answers beside the main Session.
+  - Side chat không còn chạy Bash nền hay tự đánh thức về sau, để luôn là câu trả lời nhanh bên cạnh Session chính.
+
+### Fixed · Đã sửa
+
+- Saving a Model list no longer drops the Models of other accounts or of an account that is signed out.
+  - Lưu danh sách Model không còn làm mất Model của tài khoản khác hoặc của tài khoản đang đăng xuất.
+- Rewind and Fork work on turns a Fork copied from its source, and a rewind that fails leaves the Session unchanged.
+  - Rewind và Fork chạy đúng trên các lượt mà Fork chép từ Session gốc, và Rewind lỗi thì Session giữ nguyên.
+- A side chat waiting on background tasks shows as done and its Send retries instead of failing; a side chat that starts with only a Quote gets a title; a draft typed in another window of the same Session shows in the composer.
+  - Side chat đang chờ tác vụ nền hiện là đã xong và nút Gửi tự thử lại thay vì báo lỗi; side chat mở đầu chỉ bằng một Quote cũng có tiêu đề; bản nháp gõ ở cửa sổ khác của cùng Session hiện trong ô soạn tin.
+- Editing a Google Calendar event keeps its guests and reminders, and one Esc closes only the topmost layer.
+  - Sửa sự kiện Google Calendar giữ nguyên khách mời và nhắc nhở, và một lần Esc chỉ đóng lớp trên cùng.
+- English counts read "1 card" instead of "1 cards", Vietnamese uses one spelling for huỷ, xoá, khoá and hoá, and the app tells you when a link or file fails to open.
+  - Số đếm tiếng Anh đọc đúng "1 card" thay vì "1 cards", tiếng Việt dùng một cách viết cho huỷ, xoá, khoá và hoá, và app báo khi không mở được link hoặc file.
 
 ## 3.2.0 — 2026-12-29
 
