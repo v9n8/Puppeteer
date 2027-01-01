@@ -33,7 +33,7 @@
     "dismissTitle": "Ẩn cảnh báo này cho tới khi nó thay đổi"
   },
   "empty": "Mọi cấu hình đều ổn",
-  "emptyHint": "Puppeteer kiểm tra lại khi mở app, mỗi 30 phút và sau mỗi thay đổi.",
+  "emptyHint": "Puppeteer kiểm tra lại khi mở app, mỗi 5 phút và sau mỗi thay đổi.",
   "emptyFiltered": "Không có mục nào khớp bộ lọc",
   "toast": {
     "fixed": "Đã sửa",

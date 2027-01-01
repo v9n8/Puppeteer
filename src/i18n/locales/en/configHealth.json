@@ -33,7 +33,7 @@
     "dismissTitle": "Hide this warning until it changes"
   },
   "empty": "Every setting looks fine",
-  "emptyHint": "Puppeteer checks again on start, every 30 minutes and after changes.",
+  "emptyHint": "Puppeteer checks again on start, every 5 minutes and after changes.",
   "emptyFiltered": "Nothing matches this filter",
   "toast": {
     "fixed": "Fixed",

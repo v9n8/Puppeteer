@@ -54,34 +54,34 @@ test('counts per severity and the severity filter', () => {
 test('shouldPopup: only an automatic scan with a new error', () => {
   assert.equal(shouldPopup(fixture.changed), true)
   assert.equal(shouldPopup({ ...fixture.changed, manual: true }), false)
-  assert.equal(shouldPopup({ ...fixture.changed, new_error_ids: [] }), false)
+  assert.equal(shouldPopup({ ...fixture.changed, new_issue_ids: [] }), false)
 })
 
 // --- AC-002 / AC-009: one popup, ids never twice, mark_seen once ---
 
 test('mergePopup: same ids again leave it unchanged; a new id joins the open popup', () => {
-  const first = mergePopup(emptyPopup(), { manual: false, new_error_ids: ['e1'] })
+  const first = mergePopup(emptyPopup(), { manual: false, new_issue_ids: ['e1'] })
   assert.deepEqual(first.pending, ['e1'])
-  assert.equal(mergePopup(first, { manual: false, new_error_ids: ['e1'] }), first)
-  const merged = mergePopup(first, { manual: false, new_error_ids: ['e1', 'e2'] })
+  assert.equal(mergePopup(first, { manual: false, new_issue_ids: ['e1'] }), first)
+  const merged = mergePopup(first, { manual: false, new_issue_ids: ['e1', 'e2'] })
   assert.deepEqual(merged.pending, ['e1', 'e2'])
-  assert.equal(mergePopup(merged, { manual: true, new_error_ids: ['e3'] }), merged)
-  assert.equal(mergePopup(merged, { manual: false, new_error_ids: [] }), merged)
+  assert.equal(mergePopup(merged, { manual: true, new_issue_ids: ['e3'] }), merged)
+  assert.equal(mergePopup(merged, { manual: false, new_issue_ids: [] }), merged)
 })
 
 test('takePending: the ids once, then nothing; closed ids never come back this session', () => {
-  const open = mergePopup(emptyPopup(), { manual: false, new_error_ids: ['e1', 'e2'] })
+  const open = mergePopup(emptyPopup(), { manual: false, new_issue_ids: ['e1', 'e2'] })
   const closed = takePending(open)
   assert.deepEqual(closed.ids, ['e1', 'e2'])
   assert.deepEqual(closed.next.pending, [])
   assert.deepEqual(takePending(closed.next).ids, [])
   // mark_seen failed: the backend still reports them, the session does not reopen.
-  assert.equal(mergePopup(closed.next, { manual: false, new_error_ids: ['e2'] }), closed.next)
+  assert.equal(mergePopup(closed.next, { manual: false, new_issue_ids: ['e2'] }), closed.next)
 })
 
 test('startup: the first automatic scan opens the popup, its echo event does not add to it', () => {
   const report = fixture.report
-  const opened = mergePopup(emptyPopup(), { manual: false, new_error_ids: report.new_error_ids })
+  const opened = mergePopup(emptyPopup(), { manual: false, new_issue_ids: report.new_issue_ids })
   assert.deepEqual(opened.pending, ['account_project_pin_missing:p1:claude'])
   assert.equal(mergePopup(opened, fixture.changed), opened)
 })

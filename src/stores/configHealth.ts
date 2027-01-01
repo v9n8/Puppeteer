@@ -101,7 +101,7 @@ export const useConfigHealthStore = defineStore('configHealth', () => {
       }
       try {
         const report = await runScan(false)
-        popup.value = mergePopup(popup.value, { manual: false, new_error_ids: report.new_error_ids })
+        popup.value = mergePopup(popup.value, { manual: false, new_issue_ids: report.new_issue_ids })
       } catch (e) {
         console.warn('[configHealth] startup scan failed', e)
       }

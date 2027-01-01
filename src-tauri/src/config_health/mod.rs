@@ -1,10 +1,10 @@
 //! App-wide configuration health: a fixed list of checks, each finding settings
 //! that point at something gone (a deleted account, a model no longer listed, a
 //! missing folder…). Nothing is stored: every scan recomputes the list, and only
-//! the two machine-local marks (`config_health_seen`, `config_health_dismissed`)
-//! are written. A scan runs on demand, after data changes ([`request_scan`],
-//! debounced) and on the timers of [`triggers`]; each one ends with the
-//! [`CHANGED_EVENT`] the UI listens to.
+//! the machine-local marks (`config_health_seen`, `config_health_dismissed`,
+//! `config_health_seen_seeded`) are written. A scan runs on demand, after data
+//! changes ([`request_scan`], debounced) and on the timers of [`triggers`]; each
+//! one ends with the [`CHANGED_EVENT`] the UI listens to.
 //!
 //! - One file per check under [`checks`]; [`registry`] fixes their order.
 //! - A check that fails becomes one `health_check_failed` issue; the others still run.
@@ -35,10 +35,13 @@ mod tests;
 
 /// Tauri event sent after every scan, with the counts the UI badges show.
 pub const CHANGED_EVENT: &str = "config_health:changed";
-/// Error issue ids the user has already been shown (JSON string array).
+/// Issue ids the user has already been shown (JSON string array).
 pub const SEEN_KEY: &str = "config_health_seen";
 /// Warn / info issue ids the user chose to hide (JSON string array).
 pub const DISMISSED_KEY: &str = "config_health_dismissed";
+/// "1" once the first scan has counted the warn / info issues already there as
+/// seen, so widening the popup to every severity does not show them all at once.
+pub const SEEDED_KEY: &str = "config_health_seen_seeded";
 
 /// The issue a check that returned `Err` turns into.
 const FAILED_CHECK: &str = "health_check_failed";
@@ -141,8 +144,8 @@ pub struct HealthReport {
     pub issues: Vec<HealthIssue>,
     /// RFC 3339.
     pub scanned_at: String,
-    /// Error issues the user has not been shown yet (`config_health_mark_seen`).
-    pub new_error_ids: Vec<String>,
+    /// Issues (any severity) the user has not been shown yet (`config_health_mark_seen`).
+    pub new_issue_ids: Vec<String>,
 }
 
 /// Payload of [`CHANGED_EVENT`].
@@ -151,7 +154,7 @@ pub struct HealthChanged {
     pub errors: usize,
     pub warns: usize,
     pub infos: usize,
-    pub new_error_ids: Vec<String>,
+    pub new_issue_ids: Vec<String>,
     /// The user asked for this scan (the UI then shows the result, not a popup).
     pub manual: bool,
 }
@@ -163,7 +166,7 @@ impl HealthChanged {
             errors: count(Severity::Error),
             warns: count(Severity::Warn),
             infos: count(Severity::Info),
-            new_error_ids: report.new_error_ids.clone(),
+            new_issue_ids: report.new_issue_ids.clone(),
             manual,
         }
     }
@@ -202,17 +205,15 @@ pub(crate) async fn scan_with(db: &Db, checks: &[Box<dyn Check>]) -> HealthRepor
         }
     }
     let present: BTreeSet<String> = issues.iter().map(|i| i.id.clone()).collect();
-    let marks = marks::prune(db, &present, &failed).await;
+    let mut marks = marks::prune(db, &present, &failed).await;
     issues.retain(|i| i.severity == Severity::Error || !marks.dismissed.contains(&i.id));
     issues.sort_by(|a, b| {
         (a.severity, &a.project_id, &a.check, &a.id).cmp(&(b.severity, &b.project_id, &b.check, &b.id))
     });
-    let new_error_ids: Vec<String> = issues
-        .iter()
-        .filter(|i| i.severity == Severity::Error && !marks.seen.contains(&i.id))
-        .map(|i| i.id.clone())
-        .collect();
-    let report = HealthReport { issues, scanned_at: chrono::Utc::now().to_rfc3339(), new_error_ids };
+    marks::seed(db, &mut marks.seen, &issues).await;
+    let new_issue_ids: Vec<String> =
+        issues.iter().filter(|i| !marks.seen.contains(&i.id)).map(|i| i.id.clone()).collect();
+    let report = HealthReport { issues, scanned_at: chrono::Utc::now().to_rfc3339(), new_issue_ids };
     let changed = HealthChanged::of(&report, false);
     tracing::info!(
         event = "config_health_scan",
@@ -286,7 +287,7 @@ pub(crate) async fn dismiss(db: &Db, issue_id: &str) -> Result<(), String> {
     marks::add(db, DISMISSED_KEY, &[issue_id.to_string()]).await
 }
 
-/// Remember error issues the UI has shown, so they are not "new" again.
+/// Remember issues the UI has shown, so they are not "new" again.
 pub(crate) async fn mark_seen(db: &Db, ids: &[String]) -> Result<(), String> {
     marks::validate_ids(ids)?;
     let _guard = SCAN_LOCK.lock().await;

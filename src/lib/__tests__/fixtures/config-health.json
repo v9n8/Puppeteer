@@ -59,7 +59,7 @@
       }
     ],
     "scanned_at": "2026-12-25T10:00:00+00:00",
-    "new_error_ids": ["account_project_pin_missing:p1:claude"]
+    "new_issue_ids": ["account_project_pin_missing:p1:claude"]
   },
   "fix_result": {
     "issue_id": "account_run_pin_missing:r1",
@@ -71,7 +71,7 @@
       "fingerprint": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "restore_note": false
     },
-    "report": { "issues": [], "scanned_at": "2026-12-25T10:05:00+00:00", "new_error_ids": [] }
+    "report": { "issues": [], "scanned_at": "2026-12-25T10:05:00+00:00", "new_issue_ids": [] }
   },
-  "changed": { "errors": 1, "warns": 2, "infos": 1, "new_error_ids": ["account_project_pin_missing:p1:claude"], "manual": false }
+  "changed": { "errors": 1, "warns": 2, "infos": 1, "new_issue_ids": ["account_project_pin_missing:p1:claude"], "manual": false }
 }

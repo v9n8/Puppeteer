@@ -49,6 +49,29 @@ impl Check for Finds {
     }
 }
 
+/// One issue per `(key, severity)`: the marks logic without real checks.
+struct Fixed(&'static [(&'static str, Severity)]);
+
+#[async_trait]
+impl Check for Fixed {
+    fn name(&self) -> &'static str {
+        "fake_fixed"
+    }
+    async fn run(&self, _db: &Db) -> Result<Vec<HealthIssue>, String> {
+        Ok(self
+            .0
+            .iter()
+            .map(|&(key, severity)| {
+                HealthIssue::new("fake_fixed", key, severity, "configHealth.issue.fake", HealthEntity::new("project", key, key))
+            })
+            .collect())
+    }
+}
+
+async fn scan_fixed(db: &Db, issues: &'static [(&'static str, Severity)]) -> HealthReport {
+    scan_with(db, &[Box::new(Fixed(issues))]).await
+}
+
 #[tokio::test]
 async fn failing_check_reports_health_check_failed_and_others_run() {
     let db = memory_db().await;
@@ -70,16 +93,114 @@ fn registry_names_are_unique() {
 // ── seen / dismissed ──────────────────────────────────────────────────────────
 
 #[tokio::test]
-async fn new_error_ids_skip_seen() {
+async fn new_issue_ids_skip_seen() {
     let db = memory_db().await;
     project(&db, "p1", "Shop", "/nowhere/shop").await;
     project(&db, "p2", "Docs", "/nowhere/docs").await;
     // Unreadable marks read as empty.
     set(&db, SEEN_KEY, "{oops").await;
     let report = scan(&db).await;
-    assert_eq!(report.new_error_ids, ["project_folder_missing:p1", "project_folder_missing:p2"]);
+    assert_eq!(report.new_issue_ids, ["project_folder_missing:p1", "project_folder_missing:p2"]);
     mark_seen(&db, &["project_folder_missing:p1".to_string()]).await.unwrap();
-    assert_eq!(scan(&db).await.new_error_ids, ["project_folder_missing:p2"]);
+    assert_eq!(scan(&db).await.new_issue_ids, ["project_folder_missing:p2"]);
+}
+
+#[tokio::test]
+async fn first_scan_seeds_warn_and_info_and_reports_errors() {
+    let db = memory_db().await;
+    set(&db, DISMISSED_KEY, r#"["fake_fixed:d"]"#).await;
+    let report =
+        scan_fixed(&db, &[("e", Severity::Error), ("w", Severity::Warn), ("d", Severity::Warn), ("i", Severity::Info)]).await;
+    assert_eq!(report.new_issue_ids, ["fake_fixed:e"]);
+    // The dismissed warn stays dismissed only; it is not counted as seen.
+    assert_eq!(setting(&db, SEEN_KEY).await.as_deref(), Some(r#"["fake_fixed:i","fake_fixed:w"]"#));
+    assert_eq!(setting(&db, SEEDED_KEY).await.as_deref(), Some("1"));
+}
+
+#[tokio::test]
+async fn after_the_seed_a_new_warn_is_new() {
+    let db = memory_db().await;
+    scan_fixed(&db, &[("e", Severity::Error), ("w", Severity::Warn)]).await;
+    let report = scan_fixed(&db, &[("e", Severity::Error), ("w", Severity::Warn), ("w2", Severity::Warn)]).await;
+    assert_eq!(report.new_issue_ids, ["fake_fixed:e", "fake_fixed:w2"]);
+    assert_eq!(setting(&db, SEEN_KEY).await.as_deref(), Some(r#"["fake_fixed:w"]"#));
+}
+
+#[tokio::test]
+async fn seeded_scan_reports_unseen_issues_of_every_severity() {
+    let db = memory_db().await;
+    set(&db, SEEDED_KEY, "1").await;
+    set(&db, SEEN_KEY, r#"["fake_fixed:w"]"#).await;
+    set(&db, DISMISSED_KEY, r#"["fake_fixed:d"]"#).await;
+    let report = scan_fixed(
+        &db,
+        &[
+            ("e", Severity::Error),
+            ("w", Severity::Warn),
+            ("d", Severity::Warn),
+            ("w2", Severity::Warn),
+            ("i", Severity::Info),
+        ],
+    )
+    .await;
+    assert_eq!(report.new_issue_ids, ["fake_fixed:e", "fake_fixed:w2", "fake_fixed:i"]);
+    assert_eq!(setting(&db, SEEN_KEY).await.as_deref(), Some(r#"["fake_fixed:w"]"#));
+}
+
+#[tokio::test]
+async fn any_stored_seed_flag_counts_as_seeded() {
+    let db = memory_db().await;
+    set(&db, SEEDED_KEY, "0").await;
+    assert_eq!(scan_fixed(&db, &[("w", Severity::Warn)]).await.new_issue_ids, ["fake_fixed:w"]);
+    assert_eq!(setting(&db, SEEN_KEY).await, None);
+}
+
+#[tokio::test]
+async fn seed_flag_waits_for_the_seen_save() {
+    let db = memory_db().await;
+    exec(
+        &db,
+        "CREATE TRIGGER no_seen BEFORE INSERT ON settings WHEN NEW.\"key\" = 'config_health_seen' \
+         BEGIN SELECT RAISE(ABORT, 'no'); END",
+    )
+    .await;
+    // The seed still applies in memory, so old warns do not pop up meanwhile.
+    let report = scan_fixed(&db, &[("e", Severity::Error), ("w", Severity::Warn)]).await;
+    assert_eq!(report.new_issue_ids, ["fake_fixed:e"]);
+    assert_eq!(setting(&db, SEEN_KEY).await, None);
+    assert_eq!(setting(&db, SEEDED_KEY).await, None);
+    exec(&db, "DROP TRIGGER no_seen").await;
+    scan_fixed(&db, &[("e", Severity::Error), ("w", Severity::Warn)]).await;
+    assert_eq!(setting(&db, SEEN_KEY).await.as_deref(), Some(r#"["fake_fixed:w"]"#));
+    assert_eq!(setting(&db, SEEDED_KEY).await.as_deref(), Some("1"));
+}
+
+#[tokio::test]
+async fn seed_with_nothing_to_add_still_sets_the_flag() {
+    let db = memory_db().await;
+    scan_with(&db, &[]).await;
+    assert_eq!(setting(&db, SEEDED_KEY).await.as_deref(), Some("1"));
+    assert_eq!(setting(&db, SEEN_KEY).await, None);
+}
+
+#[tokio::test]
+async fn reappearing_issue_is_new_again() {
+    let db = memory_db().await;
+    set(&db, SEEDED_KEY, "1").await;
+    set(&db, SEEN_KEY, r#"["fake_fixed:w"]"#).await;
+    scan_fixed(&db, &[]).await;
+    assert_eq!(scan_fixed(&db, &[("w", Severity::Warn)]).await.new_issue_ids, ["fake_fixed:w"]);
+}
+
+#[tokio::test]
+async fn failed_check_is_seeded_then_new() {
+    let failed = "health_check_failed:fake_failing";
+    let db = memory_db().await;
+    assert!(scan_with(&db, &[Box::new(Failing)]).await.new_issue_ids.is_empty());
+    assert_eq!(setting(&db, SEEN_KEY).await, Some(format!(r#"["{failed}"]"#)));
+    let db = memory_db().await;
+    set(&db, SEEDED_KEY, "1").await;
+    assert_eq!(scan_with(&db, &[Box::new(Failing)]).await.new_issue_ids, [failed]);
 }
 
 #[tokio::test]
@@ -117,6 +238,8 @@ async fn vanished_ids_are_pruned() {
     exec(&db, "UPDATE codex_accounts SET status = 'needs_login'").await;
     set(&db, SEEN_KEY, r#"["project_folder_missing:p1","project_folder_missing:gone"]"#).await;
     set(&db, DISMISSED_KEY, r#"["account_default_unhealthy:x1","schedule_paused:gone"]"#).await;
+    // Pins prune alone; the seed has its own tests.
+    set(&db, SEEDED_KEY, "1").await;
     scan(&db).await;
     assert_eq!(setting(&db, SEEN_KEY).await.as_deref(), Some(r#"["project_folder_missing:p1"]"#));
     assert_eq!(setting(&db, DISMISSED_KEY).await.as_deref(), Some(r#"["account_default_unhealthy:x1"]"#));
@@ -134,7 +257,7 @@ async fn mark_seen_rejects_oversized_input() {
 
 #[test]
 fn marks_keys_are_not_portable() {
-    for key in [SEEN_KEY, DISMISSED_KEY] {
+    for key in [SEEN_KEY, DISMISSED_KEY, SEEDED_KEY] {
         assert!(!crate::commands::settings::is_portable_setting(key), "{key} must stay out of backups");
         assert!(crate::features::owner(key).is_none(), "{key}");
     }
@@ -411,12 +534,12 @@ fn shapes_match_the_ui_fixture() {
     let report = HealthReport {
         issues,
         scanned_at: "2026-12-25T10:00:00+00:00".into(),
-        new_error_ids: vec!["account_project_pin_missing:p1:claude".into()],
+        new_issue_ids: vec!["account_project_pin_missing:p1:claude".into()],
     };
     let fix_result = FixResult {
         issue_id: "account_run_pin_missing:r1".into(),
         applied: ImpactPlan::new("clear_run_account_pin", "Fix login bug").finish(),
-        report: HealthReport { issues: vec![], scanned_at: "2026-12-25T10:05:00+00:00".into(), new_error_ids: vec![] },
+        report: HealthReport { issues: vec![], scanned_at: "2026-12-25T10:05:00+00:00".into(), new_issue_ids: vec![] },
     };
     let built = serde_json::json!({
         "report": report,

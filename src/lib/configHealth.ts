@@ -30,8 +30,8 @@ export interface HealthIssue {
 export interface HealthReport {
   issues: HealthIssue[]
   scanned_at: string
-  /** Errors not shown to the user yet (`config_health_mark_seen`). */
-  new_error_ids: string[]
+  /** Issues (any severity) not shown to the user yet (`config_health_mark_seen`). */
+  new_issue_ids: string[]
 }
 
 /** Payload of `config_health:changed`, sent after every scan. */
@@ -39,7 +39,7 @@ export interface HealthChanged {
   errors: number
   warns: number
   infos: number
-  new_error_ids: string[]
+  new_issue_ids: string[]
   manual: boolean
 }
 
@@ -111,7 +111,7 @@ export function canDismiss(issue: HealthIssue): boolean {
 // --- The detection popup ---
 
 export interface PopupState {
-  /** Error ids the open popup lists; empty = closed. */
+  /** Issue ids the open popup lists; empty = closed. */
   pending: string[]
   /** Every id already listed this session, so it never shows twice even if mark_seen failed. */
   shown: string[]
@@ -119,14 +119,14 @@ export interface PopupState {
 
 export const emptyPopup = (): PopupState => ({ pending: [], shown: [] })
 
-export function shouldPopup(event: Pick<HealthChanged, 'manual' | 'new_error_ids'>): boolean {
-  return !event.manual && event.new_error_ids.length > 0
+export function shouldPopup(event: Pick<HealthChanged, 'manual' | 'new_issue_ids'>): boolean {
+  return !event.manual && event.new_issue_ids.length > 0
 }
 
 /** New ids join the one popup; a state with nothing new is returned as is. */
-export function mergePopup(state: PopupState, event: Pick<HealthChanged, 'manual' | 'new_error_ids'>): PopupState {
+export function mergePopup(state: PopupState, event: Pick<HealthChanged, 'manual' | 'new_issue_ids'>): PopupState {
   if (!shouldPopup(event)) return state
-  const fresh = event.new_error_ids.filter((id) => !state.shown.includes(id))
+  const fresh = event.new_issue_ids.filter((id) => !state.shown.includes(id))
   if (fresh.length === 0) return state
   return { pending: [...state.pending, ...fresh], shown: [...state.shown, ...fresh] }
 }

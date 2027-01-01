@@ -1,10 +1,11 @@
 //! The seen / dismissed issue ids: plain `settings` rows holding a JSON string
-//! array each. Machine-local: neither key is in `PORTABLE_SETTING_KEYS`, so a
+//! array each, plus the one-time seed flag `config_health_seen_seeded`.
+//! Machine-local: none of the three keys is in `PORTABLE_SETTING_KEYS`, so a
 //! backup leaves them out. Callers hold `SCAN_LOCK` around every write.
 
 use std::collections::BTreeSet;
 
-use super::{DISMISSED_KEY, SEEN_KEY};
+use super::{HealthIssue, Severity, DISMISSED_KEY, SEEDED_KEY, SEEN_KEY};
 use crate::db::Db;
 
 /// `config_health_mark_seen` takes at most this many ids per call…
@@ -17,7 +18,7 @@ pub(super) struct Marks {
     pub dismissed: BTreeSet<String>,
 }
 
-/// An unreadable value reads as empty: at worst an error shows as new again.
+/// An unreadable value reads as empty: at worst an issue shows as new again.
 async fn load(db: &Db, key: &str) -> BTreeSet<String> {
     let raw = match sqlx::query_scalar::<_, String>("SELECT value FROM settings WHERE key = ?")
         .bind(key)
@@ -79,6 +80,42 @@ pub(super) async fn add(db: &Db, key: &str, ids: &[String]) -> Result<(), String
         return Ok(());
     }
     save(db, key, &all).await
+}
+
+/// First scan without [`SEEDED_KEY`]: the warn / info issues already reported
+/// join `seen`, so only errors pop up. `seen` gains them in memory even when the
+/// save fails; the flag is written only after `seen` is saved, otherwise the
+/// next scan tries again.
+pub(super) async fn seed(db: &Db, seen: &mut BTreeSet<String>, issues: &[HealthIssue]) {
+    // Any stored value counts: re-seeding on every scan would hide every new warn.
+    match sqlx::query_scalar::<_, String>("SELECT value FROM settings WHERE key = ?")
+        .bind(SEEDED_KEY)
+        .fetch_optional(db)
+        .await
+    {
+        Ok(Some(_)) => return,
+        Ok(None) => {}
+        Err(error) => {
+            // Seeding blind could hide a warn that is really new; skipping at worst shows old ones once.
+            tracing::warn!(event = "config_health_seed_unreadable", key = SEEDED_KEY, %error);
+            return;
+        }
+    }
+    let before = seen.len();
+    seen.extend(issues.iter().filter(|i| i.severity != Severity::Error).map(|i| i.id.clone()));
+    if seen.len() != before {
+        if let Err(error) = save(db, SEEN_KEY, seen).await {
+            tracing::warn!(event = "config_health_seed_failed", key = SEEN_KEY, %error);
+            return;
+        }
+    }
+    if let Err(error) = sqlx::query("INSERT OR REPLACE INTO settings (key, value) VALUES (?, '1')")
+        .bind(SEEDED_KEY)
+        .execute(db)
+        .await
+    {
+        tracing::warn!(event = "config_health_seed_failed", key = SEEDED_KEY, %error);
+    }
 }
 
 /// The UI sends these ids; the backend bounds what it stores.

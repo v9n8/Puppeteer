@@ -1,4 +1,4 @@
-//! When a scan runs: once after startup, every 30 minutes, and soon after any
+//! When a scan runs: once after startup, every 5 minutes, and soon after any
 //! [`request`] (write commands through the list / account emitters, a catalog
 //! scan through `lists_sync`, a backup import). Requests within [`WINDOW`] of the
 //! first one share a single scan.
@@ -13,7 +13,7 @@ use tokio::time::MissedTickBehavior;
 use crate::db::Db;
 
 const WINDOW: Duration = Duration::from_secs(2);
-const PERIOD: Duration = Duration::from_secs(30 * 60);
+const PERIOD: Duration = Duration::from_secs(5 * 60);
 
 /// Managed state: where [`request`] sends its reason.
 pub(crate) struct HealthState {
