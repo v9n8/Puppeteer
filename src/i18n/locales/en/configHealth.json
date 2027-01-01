@@ -48,11 +48,18 @@
     "done": "Scan done · errors: {errors} · warnings: {warns} · info: {infos}"
   },
   "popup": {
-    "title": "Configuration problems found",
-    "lead": "These settings point at something that is gone, so runs that use them can fail.",
-    "more": "and {n} more error | and {n} more errors",
-    "open": "Open Config health",
-    "later": "Later"
+    "title": "New configuration problems found",
+    "lead": "Puppeteer just found the problems below. Runs that use these settings may misbehave or fail.",
+    "count": {
+      "error": "{n} error | {n} errors",
+      "warn": "{n} warning | {n} warnings",
+      "info": "{n} info | {n} info"
+    },
+    "handle": "Resolve",
+    "later": "Later",
+    "laterTitle": "Remind me again in 4 hours",
+    "ignore": "Ignore",
+    "ignoreTitle": "Don't remind me about these again. They stay on the Config health page."
   },
   "unknown": {
     "title": "The check {check} found a problem",

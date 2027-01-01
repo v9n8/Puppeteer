@@ -7,9 +7,11 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { createI18n } from 'vue-i18n'
 import {
   canDismiss, counts, emptyPopup, popupReady, filterByProject, filterBySeverity, fixIssue, groupIssues, healthBadge,
-  isIssueResolved, issueKeys, mergePopup, popupSummary, projectIssueCount, shouldPopup, takePending,
+  isIssueResolved, issueKeys, mergePopup, popupCountLine, popupRows, popupTarget, POPUP_SNOOZE_MS, projectIssueCount,
+  releaseSnoozed, seenOnPage, SEVERITY_TONE, shouldPopup, takePending,
 } from '../configHealth.ts'
 import { backendErrorText } from '../backendError.ts'
 
@@ -24,7 +26,7 @@ const issue = (id, severity, projectId, extra = {}) => ({
   message_key: `configHealth.issue.${id.split(':')[0]}`, params: {}, fix: null, open_target: null, ...extra,
 })
 
-// --- AC-001: grouping, counts, filter, popup rule ---
+// --- Grouping, counts, filter, popup rule ---
 
 test('groupIssues: app-wide group first, then projects by name, unknown names last, order kept', () => {
   const list = [
@@ -51,13 +53,17 @@ test('counts per severity and the severity filter', () => {
   assert.equal(filterBySeverity(issues, 'info').length, 1)
 })
 
-test('shouldPopup: only an automatic scan with a new error', () => {
+test('shouldPopup / mergePopup: new ids of any severity from an automatic scan open the popup; a manual scan does not', () => {
   assert.equal(shouldPopup(fixture.changed), true)
   assert.equal(shouldPopup({ ...fixture.changed, manual: true }), false)
   assert.equal(shouldPopup({ ...fixture.changed, new_issue_ids: [] }), false)
+  const ids = ['style_default_missing:global', 'dangling_project_ref:old-p']
+  assert.deepEqual(mergePopup(emptyPopup(), { manual: false, new_issue_ids: ids }).pending, ids)
+  const none = emptyPopup()
+  assert.equal(mergePopup(none, { manual: true, new_issue_ids: ids }), none)
 })
 
-// --- AC-002 / AC-009: one popup, ids never twice, mark_seen once ---
+// --- One popup, each id listed once per session unless a Later releases it, mark_seen once ---
 
 test('mergePopup: same ids again leave it unchanged; a new id joins the open popup', () => {
   const first = mergePopup(emptyPopup(), { manual: false, new_issue_ids: ['e1'] })
@@ -69,7 +75,7 @@ test('mergePopup: same ids again leave it unchanged; a new id joins the open pop
   assert.equal(mergePopup(merged, { manual: false, new_issue_ids: [] }), merged)
 })
 
-test('takePending: the ids once, then nothing; closed ids never come back this session', () => {
+test('takePending: the ids once, then nothing; taken ids stay out of the popup this session until a Later releases them', () => {
   const open = mergePopup(emptyPopup(), { manual: false, new_issue_ids: ['e1', 'e2'] })
   const closed = takePending(open)
   assert.deepEqual(closed.ids, ['e1', 'e2'])
@@ -86,29 +92,138 @@ test('startup: the first automatic scan opens the popup, its echo event does not
   assert.equal(mergePopup(opened, fixture.changed), opened)
 })
 
-test('popupReady: waits for the refresh that loads the new errors, then stays open', () => {
+test('popupReady: opens only once a pending issue is loaded, then stays open while scans run', () => {
   const loaded = [issue('a:1', 'error', 'p1')]
-  assert.equal(popupReady([], loaded, false), false)
-  // Event first, refresh still running, issue not in the list yet: not yet.
-  assert.equal(popupReady(['a:1'], [], true), false)
-  assert.equal(popupReady(['a:1'], loaded, false), true)
-  // A later scan (or a new id merged) while a row shows keeps it open.
-  assert.equal(popupReady(['a:1', 'a:2'], loaded, true), true)
-  // Every scan ended without the issue (failed refresh): open anyway with the count.
-  assert.equal(popupReady(['a:1'], [], false), true)
+  assert.equal(popupReady([], loaded), false)
+  // Event first, refresh still running or failed, issue not in the list: never an empty popup.
+  assert.equal(popupReady(['a:1'], []), false)
+  assert.equal(popupReady(['a:9'], loaded), false)
+  assert.equal(popupReady(['a:1'], loaded), true)
+  // A new id merged while a row shows keeps it open.
+  assert.equal(popupReady(['a:1', 'a:2'], loaded), true)
 })
 
-test('popupSummary: grouped rows up to the cap, the rest (or not loaded yet) counted', () => {
-  const list = [issue('a:1', 'error', 'p1'), issue('a:2', 'error', null), issue('a:3', 'error', 'p2')]
-  const all = popupSummary(['a:1', 'a:2', 'a:3'], list, projects, 5)
-  assert.deepEqual(all.groups.map((g) => g.projectId), [null, 'p2', 'p1'])
-  assert.equal(all.hidden, 0)
-  const capped = popupSummary(['a:1', 'a:2', 'a:3', 'missing:1'], list, projects, 2)
-  assert.equal(capped.groups.flatMap((g) => g.issues).length, 2)
-  assert.equal(capped.hidden, 2)
+test('popupRows: every pending issue is listed (no cap), grouped by project; an id not loaded is left out', () => {
+  const list = [
+    issue('a:1', 'error', 'p1'), issue('b:1', 'warn', null), issue('c:1', 'info', 'p2'), issue('d:1', 'warn', 'p1'),
+    issue('e:1', 'info', null), issue('f:1', 'warn', 'p2'), issue('g:1', 'error', 'p1'), issue('h:1', 'warn', 'p1'),
+  ]
+  const pending = ['a:1', 'b:1', 'c:1', 'd:1', 'e:1', 'f:1', 'g:1', 'missing:1']
+  const rows = popupRows(pending, list)
+  assert.deepEqual(rows.map((i) => i.id), ['a:1', 'b:1', 'c:1', 'd:1', 'e:1', 'f:1', 'g:1'])
+  const groups = groupIssues(rows, projects)
+  assert.deepEqual(groups.map((g) => g.projectId), [null, 'p2', 'p1'])
+  assert.deepEqual(groups[2].issues.map((i) => i.id), ['a:1', 'd:1', 'g:1'])
+  assert.deepEqual(popupRows([], list), [])
 })
 
-// --- AC-003: fix flow ---
+const popupLocale = (lang) => JSON.parse(readFileSync(join(ROOT, `src/i18n/locales/${lang}/configHealth.json`), 'utf8'))
+
+test('SEVERITY_TONE: error → error, warn → warning, info → neutral; every severity has an en and vi label', () => {
+  assert.deepEqual(SEVERITY_TONE, { error: 'error', warn: 'warning', info: 'neutral' })
+  for (const lang of ['en', 'vi']) {
+    for (const s of Object.keys(SEVERITY_TONE)) assert.equal(typeof popupLocale(lang).severity[s], 'string', `${lang} ${s}`)
+  }
+})
+
+test('popupCountLine: only severities with issues, in error · warn · info order, en singular and plural, vi', () => {
+  const i18n = createI18n({
+    legacy: false, locale: 'en',
+    messages: { en: { configHealth: popupLocale('en') }, vi: { configHealth: popupLocale('vi') } },
+  })
+  const { t } = i18n.global
+  // Same call shape as ConfigHealthPopup.vue.
+  const text = (s, n) => t(`configHealth.popup.count.${s}`, { n }, n)
+  const rows = (spec) => spec.flatMap(([s, n]) => Array.from({ length: n }, (_, k) => issue(`${s}:${k}`, s, null)))
+  assert.equal(popupCountLine(rows([['warn', 3], ['error', 1]]), text), '1 error · 3 warnings')
+  assert.equal(popupCountLine(rows([['error', 1], ['warn', 1], ['info', 1]]), text), '1 error · 1 warning · 1 info')
+  assert.equal(popupCountLine(rows([['error', 2], ['warn', 2], ['info', 2]]), text), '2 errors · 2 warnings · 2 info')
+  assert.equal(popupCountLine(rows([['info', 2]]), text), '2 info')
+  assert.equal(popupCountLine([], text), '')
+  i18n.global.locale.value = 'vi'
+  assert.equal(popupCountLine(rows([['error', 1], ['warn', 3]]), text), '1 lỗi · 3 cảnh báo')
+  assert.equal(popupCountLine(rows([['info', 2]]), text), '2 thông tin')
+})
+
+test('popupTarget: one non-null project → /health?project=<id>; app-wide, mixed or no row → /health', () => {
+  assert.deepEqual(popupTarget([issue('a:1', 'error', 'p1'), issue('b:1', 'warn', 'p1')]), { path: '/health', query: { project: 'p1' } })
+  assert.deepEqual(popupTarget([issue('a:1', 'error', null)]), { path: '/health' })
+  assert.deepEqual(popupTarget([issue('a:1', 'error', null), issue('b:1', 'warn', 'p1')]), { path: '/health' })
+  assert.deepEqual(popupTarget([issue('a:1', 'error', 'p1'), issue('b:1', 'warn', 'p2')]), { path: '/health' })
+  assert.deepEqual(popupTarget([]), { path: '/health' })
+})
+
+test('Later: the ids stay closed until releaseSnoozed, then the next automatic scan shows them again', () => {
+  assert.equal(POPUP_SNOOZE_MS, 4 * 60 * 60 * 1000)
+  const open = mergePopup(emptyPopup(), { manual: false, new_issue_ids: ['a', 'b'] })
+  const { next: snoozed, ids } = takePending(open)
+  assert.deepEqual(ids, ['a', 'b'])
+  // Not seen, so every scan still reports them: no reopen during the snooze.
+  assert.equal(mergePopup(snoozed, { manual: false, new_issue_ids: ['a', 'b'] }), snoozed)
+  const released = releaseSnoozed(snoozed, ids)
+  // The release alone opens nothing; it waits for a scan.
+  assert.deepEqual(released.pending, [])
+  assert.deepEqual(mergePopup(released, { manual: false, new_issue_ids: ['a', 'b'] }).pending, ['a', 'b'])
+  // Fixed or dismissed meanwhile: the backend no longer reports it.
+  assert.deepEqual(mergePopup(released, { manual: false, new_issue_ids: ['b'] }).pending, ['b'])
+  assert.equal(mergePopup(released, { manual: false, new_issue_ids: [] }), released)
+  // A manual scan after the release still opens nothing.
+  assert.equal(mergePopup(released, { manual: true, new_issue_ids: ['a'] }), released)
+  // Restart: the session state starts empty, the startup scan shows them.
+  assert.deepEqual(mergePopup(emptyPopup(), { manual: false, new_issue_ids: ['a', 'b'] }).pending, ['a', 'b'])
+})
+
+test('Later, then a new issue: the popup opens with only the new one; each snooze releases only its own ids', () => {
+  const { next: snoozed } = takePending(mergePopup(emptyPopup(), { manual: false, new_issue_ids: ['a'] }))
+  const withNew = mergePopup(snoozed, { manual: false, new_issue_ids: ['a', 'b'] })
+  assert.deepEqual(withNew.pending, ['b'])
+  assert.deepEqual(withNew.shown, ['a', 'b'])
+  // Later again: two timers, each frees its own ids and keeps the other snoozed.
+  const { next: both } = takePending(withNew)
+  const firstDone = releaseSnoozed(both, ['a'])
+  assert.deepEqual(firstDone.shown, ['b'])
+  assert.deepEqual(mergePopup(firstDone, { manual: false, new_issue_ids: ['a', 'b'] }).pending, ['a'])
+  assert.deepEqual(releaseSnoozed(firstDone, ['b']).shown, [])
+})
+
+test('seenOnPage: pending ids on /health are marked seen; other routes or nothing pending are not', () => {
+  assert.equal(seenOnPage(['a'], '/health'), true)
+  assert.equal(seenOnPage(['a'], '/settings'), false)
+  assert.equal(seenOnPage([], '/health'), false)
+  // A second batch while still on the page is marked too.
+  const first = takePending(mergePopup(emptyPopup(), { manual: false, new_issue_ids: ['a'] })).next
+  assert.equal(seenOnPage(first.pending, '/health'), false)
+  const second = mergePopup(first, { manual: false, new_issue_ids: ['a', 'b'] })
+  assert.equal(seenOnPage(second.pending, '/health'), true)
+})
+
+test('popup strings: en and vi hold exactly the popup keys and texts; the old ones are gone', () => {
+  const expected = {
+    en: {
+      title: 'New configuration problems found',
+      lead: 'Puppeteer just found the problems below. Runs that use these settings may misbehave or fail.',
+      count: { error: '{n} error | {n} errors', warn: '{n} warning | {n} warnings', info: '{n} info | {n} info' },
+      handle: 'Resolve',
+      later: 'Later',
+      laterTitle: 'Remind me again in 4 hours',
+      ignore: 'Ignore',
+      ignoreTitle: "Don't remind me about these again. They stay on the Config health page.",
+    },
+    vi: {
+      title: 'Phát hiện vấn đề cấu hình mới',
+      lead: 'Puppeteer vừa phát hiện các vấn đề dưới đây. Run dùng các cài đặt này có thể chạy sai hoặc lỗi.',
+      count: { error: '{n} lỗi | {n} lỗi', warn: '{n} cảnh báo | {n} cảnh báo', info: '{n} thông tin | {n} thông tin' },
+      handle: 'Xử lý',
+      later: 'Để sau',
+      laterTitle: 'Nhắc lại sau 4 giờ',
+      ignore: 'Bỏ qua',
+      ignoreTitle: 'Không nhắc lại những vấn đề này. Chúng vẫn nằm trong trang Sức khoẻ cấu hình.',
+    },
+  }
+  for (const lang of ['en', 'vi']) assert.deepEqual(popupLocale(lang).popup, expected[lang], lang)
+})
+
+// --- Fix flow ---
 
 const plan = (items) => ({ ...fixture.fix_result.applied, items })
 const anItem = { kind: 'run', id: 'r1', label: 'R', project_id: 'p1', action: { type: 'clear' }, detail_key: null, params: {} }
@@ -229,7 +344,7 @@ test('a failed direct fix is not toasted yet; a failure inside the dialog alread
   assert.equal(none.calls.fix.length + none.calls.confirm, 0)
 })
 
-// --- AC-004 / AC-005 / AC-006 ---
+// --- Dismiss, project filter, badge ---
 
 test('canDismiss: warn and info only', () => {
   assert.deepEqual(issues.map((i) => [i.severity, canDismiss(i)]), [['error', false], ['warn', true], ['warn', true], ['info', true]])
@@ -251,7 +366,7 @@ test('healthBadge and projectIssueCount count errors + warnings, never info', ()
   assert.equal(projectIssueCount([issue('a:1', 'info', 'p3')], 'p3'), 0)
 })
 
-// --- FR-6 / AC-008: message keys ---
+// --- Message keys ---
 
 test('issueKeys: title / impact under message_key with entity label + params; unknown key → generic line', () => {
   const has = (k) => k.startsWith('configHealth.issue.schedule_paused') || k.startsWith('configHealth.issue.style_default_missing_global')

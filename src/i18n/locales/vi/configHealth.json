@@ -48,11 +48,18 @@
     "done": "Quét xong: {errors} lỗi, {warns} cảnh báo, {infos} thông tin"
   },
   "popup": {
-    "title": "Phát hiện cấu hình có vấn đề",
-    "lead": "Các cài đặt này trỏ tới thứ không còn nữa, nên run dùng chúng có thể lỗi.",
-    "more": "và {n} lỗi khác | và {n} lỗi khác",
-    "open": "Mở trang Sức khoẻ cấu hình",
-    "later": "Để sau"
+    "title": "Phát hiện vấn đề cấu hình mới",
+    "lead": "Puppeteer vừa phát hiện các vấn đề dưới đây. Run dùng các cài đặt này có thể chạy sai hoặc lỗi.",
+    "count": {
+      "error": "{n} lỗi | {n} lỗi",
+      "warn": "{n} cảnh báo | {n} cảnh báo",
+      "info": "{n} thông tin | {n} thông tin"
+    },
+    "handle": "Xử lý",
+    "later": "Để sau",
+    "laterTitle": "Nhắc lại sau 4 giờ",
+    "ignore": "Bỏ qua",
+    "ignoreTitle": "Không nhắc lại những vấn đề này. Chúng vẫn nằm trong trang Sức khoẻ cấu hình."
   },
   "unknown": {
     "title": "Mục kiểm tra {check} phát hiện vấn đề",

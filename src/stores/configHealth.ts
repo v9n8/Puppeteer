@@ -13,6 +13,8 @@ import {
   fixIssue,
   isIssueResolved,
   mergePopup,
+  POPUP_SNOOZE_MS,
+  releaseSnoozed,
   takePending,
   type FixResult,
   type HealthChanged,
@@ -109,8 +111,8 @@ export const useConfigHealthStore = defineStore('configHealth', () => {
     return started
   }
 
-  /** Any close path of the popup: its ids are seen, once. */
-  function closePopup() {
+  /** Resolve / Ignore (and the /health page itself): the popup's ids are seen, once. */
+  function markPopupSeen() {
     const { next, ids } = takePending(popup.value)
     popup.value = next
     if (ids.length === 0) return
@@ -118,6 +120,16 @@ export const useConfigHealthStore = defineStore('configHealth', () => {
       // The session still never shows them again (`shown`); the next start may.
       console.warn('[configHealth] mark_seen failed for', ids.length, 'issues', e)
     })
+  }
+
+  /** Later (also Esc, X, backdrop): not seen, so the backend keeps reporting the
+   * ids; the session lets them back into the popup after the snooze, and a restart
+   * shows them again. */
+  function snoozePopup() {
+    const { next, ids } = takePending(popup.value)
+    popup.value = next
+    if (ids.length === 0) return
+    setTimeout(() => { popup.value = releaseSnoozed(popup.value, ids) }, POPUP_SNOOZE_MS)
   }
 
   function setBusy(id: string, on: boolean) {
@@ -171,5 +183,5 @@ export const useConfigHealthStore = defineStore('configHealth', () => {
     // No refresh here: the dismiss command rescans and emits, and onChanged refreshes.
   }
 
-  return { issues, scannedAt, scanning, popup, busy, start, scan, refresh, fix, dismiss, closePopup }
+  return { issues, scannedAt, scanning, popup, busy, start, scan, refresh, fix, dismiss, markPopupSeen, snoozePopup }
 })

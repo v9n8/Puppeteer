@@ -610,7 +610,7 @@ onMounted(async () => {
     <!-- App-wide impact-confirm dialog host (see useImpactConfirm) -->
     <ImpactConfirmDialog />
 
-    <!-- New config health errors (see stores/configHealth) -->
+    <!-- New config health issues (see stores/configHealth) -->
     <ConfigHealthPopup />
 
     <!-- App-wide text-input dialog host (see usePrompt) -->

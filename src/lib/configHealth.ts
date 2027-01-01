@@ -113,7 +113,7 @@ export function canDismiss(issue: HealthIssue): boolean {
 export interface PopupState {
   /** Issue ids the open popup lists; empty = closed. */
   pending: string[]
-  /** Every id already listed this session, so it never shows twice even if mark_seen failed. */
+  /** Every id already listed this session, so it never shows twice even if mark_seen failed (a "Later" releases its ids). */
   shown: string[]
 }
 
@@ -131,33 +131,52 @@ export function mergePopup(state: PopupState, event: Pick<HealthChanged, 'manual
   return { pending: [...state.pending, ...fresh], shown: [...state.shown, ...fresh] }
 }
 
-/** Closing (any path): the ids to mark seen, once. */
+/** Every way out (Resolve, Ignore, Later) takes the ids, once; only Resolve and Ignore mark them seen. */
 export function takePending(state: PopupState): { next: PopupState; ids: string[] } {
   return { next: { ...state, pending: [] }, ids: state.pending }
 }
 
-/** The event arrives before the refresh that loads its issues: wait for it (or
- * for every scan to end, e.g. a failed one), so the popup never opens empty. Once
- * a row is loaded it stays open while later scans run. */
-export function popupReady(pending: readonly string[], issues: readonly HealthIssue[], scanning: boolean): boolean {
-  if (pending.length === 0) return false
-  return !scanning || issues.some((i) => pending.includes(i.id))
+/** "Later": the same ids stay out of the popup this long; then the next automatic scan that still reports them shows them again. */
+export const POPUP_SNOOZE_MS = 4 * 60 * 60 * 1000
+
+/** The end of a "Later": the ids may join the popup again, yet nothing opens until a scan reports them. */
+export function releaseSnoozed(state: PopupState, ids: readonly string[]): PopupState {
+  return { ...state, shown: state.shown.filter((id) => !ids.includes(id)) }
 }
 
-/** Popup rows: the pending errors grouped, at most `max`; the rest (and ids whose issue is not loaded yet) are counted. */
-export function popupSummary(
-  pending: readonly string[], issues: readonly HealthIssue[], projects: readonly ProjectRef[], max: number,
-): { groups: IssueGroup[]; hidden: number } {
+/** The event arrives before the refresh that loads its issues: wait for a listed
+ * row, so the popup never opens empty. Once a row is loaded it stays open while
+ * later scans run. */
+export function popupReady(pending: readonly string[], issues: readonly HealthIssue[]): boolean {
+  return issues.some((i) => pending.includes(i.id))
+}
+
+/** Popup rows: every pending issue that is loaded, in the backend's order (no cap). */
+export function popupRows(pending: readonly string[], issues: readonly HealthIssue[]): HealthIssue[] {
   const wanted = new Set(pending)
-  let left = max
-  const groups: IssueGroup[] = []
-  for (const g of groupIssues(issues.filter((i) => wanted.has(i.id)), projects)) {
-    if (left === 0) break
-    const rows = g.issues.slice(0, left)
-    left -= rows.length
-    groups.push({ ...g, issues: rows })
-  }
-  return { groups, hidden: pending.length - (max - left) }
+  return issues.filter((i) => wanted.has(i.id))
+}
+
+export const SEVERITY_TONE: Record<Severity, 'error' | 'warning' | 'neutral'> = { error: 'error', warn: 'warning', info: 'neutral' }
+
+/** "1 error · 3 warnings": severities with no row are left out. `text` = the i18n plural of one severity. */
+export function popupCountLine(rows: readonly HealthIssue[], text: (severity: Severity, n: number) => string): string {
+  const c = counts(rows)
+  return (['error', 'warn', 'info'] as const).filter((s) => c[s] > 0).map((s) => text(s, c[s])).join(' · ')
+}
+
+export const HEALTH_PATH = '/health'
+
+/** Resolve opens the page filtered to the one project every row belongs to; app-wide or mixed rows open it whole. */
+export function popupTarget(rows: readonly HealthIssue[]): { path: string; query?: { project: string } } {
+  const ids = new Set(rows.map((i) => i.project_id))
+  const [only] = ids
+  return ids.size === 1 && only ? { path: HEALTH_PATH, query: { project: only } } : { path: HEALTH_PATH }
+}
+
+/** On the page itself the user is already looking at the list: mark it seen instead of opening. */
+export function seenOnPage(pending: readonly string[], path: string): boolean {
+  return pending.length > 0 && path === HEALTH_PATH
 }
 
 // --- Strings ---
