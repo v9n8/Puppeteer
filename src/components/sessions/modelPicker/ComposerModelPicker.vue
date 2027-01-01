@@ -252,6 +252,7 @@ defineExpose({ open, close })
         leave-active-class="transition duration-100 ease-in"
         leave-to-class="opacity-0 translate-y-1"
       >
+        <!-- eslint-disable-next-line vuejs-accessibility/no-static-element-interactions -- a dialog closes on Esc from wherever focus sits inside it; the rule does not count role="dialog" as interactive -->
         <div
           v-if="isOpen"
           :id="panelId"
