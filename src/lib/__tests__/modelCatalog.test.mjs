@@ -3,7 +3,7 @@
 // Run: node --test src/lib/__tests__/modelCatalog.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { eligibleOptions, pickDefault, sourceKey, sourceStatus, unlistedValue, verifiedRows } from '../modelCatalog.ts'
+import { eligibleOptions, pickDefault, pickSettingsSource, sourceKey, sourceStatus, unlistedValue, verifiedRows } from '../modelCatalog.ts'
 
 const rows = (...ids) => ids.map((value) => ({ value, label: value }))
 const scanned = (key, ids, extra = {}) => ({
@@ -96,4 +96,99 @@ test('a failed sign-in check keeps the verified list ready', () => {
   const s = state({ a1: scanned('a1', ['claude-a'], { check_error: 'auth status timed out' }) }, {}, { claude: 'a1', codex: 'default' })
   assert.equal(sourceStatus(s, 'claude', 'a1', true), 'ready')
   assert.deepEqual(values(eligibleOptions(s, 'claude', 'a1', null)), ['claude-a'])
+})
+
+// Settings › Model: whose list the page shows (pickSettingsSource).
+const account = (id, status = 'ready', isDefault = false) => ({ id, label: id.toUpperCase(), status, is_default: isDefault })
+const pick = (s, engine, accounts) => {
+  const r = pickSettingsSource(s, engine, accounts)
+  return { ...r, needsLogin: r.needsLogin?.id ?? null, other: r.other?.id ?? null }
+}
+
+test('the active source with an entry is shown as is', () => {
+  const s = state({ a: scanned('a', ['claude-a']) }, {}, { claude: 'a', codex: 'default' })
+  assert.deepEqual(pick(s, 'claude', [account('a', 'ready', true), account('b')]), {
+    key: 'a', fallback: false, needsLogin: null, other: null, scanAccount: undefined, scannable: true,
+  })
+})
+
+test('a default that needs a sign-in shows the first ready account with a list, and offers it', () => {
+  // The backend keeps the default active but leaves it out of the catalog while it is not ready.
+  const s = state({ b: scanned('b', ['claude-b']) }, {}, { claude: 'a', codex: 'default' })
+  const accounts = [account('a', 'needs_login', true), account('b')]
+  assert.deepEqual(pick(s, 'claude', accounts), {
+    key: 'b', fallback: true, needsLogin: 'a', other: 'b', scanAccount: 'b', scannable: true,
+  })
+  // An `error` status counts as "sign in again" too.
+  accounts[0] = account('a', 'error', true)
+  assert.equal(pick(s, 'claude', accounts).needsLogin, 'a')
+  assert.equal(pick(s, 'claude', accounts).key, 'b')
+})
+
+test('the first ready account WITH a list is shown; none with a list shows nothing and offers the first ready', () => {
+  const accounts = [account('a', 'needs_login', true), account('b'), account('c'), account('d', 'needs_login')]
+  const onlyC = state({ c: scanned('c', ['claude-c']), d: scanned('d', ['claude-d']) }, {}, { claude: 'a', codex: 'default' })
+  assert.deepEqual(pick(onlyC, 'claude', accounts), {
+    key: 'c', fallback: true, needsLogin: 'a', other: 'c', scanAccount: 'c', scannable: true,
+  })
+  // A ready account whose entry is not in yet (reconcile in flight): offered, not shown.
+  assert.deepEqual(pick(state({}, {}, { claude: 'a', codex: 'default' }), 'claude', accounts), {
+    key: null, fallback: false, needsLogin: 'a', other: 'b', scanAccount: undefined, scannable: false,
+  })
+})
+
+test('no ready account besides the default: nothing to offer as the new default', () => {
+  const s = state({}, {}, { claude: 'a', codex: 'a' })
+  for (const engine of ['claude', 'codex']) {
+    assert.deepEqual(pick(s, engine, [account('a', 'needs_login', true), account('b', 'needs_login')]), {
+      key: null, fallback: false, needsLogin: 'a', other: null, scanAccount: undefined, scannable: false,
+    })
+    // Codex (or Claude) with its one account signed out.
+    assert.deepEqual(pick(s, engine, [account('a', 'needs_login', true)]).other, null)
+  }
+})
+
+test('no account at all: Codex has nothing to scan, the native Claude profile can still be scanned', () => {
+  assert.deepEqual(pick(state(), 'codex', []), {
+    key: null, fallback: false, needsLogin: null, other: null, scanAccount: undefined, scannable: false,
+  })
+  assert.deepEqual(pick(state(), 'claude', []), {
+    key: null, fallback: false, needsLogin: null, other: null, scanAccount: undefined, scannable: true,
+  })
+  const native = state({ default: scanned('default', ['claude-n']) })
+  assert.equal(pick(native, 'claude', []).key, 'default')
+})
+
+test('a ready default: no banner; the catalog catching up or a first scan still reach it', () => {
+  // Codex default ready with its list: unchanged.
+  const codex = state({}, { a: scanned('a', ['gpt-a']) }, { claude: 'default', codex: 'a' })
+  assert.deepEqual(pick(codex, 'codex', [account('a', 'ready', true)]), {
+    key: 'a', fallback: false, needsLogin: null, other: null, scanAccount: undefined, scannable: true,
+  })
+  // Just made the default: the catalog still names the old active source.
+  const lag = state({ b: scanned('b', ['claude-b']) }, {}, { claude: 'a', codex: 'default' })
+  assert.deepEqual(pick(lag, 'claude', [account('a', 'needs_login'), account('b', 'ready', true)]), {
+    key: 'b', fallback: false, needsLogin: null, other: null, scanAccount: 'b', scannable: true,
+  })
+  // Ready but never scanned (just added): no other account's list, and Scan reaches it.
+  const fresh = state({ b: scanned('b', ['claude-b']) }, {}, { claude: 'a', codex: 'default' })
+  assert.deepEqual(pick(fresh, 'claude', [account('a', 'ready', true), account('b')]), {
+    key: null, fallback: false, needsLogin: null, other: null, scanAccount: undefined, scannable: true,
+  })
+  const freshLag = state({}, {}, { claude: 'old', codex: 'default' })
+  assert.deepEqual(pick(freshLag, 'claude', [account('a', 'ready', true)]), {
+    key: null, fallback: false, needsLogin: null, other: null, scanAccount: 'a', scannable: true,
+  })
+})
+
+test('accounts without a default follow the catalog active source', () => {
+  const accounts = [account('a'), account('b', 'needs_login')]
+  const withEntry = state({ a: scanned('a', ['claude-a']) }, {}, { claude: 'a', codex: 'default' })
+  assert.deepEqual(pick(withEntry, 'claude', accounts), {
+    key: 'a', fallback: false, needsLogin: null, other: null, scanAccount: undefined, scannable: true,
+  })
+  // Not the native profile: no entry means nothing to scan.
+  assert.deepEqual(pick(state({}, {}, { claude: 'a', codex: 'default' }), 'claude', accounts), {
+    key: null, fallback: false, needsLogin: null, other: null, scanAccount: undefined, scannable: false,
+  })
 })

@@ -98,6 +98,65 @@ export function sourceStatus(state: CatalogState, engine: CatalogEngine, key: st
   return verifiedRows(state, engine, key).length ? 'ready' : 'empty'
 }
 
+/** The fields of a managed account Settings › Model reads. */
+export interface CatalogAccount {
+  id: string
+  label: string
+  status: string
+  is_default: boolean
+}
+
+export interface SettingsSource {
+  /** Whose list the page shows; null = none. */
+  key: string | null
+  /** `key` is another ready account's, shown because the default needs a sign-in. */
+  fallback: boolean
+  /** The engine's default managed account when it is not ready. */
+  needsLogin: CatalogAccount | null
+  /** The ready account offered as the new default (the shown one first); null when none is ready. */
+  other: CatalogAccount | null
+  /** The account a scan, the status and the scan error name; undefined = the catalog's active source. */
+  scanAccount: string | undefined
+  /** Whether Scan can reach a source while the page shows none. */
+  scannable: boolean
+}
+
+/**
+ * The source Settings › Model manages. Pickers and runs keep the default's source,
+ * so a default that needs a sign-in leaves them empty; this page alone shows the
+ * first ready account's list instead (store order), so the engine-wide on/off list
+ * stays editable, and it names the default so the user picks the fix: no account
+ * is switched here. `accounts` is the engine's managed account list.
+ */
+export function pickSettingsSource(
+  state: CatalogState,
+  engine: CatalogEngine,
+  accounts: readonly CatalogAccount[],
+): SettingsSource {
+  const byKey = state.byAccount[engine]
+  const active = state.activeKey[engine]
+  const def = accounts.find((a) => a.is_default) ?? null
+  const needsLogin = def && def.status !== 'ready' ? def : null
+  const readyDefault = def && !needsLogin ? def.id : null
+  // The account list can be newer than the catalog (the default just changed): the
+  // ready default's own entry counts as the active one until the catalog catches up.
+  const own = byKey[active] ? active : readyDefault && byKey[readyDefault] ? readyDefault : null
+  const ready = accounts.filter((a) => a.status === 'ready' && a.id !== def?.id)
+  const listed = !own && needsLogin ? ready.find((a) => byKey[a.id]) ?? null : null
+  const key = own ?? listed?.id ?? null
+  // A ready default without an entry yet (just added) is still what a scan reaches.
+  const target = key ?? readyDefault
+  return {
+    key,
+    fallback: listed !== null,
+    needsLogin,
+    other: needsLogin ? listed ?? ready[0] ?? null : null,
+    scanAccount: target && target !== active ? target : undefined,
+    // The native Claude profile is reachable while no account is managed: a scan re-checks its sign-in.
+    scannable: target !== null || (engine === 'claude' && active === NATIVE_SOURCE && !def),
+  }
+}
+
 /** A saved value the select cannot show as an option (not in the discovered
  * list), so the select can name it instead of a blank placeholder. '' and
  * listed values give null. */

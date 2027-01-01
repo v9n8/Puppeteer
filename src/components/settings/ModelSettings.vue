@@ -23,14 +23,18 @@ import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useImpactConfirm } from '@/composables/useImpactConfirm'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
+import { useClaudeAccountsStore } from '@/stores/claudeAccounts'
+import { useCodexAccountsStore } from '@/stores/codexAccounts'
 import { useProjectsStore } from '@/stores/projects'
 import { discoveredOptions } from '@/lib/engineOptions'
+import { pickSettingsSource, verifiedRows } from '@/lib/modelCatalog'
 import { draftOn, draftSummary, engineListToSave, modelBlocks, parseEnabledModels, type ModelRow } from '@/lib/enabledModels'
 import { modelDefaultsUsage, type ModelEngine } from '@/lib/modelDefaultsUsage'
 import type { ImpactPlan } from '@/lib/impactPlan'
 import { sectionFromQuery } from '@/lib/projectSections'
 import { SCREEN_OPEN_ROUTE, type ScreenOpenRoute } from '@/lib/detachedScreens'
 import ModelSaveDialog from './ModelSaveDialog.vue'
+import ModelSourceNotice from './ModelSourceNotice.vue'
 
 const props = defineProps<{
   /** The section is on screen: ⌘S saves, and opening it reloads the lists. */
@@ -44,6 +48,8 @@ const { toastError } = useFeatureErrorToast()
 const { confirmImpact } = useImpactConfirm()
 const appSettings = useAppSettingsStore()
 const modelCatalog = useModelCatalogStore()
+const claudeAccounts = useClaudeAccountsStore()
+const codexAccounts = useCodexAccountsStore()
 const projects = useProjectsStore()
 
 const ENGINES: ModelEngine[] = ['claude', 'codex']
@@ -67,16 +73,27 @@ watch(() => props.active, (on) => {
   if (on) void load()
 }, { immediate: true })
 
-// ── Models the active source of each engine discovered, in engine order (the
-// order the list is saved in). Turned-off ones stay listed here so they can be
-// turned back on; pickers elsewhere offer only the eligible ones. ──
+// ── The source each engine's list comes from: the active one, or, while the
+// default account needs a sign-in, another ready account's (pickSettingsSource). ──
+const sources = computed(() => ({
+  claude: pickSettingsSource(modelCatalog.state, 'claude', claudeAccounts.accounts),
+  codex: pickSettingsSource(modelCatalog.state, 'codex', codexAccounts.accounts),
+}))
+const source = computed(() => sources.value[tab.value])
+const shownEntry = computed(() => {
+  const key = source.value.key
+  return key ? modelCatalog.state.byAccount[tab.value][key] ?? null : null
+})
+
+// ── Models that source discovered, in engine order (the order the list is saved
+// in). Turned-off ones stay listed here so they can be turned back on; pickers
+// elsewhere offer only the eligible ones. ──
 const models = computed<Record<ModelEngine, { id: string; description?: string }[]>>(() => {
-  const rows = (opts: { value: string; description?: string }[]) =>
-    opts.filter((o) => o.value).map((o) => ({ id: o.value, description: o.description }))
-  return {
-    claude: rows(discoveredOptions(modelCatalog.claudeModels)),
-    codex: rows(discoveredOptions(modelCatalog.codexModels)),
-  }
+  const rows = (e: ModelEngine) =>
+    discoveredOptions(verifiedRows(modelCatalog.state, e, sources.value[e].key))
+      .filter((o) => o.value)
+      .map((o) => ({ id: o.value, description: o.description }))
+  return { claude: rows('claude'), codex: rows('codex') }
 })
 const ids = (e: ModelEngine) => models.value[e].map((m) => m.id)
 const description = (id: string) => models.value[tab.value].find((m) => m.id === id)?.description
@@ -129,21 +146,26 @@ function badgesOf(id: string): { key: string; label: string; title: string }[] {
 }
 
 // ── Scan (both engines: read the list, no prompt) ──
-const sourceStatus = computed(() => modelCatalog.status(tab.value))
+const sourceStatus = computed(() => modelCatalog.status(tab.value, null, source.value.scanAccount))
 const scanning = computed(() => sourceStatus.value === 'scanning')
-const scannedAt = computed(() => (tab.value === 'claude' ? modelCatalog.claudeRefreshedAt : modelCatalog.codexRefreshedAt))
+const scannedAt = computed(() => shownEntry.value?.refreshed_at ?? null)
 // "account Work" for a Claude account; Codex has one shared login, named by the backend.
 const claudeAccount = (label: string) => (label ? t('settings.model.account', { name: label }) : '')
-const account = computed(() =>
-  tab.value === 'claude' ? claudeAccount(modelCatalog.claudeAccountLabel) : modelCatalog.codexAccountLabel,
-)
-const scanError = computed(() => (tab.value === 'claude' ? modelCatalog.claudeError : modelCatalog.codexError))
+const account = computed(() => {
+  const label = shownEntry.value?.account_label ?? ''
+  return tab.value === 'claude' ? claudeAccount(label) : label
+})
+// The thrown error first (it names no source), then the scanned account's own one when it is not the active source.
+const scanError = computed(() => {
+  const thrownOrActive = tab.value === 'claude' ? modelCatalog.claudeError : modelCatalog.codexError
+  const scanAccount = source.value.scanAccount
+  return thrownOrActive ?? (scanAccount ? modelCatalog.sourceError(tab.value, null, scanAccount) : null)
+})
 // No signed-in source: nothing can be scanned or offered until one exists.
 const neverScanned = computed(() => sourceStatus.value === 'none')
 const scanTip = computed(() => t(tab.value === 'claude' ? 'settings.model.scanTipClaude' : 'settings.model.scanTipCodex'))
 function scan() {
-  if (tab.value === 'claude') void modelCatalog.discoverClaude()
-  else void modelCatalog.refreshCodex()
+  void modelCatalog.rescan(tab.value, source.value.scanAccount)
 }
 
 /** "09:12 today", else the date and time. */
@@ -276,50 +298,56 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         </button>
       </div>
 
+      <!-- The default account needs a sign-in: name it and offer the fixes -->
+      <ModelSourceNotice v-if="source.needsLogin" :engine="tab" :source="source" />
+
       <!-- Never scanned: nothing to show beyond "everything is allowed" -->
       <EmptyState
-        v-if="neverScanned"
+        v-if="neverScanned && !source.needsLogin"
         :icon="ScanSearch"
         :title="t('settings.model.neverTitle')"
         :hint="t('settings.model.neverHint')"
       >
-        <Button class="mt-1.5" :title="scanTip" @click="scan">
+        <Button class="mt-1.5" :title="scanTip" :disabled="!source.scannable" @click="scan">
           <ScanSearch class="h-3.5 w-3.5" />{{ t('settings.model.scan') }}
         </Button>
+        <p v-if="!source.scannable" class="text-2xs text-muted-foreground">{{ t('modelSettings.scanNoSource') }}</p>
       </EmptyState>
 
-      <template v-else>
-        <!-- Scan line -->
-        <div class="flex min-h-8 flex-wrap items-center gap-2">
-          <span v-if="scanning" class="inline-flex items-center gap-1.5 text-2xs text-muted-foreground" role="status">
-            <Spinner size="md" />
-            {{ tab === 'claude' ? t('modelSettings.scanningClaude') : t('settings.model.scanningCodex') }}
-          </span>
-          <span v-else class="inline-flex items-center gap-1.5 text-2xs text-muted-foreground">
-            <History class="h-4 w-4" />
-            {{ scannedAt ? t('settings.model.scannedAt', { when: fmtWhen(scannedAt) }) : t('settings.model.notScanned') }}<template v-if="account"> · {{ account }}</template>
-          </span>
-          <InfoTip v-if="saved[tab] !== null" :text="t('modelSettings.newOff')" />
-          <span class="flex-1" />
-          <Button variant="outline" size="xs" :disabled="scanning" :title="scanTip" @click="scan">
-            <Spinner v-if="scanning" size="sm" />
-            <ScanSearch v-else class="h-3.5 w-3.5" />
-            {{ scanning ? t('settings.model.scanning') : t('settings.model.scan') }}
+      <!-- Scan line -->
+      <div v-else-if="!neverScanned" class="flex min-h-8 flex-wrap items-center gap-2">
+        <span v-if="scanning" class="inline-flex items-center gap-1.5 text-2xs text-muted-foreground" role="status">
+          <Spinner size="md" />
+          {{ tab === 'claude' ? t('modelSettings.scanningClaude') : t('settings.model.scanningCodex') }}
+        </span>
+        <span v-else class="inline-flex items-center gap-1.5 text-2xs text-muted-foreground">
+          <History class="h-4 w-4" />
+          {{ scannedAt ? t('settings.model.scannedAt', { when: fmtWhen(scannedAt) }) : t('settings.model.notScanned') }}<template v-if="account"> · {{ account }}</template>
+        </span>
+        <InfoTip v-if="saved[tab] !== null" :text="t('modelSettings.newOff')" />
+        <span class="flex-1" />
+        <Button variant="outline" size="xs" :disabled="scanning" :title="scanTip" @click="scan">
+          <Spinner v-if="scanning" size="sm" />
+          <ScanSearch v-else class="h-3.5 w-3.5" />
+          {{ scanning ? t('settings.model.scanning') : t('settings.model.scan') }}
+        </Button>
+      </div>
+      <!-- A failed scan shows even while there is no source (the thrown error) -->
+      <Banner v-if="scanError && !scanning" tone="destructive" live>
+        <span class="font-medium">{{ t('settings.model.scanFailed') }}</span>
+        {{ scannedAt
+          ? t('settings.model.scanFailedPrev', { when: fmtWhen(scannedAt), error: scanError })
+          : t('settings.model.scanFailedNoPrev', { error: scanError }) }}
+        <!-- No Retry when nothing can be reached: it would only fail the same way again. -->
+        <template v-if="source.scannable" #actions>
+          <Button variant="outline" size="xs" @click="scan">
+            <RotateCw class="h-3.5 w-3.5" />{{ t('settings.model.retry') }}
           </Button>
-        </div>
-        <Banner v-if="scanError && !scanning" tone="destructive" live>
-          <span class="font-medium">{{ t('settings.model.scanFailed') }}</span>
-          {{ scannedAt
-            ? t('settings.model.scanFailedPrev', { when: fmtWhen(scannedAt), error: scanError })
-            : t('settings.model.scanFailedNoPrev', { error: scanError }) }}
-          <template #actions>
-            <Button variant="outline" size="xs" @click="scan">
-              <RotateCw class="h-3.5 w-3.5" />{{ t('settings.model.retry') }}
-            </Button>
-          </template>
-        </Banner>
+        </template>
+      </Banner>
 
-        <!-- Available / Turned off, from the saved list -->
+      <!-- Available / Turned off, from the saved list -->
+      <template v-if="!neverScanned">
         <section
           v-for="b in BLOCKS"
           :key="b"

@@ -7,5 +7,12 @@
     }
   },
   "scanningClaude": "Đang đọc danh sách model từ Claude CLI…",
-  "newOff": "Model mới quét được sẽ tắt cho tới khi bạn bật."
+  "newOff": "Model mới quét được sẽ tắt cho tới khi bạn bật.",
+  "defaultAccount": {
+    "needsLogin": "Tài khoản mặc định {name} cần đăng nhập lại.",
+    "showing": "Đang hiện danh sách của {other} vì {name} cần đăng nhập lại.",
+    "openEngines": "Mở Engine & tài khoản",
+    "setDefault": "Đặt {name} làm mặc định"
+  },
+  "scanNoSource": "Chưa có gì để quét: hãy đăng nhập một tài khoản ở Engine & tài khoản trước."
 }

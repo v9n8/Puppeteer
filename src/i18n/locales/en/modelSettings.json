@@ -7,5 +7,12 @@
     }
   },
   "scanningClaude": "Reading the model list from the Claude CLI…",
-  "newOff": "Models a later scan finds stay off until you turn them on."
+  "newOff": "Models a later scan finds stay off until you turn them on.",
+  "defaultAccount": {
+    "needsLogin": "Default account {name} needs to sign in again.",
+    "showing": "Showing the list of {other} because {name} needs to sign in again.",
+    "openEngines": "Open Engines & accounts",
+    "setDefault": "Set {name} as default"
+  },
+  "scanNoSource": "Nothing to scan yet: sign in to an account in Engines & accounts first."
 }
