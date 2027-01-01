@@ -10,6 +10,7 @@ import { Check, ChevronDown, Filter, Kanban } from 'lucide-vue-next'
 import { DropdownMenu, DropdownItem, DropdownLabel, DropdownSeparator } from '@/components/ui'
 import { flagById, flagLabel } from '@/lib/sessionFlags'
 import { swatchClass } from '@/lib/projectAppearance'
+import { logNavError } from '@/lib/globalErrors'
 import { useRunSession } from './useRunSession'
 
 const { t } = useI18n()
@@ -20,7 +21,7 @@ const router = useRouter()
 const boardOn = computed(() => features.isOn('sessions.board'))
 // The board opens on the Project whose History this is.
 function openBoard() {
-  router.push({ path: '/board', query: { project: projectId.value } }).catch(() => {})
+  router.push({ path: '/board', query: { project: projectId.value } }).catch((err) => logNavError('historyFlags.openBoard', err))
 }
 
 const selected = computed(() => flagById(projectFlags.value, flagFilter.value))

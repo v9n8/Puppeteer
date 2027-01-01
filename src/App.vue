@@ -32,7 +32,7 @@ import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import AppTitlebar from '@/components/app/AppTitlebar.vue'
 import AgentStatusStrip from '@/components/app/AgentStatusStrip.vue'
 import AppSidebar from '@/components/app/AppSidebar.vue'
-import { logIgnored } from '@/lib/globalErrors'
+import { logIgnored, logNavError } from '@/lib/globalErrors'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useRouteCaptureContext } from '@/composables/useRouteCaptureContext'
 import { useMainWindowEvents } from '@/composables/useMainWindowEvents'
@@ -120,7 +120,7 @@ if (isSessionWindow && SESSION_WINDOW_PROJECT_ID && SESSION_WINDOW_RUN_ID) {
       name: 'project-run-detail',
       params: { projectId: SESSION_WINDOW_PROJECT_ID, runId: SESSION_WINDOW_RUN_ID },
     })
-    .catch(() => {})
+    .catch((err) => logNavError('app.sessionWindowRun', err))
 }
 
 // Session pop-out: keep the OS window title on the run's name so the menu-bar
@@ -332,7 +332,7 @@ function bindGlobalMenuActions() {
       openNotes(router, { scope: 'secret', projectId: routeCaptureContext().projectId }),
     ),
     registerMenuAction(OPEN_WINDOWS_ACTION, () => void openOverlayOnFocusedWindow()),
-    registerMenuAction(ABOUT_ACTION, () => void router.push('/settings/about').catch(() => {})),
+    registerMenuAction(ABOUT_ACTION, () => void router.push('/settings/about').catch((err) => logNavError('app.menuAbout', err))),
     registerMenuAction('view.toggleSidebar', () => uiLayout.toggleSidebar()),
     // Windows/Linux only — macOS uses the OS full-screen item (see appMenu.ts).
     registerMenuAction('view.toggleFullscreen', async () => {

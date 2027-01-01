@@ -24,6 +24,7 @@ import { statsSessionsPath } from '@/lib/statsTab'
 import { useFeaturesStore } from '@/stores/features'
 import { IS_MAC, effectiveKeymap } from '@/lib/appMenu'
 import { NEW_SESSION_ACTION, formatAccelerator } from '@/lib/keymap'
+import { logNavError } from '@/lib/globalErrors'
 
 /**
  * Horizontal tab bar for fast switching between PROJECTS. One tab per open
@@ -124,9 +125,9 @@ function select(projectId: string) {
   if (tab?.lastRunId) {
     router
       .push({ name: 'project-run-detail', params: { projectId, runId: tab.lastRunId } })
-      .catch(() => {})
+      .catch((err) => logNavError('workspaceTabs.openRun', err))
   } else {
-    router.push({ name: 'project-run', params: { projectId } }).catch(() => {})
+    router.push({ name: 'project-run', params: { projectId } }).catch((err) => logNavError('workspaceTabs.openProject', err))
   }
 }
 
@@ -144,7 +145,7 @@ async function closeTab(projectId: string, e?: MouseEvent) {
   if (next) {
     select(next.projectId)
   } else {
-    router.push({ name: 'projects' }).catch(() => {})
+    router.push({ name: 'projects' }).catch((err) => logNavError('workspaceTabs.closeLast', err))
   }
 }
 
@@ -167,7 +168,7 @@ async function closeTabs(projectId: string, scope: TabCloseScope) {
   for (const id of ids) tabsStore.close(id)
   if (!active || !ids.includes(active)) return
   if (tabsStore.has(projectId)) select(projectId)
-  else router.push({ name: 'projects' }).catch(() => {})
+  else router.push({ name: 'projects' }).catch((err) => logNavError('workspaceTabs.closeActive', err))
 }
 
 // --- Drag & drop reorder ---------------------------------------------------
@@ -205,12 +206,12 @@ function openMenu(projectId: string, e: MouseEvent) {
 
 // Opens the Projects screen on this project (its Overview tab, where the settings live).
 function viewProject(projectId: string) {
-  router.push({ path: '/projects', query: projectPageQuery(projectId) }).catch(() => {})
+  router.push({ path: '/projects', query: projectPageQuery(projectId) }).catch((err) => logNavError('workspaceTabs.viewProject', err))
 }
 
 // Opens Stats › Sessions filtered to this project: each Session's size, pick, move to the Trash.
 function manageSessions(projectId: string) {
-  router.push(statsSessionsPath(projectId)).catch(() => {})
+  router.push(statsSessionsPath(projectId)).catch((err) => logNavError('workspaceTabs.manageSessions', err))
 }
 
 async function setColor(color: ProjectColor | null) {

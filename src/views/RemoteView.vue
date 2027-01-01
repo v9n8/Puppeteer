@@ -17,6 +17,7 @@ import { remoteChip, remoteScreen, remoteTabFromQuery, remoteTabQuery, type Remo
 import type { SetupStep } from '@/lib/remoteSetup'
 import { errorText } from '@/lib/featureGate'
 import { onTablistKeydown } from '@/lib/tablistKeys'
+import { logNavError } from '@/lib/globalErrors'
 
 // Named like the other views, but deliberately not in App.vue's CACHED_VIEWS: it holds
 // the status feed, and a kept-alive copy would keep it running off screen.
@@ -54,7 +55,7 @@ watch(tab, (x) => {
 }, { immediate: true })
 
 function select(id: RemoteTab) {
-  router.replace({ query: remoteTabQuery(id) }).catch(() => {})
+  router.replace({ query: remoteTabQuery(id) }).catch((err) => logNavError('remote.selectTab', err))
 }
 
 // Back to the intro (the token was deleted) or into setup: the next setup must not open on a tab.

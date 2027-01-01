@@ -14,6 +14,7 @@ import { runMenuAction } from '@/lib/appMenu'
 import { NEW_SESSION_ACTION } from '@/lib/keymap'
 import { previousProject } from '@/lib/projectSwitcher'
 import { backendErrorText } from '@/lib/backendError'
+import { logNavError } from '@/lib/globalErrors'
 
 // Module-level: one popover per window, opened from the menu as well as its button.
 const open = ref(false)
@@ -44,7 +45,7 @@ export function useProjectSwitcher() {
     const to = lastRunId
       ? { name: 'project-run-detail', params: { projectId, runId: lastRunId } }
       : { name: 'project-run', params: { projectId } }
-    router.push(to).catch(() => {})
+    router.push(to).catch((err) => logNavError('projectSwitcher.open', err))
   }
 
   /** Create a session in `projectId` and open it (RunView mounts on it and loads it). */

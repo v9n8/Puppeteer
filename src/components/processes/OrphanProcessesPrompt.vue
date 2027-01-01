@@ -12,6 +12,7 @@ import { useToast } from '@/composables/useToast'
 import { claimOrphanPrompt, useBackgroundProcessesStore } from '@/stores/backgroundProcesses'
 import type { BgEntry } from '@/lib/backgroundProcesses'
 import { backendErrorText } from '@/lib/backendError'
+import { logNavError } from '@/lib/globalErrors'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -48,7 +49,7 @@ async function stopAll() {
 
 function viewDetails() {
   open.value = false
-  router.push('/running?tab=processes').catch(() => {})
+  router.push('/running?tab=processes').catch((err) => logNavError('orphanProcesses.viewDetails', err))
 }
 </script>
 

@@ -8,7 +8,7 @@
 // have ErrorBoundary for that. Never throws, never reloads.
 import { invoke } from '@/lib/tauri'
 import type { App, ComponentPublicInstance } from 'vue'
-import type { Router } from 'vue-router'
+import { isNavigationFailure, type Router } from 'vue-router'
 import {
   buildUiErrorReport, createUiErrorLimiter, dedupKey, isBenignWindowError, routeLabel, type UiErrorSource,
 } from './uiErrorLog'
@@ -22,6 +22,9 @@ interface ReportExtra {
 let windowLabel: string | null = null
 let currentRoute: () => string | null = () => null
 let allow = createUiErrorLimiter()
+// Filled by router.onError below: those errors are already in puppeteer.log.
+const routerErrors = new WeakSet<object>()
+const reportedByRouter = (err: unknown) => typeof err === 'object' && err !== null && routerErrors.has(err)
 
 function componentName(instance: ComponentPublicInstance | null | undefined): string | null {
   if (!instance) return null
@@ -54,6 +57,16 @@ export function logIgnored(context: string, err: unknown): void {
 }
 
 /**
+ * Catch handler for a push / replace whose caller shows nothing on failure: a
+ * navigation failure is expected, a router error is already logged by onError,
+ * anything else (an afterEach hook, the history write) still reaches puppeteer.log.
+ */
+export function logNavError(context: string, err: unknown): void {
+  if (isNavigationFailure(err) || reportedByRouter(err)) return
+  logIgnored(context, err)
+}
+
+/**
  * Install the app's error handler and the window listeners. `target` is the
  * window; a parameter so tests can hand in their own event target.
  */
@@ -66,14 +79,13 @@ export function installGlobalErrorLogging(
   app.config.errorHandler = (err, instance, info) => reportUiError('vue', err, { instance, info })
   // A failed navigation also rejects the push / replace promise, and most callers
   // do not catch it: that same error then arrives as an unhandled rejection.
-  const routerErrors = new WeakSet<object>()
   router.onError((err) => {
     if (typeof err === 'object' && err !== null) routerErrors.add(err)
     reportUiError('router', err)
   })
   target.addEventListener('unhandledrejection', (e) => {
     const reason = (e as PromiseRejectionEvent).reason
-    if (typeof reason === 'object' && reason !== null && routerErrors.has(reason)) return
+    if (reportedByRouter(reason)) return
     reportUiError('rejection', reason)
   })
   target.addEventListener('error', (e) => {

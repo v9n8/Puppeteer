@@ -13,6 +13,7 @@ import {
   barCell, barRows, windowSeverity,
   type UsageRingAccount, type UsageSeverity, type UsageThresholds, type UsageWindow,
 } from '@/lib/usageRing'
+import { logNavError } from '@/lib/globalErrors'
 
 const props = defineProps<{
   rows: UsageRingAccount[]
@@ -155,7 +156,7 @@ function close() {
 // The engine's card in Settings is the one place to add, sign in or remove accounts.
 function manageAccounts() {
   close()
-  router.push({ path: '/settings', query: { section: 'engines' } }).catch(() => {})
+  router.push({ path: '/settings', query: { section: 'engines' } }).catch((err) => logNavError('usageSummary.manageAccounts', err))
 }
 
 function onDocPointer(e: Event) {

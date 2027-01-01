@@ -12,6 +12,7 @@ import { useFeaturesStore } from '@/stores/features'
 import { useRemoteControlStore } from '@/stores/remoteControl'
 import { REMOTE_DOT_CLASS, isControlled, phoneControlled, remoteTone, shouldWatchRemote } from '@/lib/remoteIndicator'
 import { REMOTE_PATH } from '@/lib/settingsSections'
+import { logNavError } from '@/lib/globalErrors'
 import RemoteSessionModal from '@/components/remote/RemoteSessionModal.vue'
 
 /**
@@ -82,7 +83,7 @@ function pair() {
 function openRemote() {
   open.value = false
   pairOpen.value = false
-  router.push(REMOTE_PATH).catch(() => {})
+  router.push(REMOTE_PATH).catch((err) => logNavError('remoteIndicator.open', err))
 }
 
 let stopWatch: (() => void) | null = null

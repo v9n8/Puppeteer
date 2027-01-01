@@ -14,6 +14,7 @@ import { emit } from '@tauri-apps/api/event'
 import { SCREEN_OPEN_ROUTE, type ScreenOpenRoute } from '@/lib/detachedScreens'
 import { featuresPlace, settingsHref, settingsLocation, type SettingsPlace } from '@/lib/settingsSections'
 import { IS_POPOUT_WINDOW } from '@/lib/windowMode'
+import { logNavError } from '@/lib/globalErrors'
 
 /** Provided by SettingsView: shows a place in the Settings screen that renders the caller. */
 export const SETTINGS_OPEN_PLACE: InjectionKey<(place: SettingsPlace) => Promise<void>> = Symbol('settingsOpenPlace')
@@ -34,6 +35,6 @@ export function useOpenFeatures(): (ids: string[]) => void {
         .catch((e) => console.error('[useOpenFeatures] cannot ask the main window to open Settings', e))
       return
     }
-    router.push(loc).catch(() => {})
+    router.push(loc).catch((err) => logNavError('openFeatures.open', err))
   }
 }

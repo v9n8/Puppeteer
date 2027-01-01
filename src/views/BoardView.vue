@@ -33,6 +33,7 @@ import {
   canDrop, cardTitle, filterCards, groupCards, moveSelection, resolveBoardProject, type BoardColumn as Column, type BoardKeyState,
 } from '@/lib/flagBoard'
 import { hiddenCount } from '@/lib/boardFilter'
+import { logNavError } from '@/lib/globalErrors'
 
 defineOptions({ name: 'BoardView' })
 
@@ -108,7 +109,7 @@ function applyRouteProject() {
   const asked = route.query.project
   if (typeof asked !== 'string' || !asked) return
   ui.setBoardProject(asked)
-  router.replace({ path: route.path }).catch(() => {})
+  router.replace({ path: route.path }).catch((err) => logNavError('board.query', err))
 }
 watch(() => route.query.project, applyRouteProject)
 

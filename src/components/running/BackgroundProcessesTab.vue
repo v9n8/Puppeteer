@@ -26,6 +26,7 @@ import { useWorkspaceTabsStore } from '@/stores/workspaceTabs'
 import { focusSessionWindow } from '@/lib/sessionWindow'
 import { groupEntries, strayIds, type BgEntry } from '@/lib/backgroundProcesses'
 import { DEV_SERVERS_FEATURE } from '@/lib/devServers'
+import { logNavError } from '@/lib/globalErrors'
 
 const props = defineProps<{
   /** Scroll to this Session's group ("View processes" in the Session tab's ⋯ menu). */
@@ -184,7 +185,7 @@ async function openSession(e: BgEntry) {
   if (!projectId) return
   live.markSeen(runId)
   tabsStore.open(projectId, runId)
-  router.push({ name: 'project-run-detail', params: { projectId, runId } }).catch(() => {})
+  router.push({ name: 'project-run-detail', params: { projectId, runId } }).catch((err) => logNavError('backgroundProcesses.openRun', err))
 }
 
 const sections = computed(() => [

@@ -25,6 +25,7 @@ import {
   type RunningFilter, type RunningRow, type RunningStatus,
 } from '@/lib/runningSessions'
 import { visibleInterval } from '@/lib/visibleInterval'
+import { logNavError } from '@/lib/globalErrors'
 
 const emit = defineEmits<{ viewProcesses: [runId: string] }>()
 
@@ -192,7 +193,7 @@ function statusTitle(r: RunningRow): string {
 }
 
 function openProjects() {
-  router.push('/projects').catch(() => {})
+  router.push('/projects').catch((err) => logNavError('runningSessions.openProjects', err))
 }
 
 const loading = computed(() => projectsStore.loading && projectsStore.projects.length === 0)

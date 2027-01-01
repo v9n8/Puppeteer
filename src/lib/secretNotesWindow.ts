@@ -21,6 +21,7 @@ import { awaitWindowCreated } from '@/lib/windowCreateGuard'
 import { NOTES_SCREEN_FEATURE } from '@/lib/featureGate'
 import type { NotesSelect } from '@/lib/notesScope'
 import { NOTES_PATH, notesPath } from '@/lib/screenRoutes'
+import { logNavError } from '@/lib/globalErrors'
 import { useFeaturesStore } from '@/stores/features'
 
 /** Window label of the Notes window; the backend allows the vault commands from this window only. */
@@ -44,7 +45,7 @@ export async function openNotes(router: Router, opts: OpenNotesOptions = {}): Pr
     await openNotesWindow(opts)
     return
   }
-  await router.push(notesPath(opts)).catch(() => {})
+  await router.push(notesPath(opts)).catch((err) => logNavError('secretNotes.open', err))
 }
 
 /** The same from a window without this app's router (a pop-out): the main window opens the screen. */

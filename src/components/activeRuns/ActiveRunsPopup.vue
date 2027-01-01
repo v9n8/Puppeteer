@@ -12,6 +12,7 @@ import ActiveRunRow from '@/components/activeRuns/ActiveRunRow.vue'
 import { useActiveRunRows, type DockRow } from '@/composables/useActiveRunRows'
 import { useEscapeClose } from '@/composables/useEscapeClose'
 import { useBackgroundProcessesStore } from '@/stores/backgroundProcesses'
+import { logNavError } from '@/lib/globalErrors'
 
 withDefaults(defineProps<{ side?: 'top' | 'right' }>(), { side: 'right' })
 
@@ -52,12 +53,12 @@ function pick(row: DockRow) {
 
 function openProcesses() {
   isOpen.value = false
-  router.push('/running?tab=processes').catch(() => {})
+  router.push('/running?tab=processes').catch((err) => logNavError('activeRunsPopup.processes', err))
 }
 
 function seeAll() {
   isOpen.value = false
-  router.push('/running').catch(() => {})
+  router.push('/running').catch((err) => logNavError('activeRunsPopup.seeAll', err))
 }
 </script>
 

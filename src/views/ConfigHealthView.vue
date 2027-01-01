@@ -10,6 +10,7 @@ import { Badge, Button, EmptyState, PageHeader, SegmentedControl, type Segmented
 import ConfigHealthIssueRow from '@/components/configHealth/ConfigHealthIssueRow.vue'
 import { counts, filterByProject, filterBySeverity, groupIssues, type HealthIssue, type SeverityFilter } from '@/lib/configHealth'
 import { clockText } from '@/lib/projectHealth'
+import { logNavError } from '@/lib/globalErrors'
 import { useConfigHealthStore } from '@/stores/configHealth'
 import { useProjectsStore } from '@/stores/projects'
 
@@ -44,11 +45,11 @@ const liveText = computed(() => {
 })
 
 function clearProject() {
-  router.replace({ path: route.path }).catch(() => {})
+  router.replace({ path: route.path }).catch((err) => logNavError('configHealth.clearProject', err))
 }
 
 function openSetting(issue: HealthIssue) {
-  if (issue.open_target) router.push(issue.open_target).catch(() => {})
+  if (issue.open_target) router.push(issue.open_target).catch((err) => logNavError('configHealth.openSetting', err))
 }
 </script>
 

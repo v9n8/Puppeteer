@@ -18,7 +18,7 @@ import { NOTES_PATH, notesPath } from '@/lib/screenRoutes'
 import { vaultLock } from '@/lib/secretVault'
 import type { NotesScope } from '@/lib/noteWork'
 import { useFeaturesStore } from '@/stores/features'
-import { logIgnored } from '@/lib/globalErrors'
+import { logIgnored, logNavError } from '@/lib/globalErrors'
 
 const route = useRoute()
 const router = useRouter()
@@ -57,7 +57,7 @@ function syncUrl() {
   const target = notesPath(notesAddress(scope.value, located.value))
   if (target === route.fullPath) return
   written = target
-  router.replace(target).catch(() => {})
+  router.replace(target).catch((err) => logNavError('notes.syncQuery', err))
 }
 watch([scope, located], syncUrl)
 onMounted(syncUrl)

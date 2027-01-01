@@ -14,6 +14,7 @@ import { useRunningRows } from '@/composables/useRunningRows'
 import { useBackgroundProcessesStore } from '@/stores/backgroundProcesses'
 import { runningCounts } from '@/lib/runningSessions'
 import { onTablistKeydown } from '@/lib/tablistKeys'
+import { logNavError } from '@/lib/globalErrors'
 
 defineOptions({ name: 'RunningView' })
 
@@ -40,11 +41,11 @@ const tabs = computed(() => [
 ])
 
 function select(id: Tab) {
-  router.replace({ query: id === 'processes' ? { tab: 'processes' } : {} }).catch(() => {})
+  router.replace({ query: id === 'processes' ? { tab: 'processes' } : {} }).catch((err) => logNavError('running.selectTab', err))
 }
 
 function viewProcesses(runId: string) {
-  router.replace({ query: { tab: 'processes', run: runId } }).catch(() => {})
+  router.replace({ query: { tab: 'processes', run: runId } }).catch((err) => logNavError('running.viewProcesses', err))
 }
 </script>
 

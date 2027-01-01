@@ -14,6 +14,7 @@ import { QUOTA_END_REASON } from '@/lib/runNotificationText'
 import { limitStopKey } from '@/lib/interruptedRuns'
 import { hasStuckAlert } from '@/lib/stuckNotify'
 import { foldSideChatPending, sideChatMainBySide } from '@/lib/sideChatNotify'
+import { logNavError } from '@/lib/globalErrors'
 import { useSideChatsStore } from '@/stores/sideChats'
 
 export interface DockRow {
@@ -245,7 +246,7 @@ export function useActiveRunRows() {
     tabsStore.open(row.projectId, row.runId)
     if (row.runId === activeRunId.value) return
     drop()
-    router.push(to).catch(() => {})
+    router.push(to).catch((err) => logNavError('activeRunRows.open', err))
   }
 
   return {

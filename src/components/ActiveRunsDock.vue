@@ -8,6 +8,7 @@ import ActiveRunsPopup from '@/components/activeRuns/ActiveRunsPopup.vue'
 import { CountPill } from '@/components/ui'
 import { useActiveRunRows } from '@/composables/useActiveRunRows'
 import { DOCK_MAX_ROWS, type DockMode } from '@/lib/dockMode'
+import { logNavError } from '@/lib/globalErrors'
 
 /**
  * App-wide dock of all currently-active runs (streaming or awaiting a
@@ -33,7 +34,7 @@ const waitingLabel = computed(() => t('misc.activeRuns.waitingCount', { n: waiti
 const doneLabel = computed(() => t('misc.activeRuns.doneCount', { n: doneCount.value }, doneCount.value))
 
 function seeAll() {
-  router.push('/running').catch(() => {})
+  router.push('/running').catch((err) => logNavError('activeRunsDock.seeAll', err))
 }
 </script>
 

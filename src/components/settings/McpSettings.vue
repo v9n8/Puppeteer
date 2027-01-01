@@ -95,7 +95,7 @@ import {
   type McpForm,
   type McpRow,
 } from '@/lib/mcpRows'
-import { logIgnored } from '@/lib/globalErrors'
+import { logIgnored, logNavError } from '@/lib/globalErrors'
 
 const props = defineProps<{
   /** In the Settings window: no URL to keep the selection in. */
@@ -317,14 +317,14 @@ function setSelection(id: string | null, draft = false) {
   else if (row) tab.value = rowTab(row)
   if (!draft) draftSeed.value = null
   if (props.windowed) return
-  router.replace({ path: MCP_PATH, query: selectionQuery({ tab: tab.value, id, isNew: draft }) }).catch(() => {})
+  router.replace({ path: MCP_PATH, query: selectionQuery({ tab: tab.value, id, isNew: draft }) }).catch((err) => logNavError('mcp.select', err))
 }
 
 function restoreQuery() {
   if (props.windowed) return
   router
     .replace({ path: MCP_PATH, query: selectionQuery({ tab: tab.value, id: selectedId.value, isNew: isNew.value }) })
-    .catch(() => {})
+    .catch((err) => logNavError('mcp.restoreQuery', err))
 }
 
 // A link naming a server (a session's blocked notice, `?server=`): open its found

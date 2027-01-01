@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { focusSessionWindow } from '@/lib/sessionWindow'
 import { nextUnseenRunId } from '@/lib/unseenRuns'
+import { logNavError } from '@/lib/globalErrors'
 import { useRunsStore } from '@/stores/runs'
 import { useLiveRunsStore } from '@/stores/liveRuns'
 import { useUnreadRunsStore } from '@/stores/unreadRuns'
@@ -29,7 +30,10 @@ export function useNextUnread() {
       live.markSeen(runId)
       return true
     }
-    const failure = await router.push({ name: 'project-run-detail', params: { projectId, runId } }).catch(() => true)
+    const failure = await router.push({ name: 'project-run-detail', params: { projectId, runId } }).catch((err) => {
+      logNavError('nextUnread.open', err)
+      return true
+    })
     return !failure
   }
 

@@ -36,6 +36,7 @@ import {
 import { moveCursor, type CursorKey } from '@/lib/listCursor'
 import { isImeKey } from '@/lib/imeKey'
 import { engineLabel } from '@/lib/skillRows'
+import { logNavError } from '@/lib/globalErrors'
 
 defineOptions({ name: 'SessionSearchView' })
 
@@ -181,7 +182,7 @@ function runLabel(title: string | null, runType: string): string {
 }
 
 function openRun(m: SessionIdMatch) {
-  router.push({ name: 'project-run-detail', params: { projectId: m.project_id, runId: m.run_id } }).catch(() => {})
+  router.push({ name: 'project-run-detail', params: { projectId: m.project_id, runId: m.run_id } }).catch((err) => logNavError('sessionSearch.openRun', err))
 }
 
 function openHit(g: SessionHitGroup, offset: number) {
@@ -191,7 +192,7 @@ function openHit(g: SessionHitGroup, offset: number) {
       params: { projectId: g.projectId, runId: g.runId },
       query: hitRouteQuery({ offset, find: searched.value }),
     })
-    .catch(() => {})
+    .catch((err) => logNavError('sessionSearch.openHit', err))
 }
 </script>
 

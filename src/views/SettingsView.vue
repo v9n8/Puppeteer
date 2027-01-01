@@ -50,6 +50,7 @@ import { errorText } from '@/lib/featureGate'
 import type { ScreenTarget } from '@/lib/detachedScreens'
 import type { ConnectionFilter } from '@/lib/connectionTypes'
 import type { SearchEntry } from '@/lib/settingsSearch'
+import { logNavError } from '@/lib/globalErrors'
 import { useBudgetStore } from '@/stores/budget'
 
 const props = defineProps<{
@@ -115,7 +116,7 @@ const currentPlace = computed<SettingsPlace>(() => {
 // The Shortcuts tab is in the URL (`?tab=`), so a reload or a shared link keeps it.
 watch(shortcutsTab, (tab) => {
   if (props.windowed || activeSection.value !== 'shortcuts' || route.query.tab === tab) return
-  void router.replace(settingsLocation({ section: 'shortcuts', shortcutsTab: tab })).catch(() => {})
+  void router.replace(settingsLocation({ section: 'shortcuts', shortcutsTab: tab })).catch((err) => logNavError('settings.shortcutsTab', err))
 })
 
 // Stores behind Connections (GitHub / GitLab / AWS), Claude and Codex: fetched here, before
@@ -203,7 +204,7 @@ async function openPlace(next: SettingsPlace, replace = false): Promise<void> {
     return
   }
   const loc = settingsLocation(next)
-  await (replace ? router.replace(loc) : router.push(loc)).catch(() => {})
+  await (replace ? router.replace(loc) : router.push(loc)).catch((err) => logNavError('settings.navigate', err))
 }
 defineExpose({ openPlace, mayLeave, hasUnsaved })
 // A "Turn on in Features" link inside a section opens here, not through the router (useOpenFeatures).

@@ -47,7 +47,7 @@ import { useSideChatsStore } from '@/stores/sideChats'
 import { listenRunUnarchived } from '@/composables/useRunArchiveAction'
 import { IS_POPOUT_WINDOW, IS_SESSION_WINDOW } from '@/lib/windowMode'
 import { isNewAppLaunch } from '@/lib/appLaunch'
-import { logIgnored } from '@/lib/globalErrors'
+import { logIgnored, logNavError } from '@/lib/globalErrors'
 
 // The main window (App.vue calls the composable in every window).
 const IS_MAIN_APP_WINDOW = !IS_POPOUT_WINDOW && !IS_SESSION_WINDOW
@@ -135,7 +135,7 @@ export function useMainWindowEvents() {
     // driven by the tabs store (see PermissionNotifier.navigateToRun).
     tabsStore.open(projectId, runId)
     drop()
-    router.push(to).catch(() => {})
+    router.push(to).catch((err) => logNavError('mainWindow.openRun', err))
   }
 
   async function bringForward() {
@@ -161,7 +161,7 @@ export function useMainWindowEvents() {
     } catch {
       /* best-effort focus */
     }
-    router.push(path).catch(() => {})
+    router.push(path).catch((err) => logNavError('mainWindow.openPath', err))
   }
 
   // "New session from this thread / note" in a pop-out: the session is

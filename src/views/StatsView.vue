@@ -44,7 +44,7 @@ import {
   getUsageStats, backfillUsage, resetUsageStats, NO_ACCOUNT,
   type StatsResult, type StatsFilter, type AccountStat,
 } from '@/stores/stats'
-import { logIgnored } from '@/lib/globalErrors'
+import { logIgnored, logNavError } from '@/lib/globalErrors'
 
 // Register controllers explicitly. The mixed bar/line daily chart needs both
 // BarController and LineController. Relying on vue-chartjs's import side effects
@@ -93,7 +93,7 @@ const tabs = computed(() => [
 ])
 function selectTab(id: StatsTab) {
   if (props.windowed) windowTab.value = id
-  else router.replace({ path: STATS_PATH, query: statsTabQuery(id) }).catch(() => {})
+  else router.replace({ path: STATS_PATH, query: statsTabQuery(id) }).catch((err) => logNavError('stats.selectTab', err))
 }
 // Moving between the main window and the Stats window keeps the tab.
 const detachTarget = computed(() => ({ ...statsTarget, openWindow: () => openStatsWindow(tab.value) }))

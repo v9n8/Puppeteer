@@ -24,7 +24,7 @@ import { useConfigHealthStore } from '@/stores/configHealth'
 import { useCodexAccountsStore } from '@/stores/codexAccounts'
 import { useProjectsStore, type Project, type Repo } from '@/stores/projects'
 import { useServersStore } from '@/stores/servers'
-import { logIgnored } from '@/lib/globalErrors'
+import { logIgnored, logNavError } from '@/lib/globalErrors'
 
 const props = defineProps<{ project: Project }>()
 const emit = defineEmits<{ open: [section: ProjectSectionId] }>()
@@ -158,7 +158,7 @@ function openLink(row: HealthRow) {
     return
   }
   if (link.target === 'health') {
-    router.push({ path: '/health', query: { project: props.project.id } }).catch(() => {})
+    router.push({ path: '/health', query: { project: props.project.id } }).catch((err) => logNavError('projectHealth.openHealth', err))
     return
   }
   emit('open', link.target)

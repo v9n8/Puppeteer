@@ -14,6 +14,7 @@ import { Banner, Button, Card, CountPill, SectionLabel, Skeleton } from '@/compo
 import McpDiscoveryRows from '@/components/settings/McpDiscoveryRows.vue'
 import { blockedCountOf, projectSections } from '@/lib/mcpDiscovery'
 import { settingsLocation } from '@/lib/settingsSections'
+import { logNavError } from '@/lib/globalErrors'
 import { useMcpDiscoveryStore } from '@/stores/mcpDiscovery'
 
 const props = defineProps<{ projectId: string }>()
@@ -40,7 +41,7 @@ onUnmounted(() => store.unwatch(props.projectId))
 
 /** The managed copy lives in the MCP list (Settings). */
 function openServer(serverId: string) {
-  router.push(settingsLocation({ section: 'mcp' }, { id: serverId })).catch(() => {})
+  router.push(settingsLocation({ section: 'mcp' }, { id: serverId })).catch((err) => logNavError('projectMcp.openServer', err))
 }
 
 const SUGGESTIONS = settingsLocation({ section: 'mcp' }, { tab: 'suggested' })

@@ -12,6 +12,7 @@ import { invoke } from '@/lib/tauri'
 import { useToast } from '@/composables/useToast'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { RELEASES, SEEN_SETTING_KEY, whatsNewAtLaunch } from '@/lib/whatsNew'
+import { logNavError } from '@/lib/globalErrors'
 
 const TOAST_MS = 10_000
 
@@ -32,7 +33,7 @@ onMounted(async () => {
     if (next.notes.length === 0) return
     toast.info(t('whatsNew.toast', { version: current }), TOAST_MS, {
       label: t('whatsNew.open'),
-      run: () => void router.push({ path: '/settings/about', query: { release: current } }).catch(() => {}),
+      run: () => void router.push({ path: '/settings/about', query: { release: current } }).catch((err) => logNavError('whatsNew.open', err)),
     })
   } catch (e) {
     // Not stored: the toast is simply offered again at the next launch.

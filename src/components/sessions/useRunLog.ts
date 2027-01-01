@@ -35,6 +35,7 @@ import { useHistoryPageBack } from './useHistoryPageBack'
 import { pageBackTo } from '@/lib/livePaging'
 import { createScrollFollow } from '@/lib/followScroll'
 import { anchoredScrollTop, captureAnchor, type ScrollAnchor } from '@/lib/scrollAnchor'
+import { logNavError } from '@/lib/globalErrors'
 
 /** Composer members the log reads before the composer exists. createRunSession
  * fills them in right after; they are only called once setup has finished. */
@@ -1031,7 +1032,7 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
       if (!sessionTurns.value.length) pendingSearchHit = { runId: viewingLogRunId.value, offset: hit.offset }
     }
     // Consumed: a later remount must not jump back to it.
-    router.replace({ query: {} }).catch(() => {})
+    router.replace({ query: {} }).catch((err) => logNavError('runLog.clearQuery', err))
   }
 
   // On a fresh open the whole-session prompt scan can land after that jump, which
@@ -1110,7 +1111,7 @@ export function useRunLog(core: RunSessionCore, late: RunLogLate) {
     const target = id
       ? { name: 'project-run-detail', params: { projectId: projectId.value, runId: id } }
       : { name: 'project-run', params: { projectId: projectId.value } }
-    router.replace(target).catch(() => {})
+    router.replace(target).catch((err) => logNavError('runLog.syncRun', err))
   })
 
   // Follow route-driven run changes (the OS-notification deep link in

@@ -11,6 +11,7 @@ import { invoke } from '@/lib/tauri'
 import { useToast } from '@/composables/useToast'
 import { ROUTING_UPDATED_EVENT, isNewNotice, noticeSummary, noticeToastKey, type RoutingNotice } from '@/lib/routing'
 import { settingsLocation } from '@/lib/settingsSections'
+import { logNavError } from '@/lib/globalErrors'
 
 /** Long enough to read a few moves. */
 const NOTICE_MS = 12000
@@ -35,7 +36,7 @@ export function useRoutingNotice(): () => Promise<void> {
     lastShown = notice.version
     toast.info(t(noticeToastKey(notice), { n: notice.version, summary: noticeSummary(notice.changes) }), NOTICE_MS, {
       label: t('routing.notice.open'),
-      run: () => void router.push(settingsLocation({ section: 'routing' })).catch(() => {}),
+      run: () => void router.push(settingsLocation({ section: 'routing' })).catch((err) => logNavError('routingNotice.open', err)),
     })
   }
 

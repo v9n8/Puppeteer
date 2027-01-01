@@ -17,6 +17,7 @@ import { Banner, Button } from '@/components/ui'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { blockedFix, skipReasonKey, type BlockedFix, type McpBlockedEntry } from '@/lib/mcpBlocked'
 import { settingsLocation } from '@/lib/settingsSections'
+import { logNavError } from '@/lib/globalErrors'
 import { useMcpServersStore, type ProjectMcpServer } from '@/stores/mcpServers'
 import { useRunMcpBlockedStore } from '@/stores/runMcpBlocked'
 
@@ -82,7 +83,7 @@ async function enableForProject(serverId: string) {
 }
 
 function openSuggestion(server: string) {
-  router.push(settingsLocation({ section: 'mcp' }, { tab: 'suggested', server })).catch(() => {})
+  router.push(settingsLocation({ section: 'mcp' }, { tab: 'suggested', server })).catch((err) => logNavError('mcpBlocked.openSuggestion', err))
 }
 </script>
 

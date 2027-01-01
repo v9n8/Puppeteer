@@ -27,7 +27,7 @@ import {
 import { newStuckAlerts, type RunAttentionState, type StuckAlert } from '@/lib/stuckNotify'
 import { notifyTargetFor, sideChatMainBySide, type NotifyTarget } from '@/lib/sideChatNotify'
 import { EVT_SCHEDULE_BLOCKED, EVT_SCHEDULE_FAILED, schedulesRoute } from '@/lib/schedules'
-import { logIgnored } from '@/lib/globalErrors'
+import { logIgnored, logNavError } from '@/lib/globalErrors'
 
 /**
  * Headless, app-wide notifier for pending permission / question requests on runs
@@ -148,7 +148,7 @@ async function navigateToRun(projectId: string, runId: string): Promise<boolean>
   // router.push lands on an empty view when the tab isn't open yet.
   tabsStore.open(projectId, runId)
   drop()
-  router.push(to).catch(() => {})
+  router.push(to).catch((err) => logNavError('permission.openRun', err))
   return true
 }
 
@@ -395,7 +395,7 @@ onMounted(async () => {
       getCurrentWindow()
         .setFocus()
         .catch((err) => logIgnored('permission.focusOnSchedule', err))
-      router.push(schedulesRoute(e.payload?.scheduleId)).catch(() => {})
+      router.push(schedulesRoute(e.payload?.scheduleId)).catch((err) => logNavError('permission.openSchedule', err))
     })
   } catch {
     // Can't listen — the Schedules screen still shows the error.

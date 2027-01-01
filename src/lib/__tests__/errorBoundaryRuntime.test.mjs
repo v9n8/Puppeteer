@@ -218,6 +218,39 @@ test('(e3) a failed lazy route nobody caught is logged once (router), not again 
   m.unmount()
 })
 
+test('(e4) logNavError: router errors once, navigation failures never, post-guard errors as ignored', T, async () => {
+  const m = await mount(() => h('p', 'app'), {
+    routes: [
+      { path: '/lazy', name: 'lazy', component: () => Promise.reject(new Error('chunk failed nav')) },
+      { path: '/after', name: 'after', component: { render: () => null } },
+    ],
+  })
+  // (i) onError already wrote it: the catch adds nothing.
+  await m.router.push('/lazy').catch((e) => G.logNavError('t.lazy', e))
+  // (ii) a duplicated push resolves a navigation failure; even handed in, it is not an error.
+  const failure = await m.router.push('/?q=secret#h')
+  assert.ok(failure, 'duplicated navigation resolves a failure')
+  G.logNavError('t.dup', failure)
+  // (iii) an afterEach hook throws after the guards: the push rejects and onError never runs.
+  m.router.afterEach((to) => {
+    if (to.name === 'after') throw new Error('after hook')
+  })
+  let rejected = false
+  await m.router.push('/after').catch((e) => {
+    rejected = true
+    G.logNavError('t.after', e)
+  })
+  assert.ok(rejected, 'the push rejected')
+  // (iv) odd values never throw.
+  for (const v of [null, undefined, 'plain text']) assert.doesNotThrow(() => G.logNavError('t.odd', v))
+  await settle()
+  const logged = m.logged().map((r) => `${r.source}:${r.info ?? '-'}:${r.message}`)
+  assert.deepEqual(logged.slice(0, 2), ['router:-:chunk failed nav', 'ignored:t.after:after hook'])
+  // Odd values are still logged (the limiter may fold identical ones), never as anything else.
+  assert.ok(logged.length > 2 && logged.slice(2).every((l) => l.startsWith('ignored:t.odd:')), logged.join(' | '))
+  m.unmount()
+})
+
 test('(f) 100 identical errors in a burst write one line', T, async () => {
   const m = await mount(() => h('p', 'app'))
   for (let i = 0; i < 100; i++) {

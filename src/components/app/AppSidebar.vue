@@ -28,6 +28,7 @@ import { prInboxBadgeCount } from '@/lib/prInboxFilters'
 import { PR_INBOX_PATH } from '@/lib/prInboxWindow'
 import { MENTIONS_PATH, mentionBadgeCount } from '@/lib/githubMentions'
 import { healthBadge } from '@/lib/configHealth'
+import { logNavError } from '@/lib/globalErrors'
 import { useOpenModes } from '@/composables/useOpenModes'
 
 const props = defineProps<{
@@ -214,7 +215,7 @@ function badgeTip(id: string): string | undefined {
           type="button"
           class="relative font-mono text-xs leading-none text-muted-foreground after:absolute after:-inset-2 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           :title="t('about.openHint')"
-          @click="router.push('/settings/about').catch(() => {})"
+          @click="router.push('/settings/about').catch((err) => logNavError('sidebar.about', err))"
         >
           v{{ appVersion }}
         </button>

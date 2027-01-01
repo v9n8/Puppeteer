@@ -23,7 +23,7 @@ import { useAppSettingsStore } from '@/stores/appSettings'
 import { useCommandPaletteStore } from '@/stores/commandPalette'
 import { usePaletteItems, type PaletteCommand } from '@/composables/usePaletteItems'
 import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
-import { logIgnored } from '@/lib/globalErrors'
+import { logIgnored, logNavError } from '@/lib/globalErrors'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -100,7 +100,7 @@ function hoverRow(e: MouseEvent, i: number) {
 }
 
 function openSearch(q: string) {
-  router.push({ path: '/search', query: { q } }).catch(() => {})
+  router.push({ path: '/search', query: { q } }).catch((err) => logNavError('commandPalette.search', err))
 }
 
 // While open, the Search sessions shortcut takes the typed text along.
@@ -109,7 +109,7 @@ function searchTyped() {
   close()
   const q = query.value.trim()
   if (q) openSearch(q)
-  else router.push('/search').catch(() => {})
+  else router.push('/search').catch((err) => logNavError('commandPalette.searchPage', err))
 }
 
 function show() {

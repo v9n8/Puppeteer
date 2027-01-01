@@ -46,7 +46,7 @@ import { liveRunIdsOfProject } from '@/lib/unseenRuns'
 import { runningSessionCount, trashAsksFirst } from '@/lib/trashConfirm'
 import { statsSessionsPath } from '@/lib/statsTab'
 import { useFeaturesStore } from '@/stores/features'
-import { logIgnored } from '@/lib/globalErrors'
+import { logIgnored, logNavError } from '@/lib/globalErrors'
 
 const props = defineProps<{ project: Project }>()
 const emit = defineEmits<{ open: [section: ProjectSectionId] }>()
@@ -311,7 +311,7 @@ function handleOpenRepo(repo: Repo) {
 
 // Stats › Sessions, filtered to this project: size each Session, pick, move to the Trash.
 function manageSessions() {
-  router.push(statsSessionsPath(props.project.id)).catch(() => {})
+  router.push(statsSessionsPath(props.project.id)).catch((err) => logNavError('projectOverview.manageSessions', err))
 }
 
 async function remove() {

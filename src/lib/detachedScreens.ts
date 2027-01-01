@@ -6,6 +6,7 @@ import type { RouteLocationNormalized, Router } from 'vue-router'
 import { emit } from '@tauri-apps/api/event'
 import { closeThisWindow } from '@/lib/windowClose'
 import { getOpenMode, setOpenMode, type DetachableScreen } from '@/lib/windowPlacement'
+import { logNavError } from '@/lib/globalErrors'
 
 /**
  * Emitted by a screen's own window: the main window comes forward and opens
@@ -65,7 +66,7 @@ export async function detachScreen(target: ScreenTarget, router: Router): Promis
   if (!isScreen(router.currentRoute.value.path)) return
   const back: unknown = window.history.state?.back
   if (typeof back === 'string' && !isScreen(back)) router.back()
-  else await router.replace('/projects').catch(() => {})
+  else await router.replace('/projects').catch((err) => logNavError('detachedScreens.back', err))
 }
 
 /** "Move back to main window" (in the screen's own window): the main window opens it and this window closes. */

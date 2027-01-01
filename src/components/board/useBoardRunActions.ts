@@ -25,6 +25,7 @@ import { openSessionWindow } from '@/lib/sessionWindow'
 import { resyncConfirmOptions, resyncRun } from '@/lib/runResync'
 import { trashAsksFirst } from '@/lib/trashConfirm'
 import { IS_SESSION_WINDOW } from '@/lib/windowMode'
+import { logNavError } from '@/lib/globalErrors'
 
 type Busy = { kind: 'pinning' | 'protecting' | 'deleting' | 'forking' | 'resyncing'; id: string } | null
 
@@ -113,7 +114,7 @@ export function useBoardRunActions(onChanged: () => void) {
 
 
   function openSession(run: BoardRun) {
-    router.push({ name: 'project-run-detail', params: { projectId: run.project_id, runId: run.id } }).catch(() => {})
+    router.push({ name: 'project-run-detail', params: { projectId: run.project_id, runId: run.id } }).catch((err) => logNavError('boardRun.openSession', err))
   }
 
   async function withLogPath(run: BoardRun, use: (path: string) => void | Promise<void>) {

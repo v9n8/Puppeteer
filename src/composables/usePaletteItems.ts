@@ -15,6 +15,7 @@ import { isMenuActionBound, runMenuAction } from '@/lib/appMenu'
 import { OPEN_WINDOWS_ACTION } from '@/lib/keymap'
 import { SETTINGS_SECTIONS, groupLabelKey } from '@/lib/settingsSections'
 import { paletteTarget, type PaletteItem } from '@/lib/commandPalette'
+import { logNavError } from '@/lib/globalErrors'
 import { useFeaturesStore } from '@/stores/features'
 import { useProjectsStore } from '@/stores/projects'
 import { runActivityAt, useRunsStore } from '@/stores/runs'
@@ -83,7 +84,7 @@ export function usePaletteItems() {
         run: () => runMenuAction(w.id),
       })),
       // The Trash sits in the sidebar footer, not in NAV_ROUTES (nor the Go menu).
-      { id: 'go./trash', group: 'nav', label: t('nav.trash'), icon: Trash2, run: () => router.push('/trash').catch(() => {}) },
+      { id: 'go./trash', group: 'nav', label: t('nav.trash'), icon: Trash2, run: () => router.push('/trash').catch((err) => logNavError('palette.trash', err)) },
     ]
 
     // Bound app-wide once the main window is up (the current or last-used project).
@@ -115,7 +116,7 @@ export function usePaletteItems() {
       label: p.name,
       detail: p.path,
       icon: FolderOpen,
-      run: () => router.push(`/projects/${p.id}`).catch(() => {}),
+      run: () => router.push(`/projects/${p.id}`).catch((err) => logNavError('palette.project', err)),
     }))
 
     const settings: PaletteCommand[] = SETTINGS_SECTIONS.map((s) => ({
@@ -125,7 +126,7 @@ export function usePaletteItems() {
       detail: `${t('nav.settings')} · ${t(groupLabelKey(s.group))}`,
       icon: s.icon,
       feature: 'feature' in s ? s.feature : undefined,
-      run: () => router.push(`/settings/${s.id}`).catch(() => {}),
+      run: () => router.push(`/settings/${s.id}`).catch((err) => logNavError('palette.settings', err)),
     }))
 
     // An item whose feature is off is only listed while searching
