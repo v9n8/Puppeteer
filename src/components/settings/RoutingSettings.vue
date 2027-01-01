@@ -6,12 +6,13 @@
 // cost per accepted result (`get_routing_costs`, routing/cost.rs), and the plan
 // window calibration (RoutingCostCalibration). History: the policy versions
 // (RoutingPolicyVersions).
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { Route, ChartBar } from 'lucide-vue-next'
 import { Banner, Card, InfoTip, SegmentedControl, ToggleSwitch, type SegmentedOption } from '@/components/ui'
 import { invoke } from '@/lib/tauri'
 import { errorText } from '@/lib/featureGate'
+import { onTablistKeydown } from '@/lib/tablistKeys'
 import {
   ROUTING_PERIODS, adoptionRates, groupCostOf, referenceAccount, routingCostCells, routingReportCells, switchOn, unitOptions,
   windowK, type RoutingCostUnit, type RoutingCosts, type RoutingPeriod, type RoutingReport, type RoutingSwitch,
@@ -29,6 +30,7 @@ const { t, te } = useI18n()
 export type RoutingTab = 'config' | 'report' | 'history'
 const TABS: RoutingTab[] = ['config', 'report', 'history']
 const tab = defineModel<RoutingTab>('tab', { default: 'config' })
+const uid = useId()
 
 const { settings, load: reloadSettings } = useSettingsForm()
 const appSettings = useAppSettingsStore()
@@ -126,13 +128,17 @@ const TEXT_COLUMNS = 4
 
 <template>
   <div class="max-w-4xl space-y-4">
-    <div class="flex flex-wrap items-end gap-1 border-b border-border" role="tablist" :aria-label="t('routing.title')">
+    <!-- eslint-disable-next-line vuejs-accessibility/interactive-supports-focus -- the tabs are the focus stops (roving tabindex); a focusable tablist would add a second Tab stop -->
+    <div class="flex flex-wrap items-end gap-1 border-b border-border" role="tablist" :aria-label="t('routing.title')" @keydown="onTablistKeydown">
       <button
         v-for="id in TABS"
+        :id="`${uid}-routing-${id}`"
         :key="id"
         type="button"
         role="tab"
         :aria-selected="tab === id"
+        :aria-controls="tab === id ? `${uid}-routing-panel-${id}` : undefined"
+        :tabindex="tab === id ? 0 : -1"
         class="-mb-px inline-flex h-9 cursor-pointer items-center border-b-2 px-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         :class="tab === id ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'"
         @click="tab = id"
@@ -142,7 +148,7 @@ const TEXT_COLUMNS = 4
     </div>
 
     <!-- v-show, not v-if: a table draft survives a tab switch and every card loads as before. -->
-    <div v-show="tab === 'config'" class="space-y-4">
+    <div v-show="tab === 'config'" :id="`${uid}-routing-panel-config`" role="tabpanel" :aria-labelledby="`${uid}-routing-config`" class="space-y-4">
       <Card body-class="p-4 space-y-4">
         <template #header>
           <Route class="h-3.5 w-3.5 text-muted-foreground" />
@@ -159,7 +165,7 @@ const TEXT_COLUMNS = 4
       <RoutingPolicyTable @changed="onPolicyWritten" />
     </div>
 
-    <div v-show="tab === 'report'" class="space-y-4">
+    <div v-show="tab === 'report'" :id="`${uid}-routing-panel-report`" role="tabpanel" :aria-labelledby="`${uid}-routing-report`" class="space-y-4">
       <Card body-class="p-4 space-y-3">
         <template #header>
           <ChartBar class="h-3.5 w-3.5 text-muted-foreground" />
@@ -217,7 +223,7 @@ const TEXT_COLUMNS = 4
       <RoutingCostCalibration :calibration="costs?.calibration ?? []" />
     </div>
 
-    <div v-show="tab === 'history'">
+    <div v-show="tab === 'history'" :id="`${uid}-routing-panel-history`" role="tabpanel" :aria-labelledby="`${uid}-routing-history`">
       <RoutingPolicyVersions :auto-update="switchOn(settings['routing.auto_update'])" @reverted="onPolicyWritten" />
     </div>
   </div>

@@ -13,8 +13,8 @@ const json = (p) => JSON.parse(read(p))
 
 test('the header holds the tabs on the left and the flag filter alone at the right end', () => {
   const rail = read('components/sessions/RunSessionRail.vue')
-  const header = rail.slice(rail.indexOf('<HistoryViewTabs />') - 200, rail.indexOf('<MultiSelectBar'))
-  assert.match(header, /<HistoryViewTabs \/>\s*<div class="ml-auto flex min-w-0 justify-end">\s*<HistoryFlagFilter \/>\s*<\/div>/)
+  const header = rail.slice(rail.indexOf('<HistoryViewTabs :uid="uid" />') - 200, rail.indexOf('<MultiSelectBar'))
+  assert.match(header, /<HistoryViewTabs :uid="uid" \/>\s*<div class="ml-auto flex min-w-0 justify-end">\s*<HistoryFlagFilter \/>\s*<\/div>/)
   assert.doesNotMatch(header, /justify-between/)
   assert.doesNotMatch(rail, /HistoryArchiveFilter|run\.archive\.empty/)
   assert.equal(existsSync(SRC + 'components/sessions/HistoryArchiveFilter.vue'), false)

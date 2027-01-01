@@ -2,6 +2,7 @@
 // Left rail of the run screen: Session tab (new session, sync sessions,
 // History list) and Files tab. RunView hides it in a session pop-out.
 // State lives in useRunSession.
+import { computed, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { runActivityAt } from '@/stores/runs'
 import {
@@ -32,7 +33,7 @@ const session = useRunSession()
 const panes = useRunPanes()
 const {
   runsStore, project, currentRunId, runLabel, sessionListEl, historyDensity,
-  leftTab, runIsRunning,
+  leftTab, runIsRunning, archiveView, archiveSides,
   runIcon, runStatusTitle, runWorkerCount, runRefIcon, runRefTitle, runRelativeTime,
   runDenseTooltip, runIconColorClass, runAccountLabel, runModelLabel, runStarted,
   runTimestamp, runTimestampFull, sessionSearch, applySessionSearch, runFlag, filteredRuns, pagedRuns, goToHistoryPage, isProtectedByConductor, pendingRequest,
@@ -44,6 +45,10 @@ const {
 const { onRowPointerDown, onRowClick: onRowClickUnlessDragged } = useSessionRowDrag({ selectedRuns, label: runLabel, onRowClick })
 const { syncingSessions, canSyncSessions, syncTitle, syncSessions } = useSessionSync(session)
 const unseenIds = useUnseenRunIds()
+// The History / Archive tabs (HistoryViewTabs) switch the session list below. The list is
+// their tabpanel only while the selected tab is on screen, so it never names a missing tab.
+const uid = useId()
+const historyTabShown = computed(() => archiveSides.value[archiveView.value] > 0)
 
 // The tree lists the Project: a click shows that file, even for a worker whose
 // tabs read from its worktree.
@@ -142,7 +147,7 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
           </div>
         </div>
         <div class="flex h-10 items-center gap-2 px-3 pt-2 pb-1 text-muted-foreground">
-          <HistoryViewTabs />
+          <HistoryViewTabs :uid="uid" />
           <div class="ml-auto flex min-w-0 justify-end">
             <HistoryFlagFilter />
           </div>
@@ -150,7 +155,14 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
         <!-- Rows picked with ⌘/Ctrl- or Shift-click (CA-25): act on all of them. -->
         <MultiSelectBar v-if="selectedCount > 0" />
       </div>
-      <div ref="sessionListEl" class="flex-1 min-h-0 overflow-auto flex flex-col gap-0.5 px-1.5 py-0.5" @contextmenu.prevent>
+      <div
+        :id="`${uid}-history-panel`"
+        ref="sessionListEl"
+        :role="historyTabShown ? 'tabpanel' : undefined"
+        :aria-labelledby="historyTabShown ? `${uid}-history-${archiveView}` : undefined"
+        class="flex-1 min-h-0 overflow-auto flex flex-col gap-0.5 px-1.5 py-0.5"
+        @contextmenu.prevent
+      >
         <div v-if="runsStore.loading" class="px-4 py-3 text-xs text-muted-foreground">{{ t('common.loading') }}</div>
         <div v-else-if="runsStore.runs.length === 0" class="px-4 py-6 text-center text-xs text-muted-foreground">
           {{ t('run.noSessionsYet') }}
@@ -158,6 +170,7 @@ function onRowKeydown(ev: KeyboardEvent, runId: string) {
         <div v-else-if="filteredRuns.length === 0" class="px-4 py-6 text-center text-xs text-muted-foreground">
           {{ t('run.noMatchingSessions') }}
         </div>
+        <!-- eslint-disable-next-line vuejs-accessibility/no-static-element-interactions -- a mouse shortcut for the row menu; keys reach the same menu on the row button (Shift+F10 / Menu key, onRowKeydown) -->
         <div
           v-else
           v-for="{ run } in pagedRuns.items"

@@ -1,5 +1,6 @@
-// Arrow / Home / End keys of the role="tablist" rows in Stats, Running, the project detail pane and
-// the engine tabs of Project › Model and Settings › Model, and the accessible name of every tablist.
+// Arrow / Home / End keys of the role="tablist" rows in Stats, Running, the project detail pane,
+// the engine tabs of Project › Model and Settings › Model, Settings › Shortcuts, Settings › Routing
+// and the History / Archive tabs of the run screen, and the accessible name of every tablist.
 // nextTabIndex is pure; onTablistKeydown runs on a fake event (no DOM); the wiring in the views
 // is checked on the source (comments stripped) because node --test cannot render a .vue file.
 // Run: node --test src/lib/__tests__/tablistKeys.test.mjs
@@ -119,6 +120,10 @@ const views = [
   ['src/components/projects/ProjectDetailPane.vue', 2],
   ['src/components/projects/ProjectModels.vue', 1],
   ['src/components/settings/ModelSettings.vue', 1],
+  ['src/components/settings/ShortcutsSettings.vue', 1],
+  // These two keep their panels apart from the one-panel shape; each has its own test below.
+  ['src/components/sessions/HistoryViewTabs.vue', 1, 'panel in RunSessionRail.vue'],
+  ['src/components/settings/RoutingSettings.vue', 1, 'one v-show panel per tab'],
 ]
 
 // The value of a bound attribute (`:attr="value"`) on a tag, or null.
@@ -133,7 +138,7 @@ function idOf(tag) {
   return m ? m[1].replace(/^`|`$/g, '') : null
 }
 
-for (const [path, lists] of views) {
+for (const [path, lists, ownPanelTest] of views) {
   test(`${path}: tablist keydown, roving tabindex and import`, () => {
     const src = load(path)
     const tablists = tagsWith(src, 'role="tablist"')
@@ -149,7 +154,7 @@ for (const [path, lists] of views) {
     assert.match(src, /import \{ onTablistKeydown \} from '@\/lib\/tablistKeys'/)
   })
 
-  test(`${path}: each tab row has a tabpanel that the selected tab controls`, () => {
+  if (!ownPanelTest) test(`${path}: each tab row has a tabpanel that the selected tab controls`, () => {
     const src = load(path)
     const tabs = tagsWith(src, 'role="tab"')
     const panels = tagsWith(src, 'role="tabpanel"')
@@ -178,10 +183,44 @@ for (const [path, lists] of views) {
   })
 }
 
+test('HistoryViewTabs: the rail\'s session list is the tabpanel, named only while the selected tab shows', () => {
+  const tabs = load('src/components/sessions/HistoryViewTabs.vue')
+  const rail = load('src/components/sessions/RunSessionRail.vue')
+  assert.match(tabs, /defineProps<\{ uid: string \}>\(\)/)
+  assert.match(rail, /<HistoryViewTabs :uid="uid" \/>/)
+  const [tab] = tagsWith(tabs, 'role="tab"')
+  assert.equal(idOf(tab), '${uid}-history-${tab.view}')
+  assert.equal(bound(tab, 'aria-controls'), 'archiveView === tab.view ? `${uid}-history-panel` : undefined')
+  const [list] = tagsWith(rail, 'ref="sessionListEl"')
+  assert.equal(idOf(list), '${uid}-history-panel')
+  assert.equal(bound(list, 'role'), "historyTabShown ? 'tabpanel' : undefined")
+  assert.equal(bound(list, 'aria-labelledby'), 'historyTabShown ? `${uid}-history-${archiveView}` : undefined')
+  // the same rule HistoryViewTabs uses to show a tab
+  assert.match(rail, /const historyTabShown = computed\(\(\) => archiveSides\.value\[archiveView\.value\] > 0\)/)
+})
+
+test('RoutingSettings: every tab controls its own always-mounted panel, labelled by that tab', () => {
+  const src = load('src/components/settings/RoutingSettings.vue')
+  const [tab] = tagsWith(src, 'role="tab"')
+  assert.equal(idOf(tab), '${uid}-routing-${id}')
+  assert.equal(bound(tab, 'aria-controls'), 'tab === id ? `${uid}-routing-panel-${id}` : undefined')
+  const panels = tagsWith(src, 'role="tabpanel"')
+  assert.deepEqual(panels.map(idOf), ['config', 'report', 'history'].map((id) => `\${uid}-routing-panel-${id}`))
+  for (const p of panels) {
+    const id = idOf(p).replace('${uid}-routing-panel-', '')
+    // v-show keeps the panel in the DOM, so the id the tab points at always exists
+    assert.match(p, new RegExp(`v-show="tab === '${id}'"`))
+    assert.equal(bound(p, 'aria-labelledby'), `\`\${uid}-routing-${id}\``)
+  }
+})
+
 for (const path of [
   'src/components/projects/ProjectDetailPane.vue',
   'src/components/projects/ProjectModels.vue',
   'src/components/settings/ModelSettings.vue',
+  'src/components/settings/ShortcutsSettings.vue',
+  'src/components/sessions/RunSessionRail.vue',
+  'src/components/settings/RoutingSettings.vue',
 ]) {
   test(`${path}: tab and panel ids carry a per-instance prefix`, () => {
     const src = load(path)
