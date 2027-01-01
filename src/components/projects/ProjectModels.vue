@@ -18,9 +18,11 @@ import { useFeatureErrorToast } from '@/composables/useFeatureErrorToast'
 import { useToast } from '@/composables/useToast'
 import { useAppSettingsStore } from '@/stores/appSettings'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
+import { useClaudeAccountsStore } from '@/stores/claudeAccounts'
+import { useCodexAccountsStore } from '@/stores/codexAccounts'
 import { useProjectsStore, type Project } from '@/stores/projects'
 import { discoveredOptions } from '@/lib/engineOptions'
-import { otherScannedIds } from '@/lib/modelCatalog'
+import { otherScannedIds, pickSettingsSource, verifiedRows } from '@/lib/modelCatalog'
 import { composerDefaults, type ProjectSessionDefaults } from '@/lib/composerChips'
 import { ALL_MODELS_ON, draftOn, engineListToSave, projectModelRows, type EnabledModels } from '@/lib/enabledModels'
 import type { ImpactPlan } from '@/lib/impactPlan'
@@ -39,25 +41,44 @@ const { toastError } = useFeatureErrorToast()
 const projectStore = useProjectsStore()
 const appSettings = useAppSettingsStore()
 const modelCatalog = useModelCatalogStore()
+const claudeAccounts = useClaudeAccountsStore()
+const codexAccounts = useCodexAccountsStore()
 
 modelCatalog.ensureLoaded().catch((err) => logIgnored('projectModels.models', err))
+// The row source reads the accounts' status; this section can open before another loaded them.
+if (!claudeAccounts.loaded) void claudeAccounts.fetch()
+if (!codexAccounts.loaded) void codexAccounts.fetch()
 
 const ENGINES: ModelEngine[] = ['claude', 'codex']
 const ENGINE_LABEL: Record<ModelEngine, string> = { claude: 'Claude', codex: 'Codex' }
 const SETTINGS_MODEL = '/settings/model'
 const tab = ref<ModelEngine>('claude')
 
-// ── Models of Settings › Model (the app source's scan): the available ones, then those it turned off (locked) ──
+// ── The list Settings › Model shows (pickSettingsSource): the active source, or, while the
+// default account needs a sign-in, another ready account's ──
+const sources = computed(() => ({
+  claude: pickSettingsSource(modelCatalog.state, 'claude', claudeAccounts.accounts),
+  codex: pickSettingsSource(modelCatalog.state, 'codex', codexAccounts.accounts),
+}))
+// Names the fallback account the way Settings does, so the list is not silently another account's.
+const showingNote = (e: ModelEngine) => {
+  const s = sources.value[e]
+  return s.fallback && s.other && s.needsLogin
+    ? t('modelSettings.defaultAccount.showing', { other: s.other.label, name: s.needsLogin.label })
+    : ''
+}
+
+// ── Models of that source: the available ones, then those Settings turned off (locked) ──
 const available = computed<Record<ModelEngine, { id: string; description?: string; locked: boolean }[]>>(() => {
-  const rows = (engine: ModelEngine, opts: { value: string; description?: string }[]) => {
-    const all = opts.filter((o) => o.value)
+  const rows = (engine: ModelEngine) => {
+    const all = discoveredOptions(verifiedRows(modelCatalog.state, engine, sources.value[engine].key)).filter((o) => o.value)
     const description = new Map(all.map((o) => [o.value, o.description]))
     return projectModelRows(all.map((o) => o.value), modelCatalog.enabled[engine])
       .map((r) => ({ id: r.id, description: description.get(r.id), locked: r.locked }))
   }
   return {
-    claude: rows('claude', discoveredOptions(modelCatalog.claudeModels)),
-    codex: rows('codex', discoveredOptions(modelCatalog.codexModels)),
+    claude: rows('claude'),
+    codex: rows('codex'),
   }
 })
 // The rows a project can switch: counts and the saved lists leave the locked ones out.
@@ -213,6 +234,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           <p class="text-2xs font-medium text-muted-foreground">
             {{ t('projectDetail.model.engineCount', { engine: ENGINE_LABEL[e], n: ids(e).length }, ids(e).length) }}
           </p>
+          <p v-if="showingNote(e)" class="text-2xs text-muted-foreground">{{ showingNote(e) }}</p>
           <span v-if="ids(e).length" class="flex flex-wrap gap-1.5">
             <span
               v-for="id in ids(e)"
@@ -252,6 +274,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             <span class="text-2xs font-normal tabular-nums text-muted-foreground">{{ onCount(e) }}</span>
           </button>
         </div>
+        <p v-if="showingNote(tab)" class="px-4 pt-2 text-2xs text-muted-foreground">{{ showingNote(tab) }}</p>
         <div class="divide-y divide-border">
           <p v-if="!available[tab].length" class="px-4 py-6 text-center text-2xs text-muted-foreground">{{ t('projectDetail.model.noneAvailable') }}</p>
           <div
