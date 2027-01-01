@@ -119,12 +119,20 @@ test('the native login row is unchanged', () => {
   assert.deepEqual(rows.map((r) => [r.isCurrent, r.isDefault, r.unavailable, r.reasonKey, r.pick]), [[true, false, false, null, null]])
 })
 
-test('no model or an empty catalog keeps every account listed', () => {
-  for (const catalog of [incident(), fakeCatalog({})]) {
-    const rows = menu({ model: '', catalog })
-    assert.deepEqual(marks(rows), ['Account A:✓★', 'Account B:⛔'])
-    assert.deepEqual(reasons(rows), [null, NO_MODEL])
-  }
+test('with no model yet, an account that offers models is a choice', () => {
+  const rows = menu({ model: '', catalog: incident() })
+  assert.deepEqual(marks(rows), ['Account A:✓★', 'Account B:'])
+  assert.deepEqual(reasons(rows), [null, null])
+  assert.equal(rows[1].pick, 'cx-b')
+  assert.equal(accountLock(selection('codex', 'cx-a', ''), incident(), 'cx-b'), null)
+  // A synced session whose default account lists nothing: the other account is the way out.
+  const claude = fakeCatalog({ 'claude:ca-1': [opus] })
+  const claudeRows = menu({ engine: 'claude', accounts: claudeAccounts, defaultId: 'ca-2', model: '', catalog: claude })
+  assert.deepEqual(marks(claudeRows), ['Claude One:', 'Claude Two:✓★'])
+  assert.equal(claudeRows[0].pick, 'ca-1')
+})
+
+test('the lock reasons read in en and vi; the neutral ones name no model', () => {
   const locale = (lang) => JSON.parse(readFileSync(new URL(`../../i18n/locales/${lang}/run.json`, import.meta.url), 'utf8'))
   for (const lang of ['en', 'vi']) {
     const { accountMenu } = locale(lang)
@@ -134,6 +142,26 @@ test('no model or an empty catalog keeps every account listed', () => {
       assert.doesNotMatch(accountMenu[key], /\{/, `${lang} ${key}: neutral copy names no model`)
     }
   }
+})
+
+test('with no model yet, an account without eligible models says why', () => {
+  // A finished scan that found nothing, or nothing the project allows: no usable model.
+  const scannedEmpty = fakeCatalog({ 'codex:cx-a': [sol], 'codex:cx-b': [] })
+  assert.deepEqual(reasons(menu({ model: '', catalog: scannedEmpty })), [null, NO_MODEL])
+  const allowedOut = fakeCatalog({ 'codex:cx-a': [sol], 'codex:cx-b': [luna] }, { codex: [sol] })
+  const rows = menu({ model: '', catalog: allowedOut })
+  assert.deepEqual(marks(rows), ['Account A:✓★', 'Account B:⛔'])
+  assert.deepEqual(reasons(rows), [null, NO_MODEL])
+  assert.equal(rows[1].pick, null)
+  // Never scanned, or not finished: not known yet.
+  assert.deepEqual(reasons(menu({ model: '', catalog: fakeCatalog({ 'codex:cx-a': [sol] }) })), [null, UNKNOWN])
+  for (const status of ['scanning', 'failed', 'loading']) {
+    const catalog = fakeCatalog({ 'codex:cx-a': [sol], 'codex:cx-b': [] }, {}, { 'codex:cx-b': status })
+    assert.deepEqual(reasons(menu({ model: '', catalog })), [null, UNKNOWN], status)
+  }
+  // Still scanning but it already lists a model: a choice.
+  const early = fakeCatalog({ 'codex:cx-a': [sol], 'codex:cx-b': [luna] }, {}, { 'codex:cx-b': 'scanning' })
+  assert.deepEqual(reasons(menu({ model: '', catalog: early })), [null, null])
 })
 
 test('a model the project switches off locks every other account', () => {

@@ -176,3 +176,38 @@ test('picker rail: every engine with an eligible model, started or not', () => {
   assert.deepEqual(sessionPickerEngines(draft, accounts, own), ['claude'])
   assert.deepEqual(sessionPickerEngines({ ...draft, codex_account_id: 'mine' }, accounts, own), ['claude', 'codex'])
 })
+
+test('picker rail before the first start: an engine another ready account can serve', () => {
+  const lists = menuCatalog({ 'claude:beo': [small], 'codex:codex-login': [sol] })
+  const managed = (status) => ({ claude: [{ id: 'beo', status }, { id: 'project-claude', status: 'needs_login' }], codex: [] })
+  assert.deepEqual(sessionPickerEngines(draft, accounts, lists, managed('ready')), ['claude', 'codex'])
+  // Only a ready account counts, and only one with eligible models.
+  assert.deepEqual(sessionPickerEngines(draft, accounts, lists, managed('needs_login')), ['codex'])
+  const noList = menuCatalog({ 'codex:codex-login': [sol] })
+  assert.deepEqual(sessionPickerEngines(draft, accounts, noList, managed('ready')), ['codex'])
+  // No managed account (native login) or a store not loaded yet: as before.
+  for (const none of [{}, { claude: [], codex: [] }]) {
+    assert.deepEqual(sessionPickerEngines(draft, accounts, lists, none), sessionPickerEngines(draft, accounts, lists))
+  }
+  // The session's own account serving the engine too lists it once.
+  const own = menuCatalog({ 'claude:project-claude': [large], 'claude:beo': [small], 'codex:codex-login': [sol] })
+  const alsoOwn = { claude: [{ id: 'beo', status: 'ready' }, { id: 'project-claude', status: 'ready' }] }
+  assert.deepEqual(sessionPickerEngines(draft, accounts, own, alsoOwn), ['claude', 'codex'])
+  // A started session keeps its own account's engines, as before.
+  for (const started of [{ session_id: 's' }, { started_at: 't' }, { status: 'running' }]) {
+    assert.deepEqual(sessionPickerEngines({ ...draft, ...started }, accounts, lists, managed('ready')), ['codex'])
+  }
+})
+
+test('pinning another account gives the session its default model', () => {
+  const lists = menuCatalog({ 'claude:beo': [small, large] })
+  const defaults = { claude: 'sora', codex: null }
+  const mirror = { ...draft, engine: 'claude', session_id: 's', model: null }
+  // Before the pin the default account lists nothing: no model, cannot send.
+  assert.deepEqual(sessionSelection(mirror, {}, 'claude', defaults, lists),
+    { runId: 'draft', projectId: 'p', engine: 'claude', accountId: 'sora', model: '', locked: true, ready: false })
+  assert.deepEqual(sessionSelection({ ...mirror, claude_account_id: 'beo' }, {}, 'claude', defaults, lists),
+    { runId: 'draft', projectId: 'p', engine: 'claude', accountId: 'beo', model: small, locked: true, ready: true })
+  assert.deepEqual(sessionSelection({ ...draft, claude_account_id: 'beo' }, {}, 'claude', defaults, lists),
+    { runId: 'draft', projectId: 'p', engine: 'claude', accountId: 'beo', model: small, locked: false, ready: true })
+})

@@ -35,6 +35,11 @@ export function accountFor(run: SessionRow, accounts: Record<AccountKind, string
   return run[`${kind}_account_id`] || accounts[kind]
 }
 
+/** Whether the session has started: from then on its engine is fixed. */
+function sessionStarted(run: SessionRow): boolean {
+  return !!(run.started_at || run.session_id || run.status === 'running')
+}
+
 export function sessionSelection(
   run: SessionRow,
   picks: Record<string, SessionPick>,
@@ -42,7 +47,7 @@ export function sessionSelection(
   accounts: Record<AccountKind, string | null>,
   catalog: SessionCatalog,
 ): SessionSelection {
-  const locked = !!(run.started_at || run.session_id || run.status === 'running')
+  const locked = sessionStarted(run)
   const pick = picks[run.id]
   const preferred = locked ? run.engine : pick?.engine || defaultEngine
   let engine: AccountKind = preferred === 'codex' ? 'codex' : 'claude'
@@ -132,14 +137,32 @@ export function offeredPickerRows(engine: PickerEngine, options: readonly Select
   return markDefault(options, fallback).map((o) => ({ engine, id: o.value, displayName: o.displayName, isDefault: !!o.isDefault }))
 }
 
+/** A managed account as the rail needs it: 'ready' is the only usable status. */
+interface ManagedAccount {
+  id: string
+  status: string
+}
+
 /**
  * The engines on the picker's rail: each one this session's account for it has
- * eligible models for. Unlike the menu, a started session keeps the other
- * engine: the picker shows it disabled, with the reason.
+ * eligible models for. Before the first start, also each one a ready managed
+ * account (`managed`) has eligible models for: its account menu can move the
+ * session there. Unlike the menu, a started session keeps the other engine:
+ * the picker shows it disabled, with the reason.
  */
-export function sessionPickerEngines(run: SessionRow, accounts: Record<AccountKind, string | null>, catalog: SessionCatalog): AccountKind[] {
+export function sessionPickerEngines(
+  run: SessionRow,
+  accounts: Record<AccountKind, string | null>,
+  catalog: SessionCatalog,
+  managed: Partial<Record<AccountKind, readonly ManagedAccount[]>> = {},
+): AccountKind[] {
+  const started = sessionStarted(run)
   const engines: AccountKind[] = ['claude', 'codex']
-  return engines.filter((kind) => catalog.offered(kind, null, run.project_id, accountFor(run, accounts, kind)).length > 0)
+  return engines.filter((kind) => {
+    const offers = (accountId: string | null) => catalog.offered(kind, null, run.project_id, accountId).length > 0
+    if (offers(accountFor(run, accounts, kind))) return true
+    return !started && (managed[kind] ?? []).some((account) => account.status === 'ready' && offers(account.id))
+  })
 }
 
 /** Whether account `accountId` of the session's engine can run its exact model (its current account always can). */
@@ -148,13 +171,15 @@ export function accountRunsModel(selection: SessionSelection, catalog: SessionCa
     || catalog.offered(selection.engine, null, selection.projectId, accountId).some((o) => o.value === selection.model)
 }
 
-/** Why an account cannot run the session's model: none chosen, its model list not known yet, or its list lacks the model. */
+/** Why an account cannot run the session's model: with none chosen it has no eligible model, its model list is not known yet, or its list lacks the model. */
 export type AccountLock = 'noModel' | 'unknown' | 'model'
 
 /**
  * Why account `accountId` cannot run the session's exact model; null = it can.
- * Only a finished scan (`status` 'ready' or 'empty', in memory) is evidence that
- * it lacks the model; loading, scanning, failed or never scanned is not known yet.
+ * With no model chosen yet, any account that offers one is a choice (the picker
+ * then lists its models). Only a finished scan (`status` 'ready' or 'empty', in
+ * memory) is evidence that it lacks the model, or has none; loading, scanning,
+ * failed or never scanned is not known yet.
  */
 export function accountLock(
   selection: SessionSelection,
@@ -162,7 +187,11 @@ export function accountLock(
   accountId: string,
 ): AccountLock | null {
   if (accountRunsModel(selection, catalog, accountId)) return null
-  if (!selection.model) return 'noModel'
   const status = catalog.status(selection.engine, selection.projectId, accountId)
-  return status === 'ready' || status === 'empty' ? 'model' : 'unknown'
+  const known = status === 'ready' || status === 'empty'
+  if (!selection.model) {
+    if (catalog.offered(selection.engine, null, selection.projectId, accountId).length) return null
+    return known ? 'noModel' : 'unknown'
+  }
+  return known ? 'model' : 'unknown'
 }

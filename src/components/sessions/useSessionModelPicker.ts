@@ -1,7 +1,8 @@
 // The model picker's rows and rail for a session and which accounts can run its
 // model, built from the session's own selection (lib/sessionSelection): only
-// engines with eligible models of this session's account, only the recorded
-// engine pickable once it started. Split out of useRunComposer.
+// engines with eligible models of this session's account (before the first
+// start, also of another ready account), only the recorded engine pickable once
+// it started. Split out of useRunComposer.
 import { computed } from 'vue'
 import type { AccountKind } from '@/lib/engineAccounts'
 import {
@@ -21,9 +22,12 @@ export function useSessionModelPicker(core: RunSessionCore) {
     return choice && run ? sessionModelGroups(choice, run, accountDefaults.value, modelCatalog, ENGINE_LABELS) : []
   })
   const pickerModels = computed(() => pickerModelRows(modelOptions.value))
-  // The rail: a started session shows the other engine too, disabled with the reason.
-  const railEngines = computed(() =>
-    (currentRun.value ? sessionPickerEngines(currentRun.value, accountDefaults.value, modelCatalog) : []))
+  // The rail: a started session shows the other engine too, disabled with the reason. Before the
+  // first start an engine another ready account can serve shows too: its tab switches the account.
+  const railEngines = computed(() => (currentRun.value
+    ? sessionPickerEngines(currentRun.value, accountDefaults.value, modelCatalog,
+      { claude: core.claudeStore.accounts, codex: core.codexStore.accounts })
+    : []))
 
   // Before the first start a pick may change the engine; the account and model
   // follow it together. Once started, only the recorded engine is listed.

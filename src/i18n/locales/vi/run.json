@@ -208,7 +208,7 @@
     "expired": "Đăng nhập đã hết hạn — đăng nhập lại ở Cài đặt › Engine & tài khoản",
     "expiredShort": "Hết hạn",
     "modelUnavailable": "Tài khoản này không dùng được Model {model} trong Project này.",
-    "noModel": "Chưa dùng được khi chưa chọn Model.",
+    "noModel": "Tài khoản này chưa có Model nào dùng được.",
     "modelsUnknown": "Chưa biết các Model của tài khoản này.",
     "fiveHour": "5h",
     "week": "Tuần"
