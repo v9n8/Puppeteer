@@ -1,5 +1,6 @@
-// Arrow / Home / End keys of the role="tablist" rows in Stats, Running and the project detail pane.
-// nextTabIndex is pure; onTablistKeydown runs on a fake event (no DOM); the wiring in the three views
+// Arrow / Home / End keys of the role="tablist" rows in Stats, Running, the project detail pane and
+// the engine tabs of Project › Model and Settings › Model.
+// nextTabIndex is pure; onTablistKeydown runs on a fake event (no DOM); the wiring in the views
 // is checked on the source (comments stripped) because node --test cannot render a .vue file.
 // Run: node --test src/lib/__tests__/tablistKeys.test.mjs
 import { test } from 'node:test'
@@ -84,7 +85,7 @@ test('onTablistKeydown leaves modified arrows and other keys alone', () => {
   assert.deepEqual(tabs[1].calls, [])
 })
 
-// ---- wiring in the three views ----
+// ---- wiring in the views ----
 
 function load(path) {
   return readFileSync(new URL(`../../../${path}`, import.meta.url), 'utf8')
@@ -116,6 +117,8 @@ const views = [
   ['src/views/StatsView.vue', 1],
   ['src/views/RunningView.vue', 1],
   ['src/components/projects/ProjectDetailPane.vue', 2],
+  ['src/components/projects/ProjectModels.vue', 1],
+  ['src/components/settings/ModelSettings.vue', 1],
 ]
 
 // The value of a bound attribute (`:attr="value"`) on a tag, or null.
@@ -175,13 +178,19 @@ for (const [path, lists] of views) {
   })
 }
 
-test('ProjectDetailPane: tab and panel ids carry a per-instance prefix', () => {
-  const src = load('src/components/projects/ProjectDetailPane.vue')
-  assert.match(src, /const uid = useId\(\)/)
-  for (const tag of [...tagsWith(src, 'role="tab"'), ...tagsWith(src, 'role="tabpanel"')]) {
-    assert.match(idOf(tag), /^\$\{uid\}-/)
-  }
-})
+for (const path of [
+  'src/components/projects/ProjectDetailPane.vue',
+  'src/components/projects/ProjectModels.vue',
+  'src/components/settings/ModelSettings.vue',
+]) {
+  test(`${path}: tab and panel ids carry a per-instance prefix`, () => {
+    const src = load(path)
+    assert.match(src, /const uid = useId\(\)/)
+    for (const tag of [...tagsWith(src, 'role="tab"'), ...tagsWith(src, 'role="tabpanel"')]) {
+      assert.match(idOf(tag), /^\$\{uid\}-/)
+    }
+  })
+}
 
 test('ProjectDetailPane: the section row roves on the resolved section, so a null section keeps the first tab tabbable', () => {
   const src = load('src/components/projects/ProjectDetailPane.vue')

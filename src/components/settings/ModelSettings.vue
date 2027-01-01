@@ -10,7 +10,7 @@
 // on/off summary (ModelSaveDialog) asks instead. Settings, the shared settings
 // and the projects are reloaded after it, since the save may move their defaults.
 import { formatDateTime } from '@/lib/dateFormat'
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { modKey } from '@/lib/platformLabels'
 import { emit as emitEvent } from '@tauri-apps/api/event'
@@ -33,6 +33,7 @@ import { modelDefaultsUsage, type ModelEngine } from '@/lib/modelDefaultsUsage'
 import type { ImpactPlan } from '@/lib/impactPlan'
 import { sectionFromQuery } from '@/lib/projectSections'
 import { SCREEN_OPEN_ROUTE, type ScreenOpenRoute } from '@/lib/detachedScreens'
+import { onTablistKeydown } from '@/lib/tablistKeys'
 import ModelSaveDialog from './ModelSaveDialog.vue'
 import ModelSourceNotice from './ModelSourceNotice.vue'
 
@@ -54,6 +55,7 @@ const projects = useProjectsStore()
 
 const ENGINES: ModelEngine[] = ['claude', 'codex']
 const tab = ref<ModelEngine>('claude')
+const uid = useId()
 
 // ── Load ──
 const loadError = ref<string | null>(null)
@@ -282,13 +284,17 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
     <template v-else>
       <!-- Engine tabs: "Claude 5/8" = available / all -->
-      <div class="flex flex-wrap items-end gap-1 border-b border-border" role="tablist">
+      <!-- eslint-disable-next-line vuejs-accessibility/interactive-supports-focus -- the tabs are the focus stops (roving tabindex); a focusable tablist would add a second Tab stop -->
+      <div class="flex flex-wrap items-end gap-1 border-b border-border" role="tablist" @keydown="onTablistKeydown">
         <button
           v-for="e in ENGINES"
+          :id="`${uid}-engine-${e}`"
           :key="e"
           type="button"
           role="tab"
           :aria-selected="tab === e"
+          :aria-controls="tab === e ? `${uid}-engine-panel` : undefined"
+          :tabindex="tab === e ? 0 : -1"
           class="-mb-px inline-flex h-9 cursor-pointer items-center gap-1.5 border-b-2 px-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           :class="tab === e ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'"
           @click="tab = e"
@@ -298,95 +304,97 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         </button>
       </div>
 
-      <!-- The default account needs a sign-in: name it and offer the fixes -->
-      <ModelSourceNotice v-if="source.needsLogin" :engine="tab" :source="source" />
+      <div :id="`${uid}-engine-panel`" role="tabpanel" :aria-labelledby="`${uid}-engine-${tab}`" class="space-y-4">
+        <!-- The default account needs a sign-in: name it and offer the fixes -->
+        <ModelSourceNotice v-if="source.needsLogin" :engine="tab" :source="source" />
 
-      <!-- Never scanned: nothing to show beyond "everything is allowed" -->
-      <EmptyState
-        v-if="neverScanned && !source.needsLogin"
-        :icon="ScanSearch"
-        :title="t('settings.model.neverTitle')"
-        :hint="t('settings.model.neverHint')"
-      >
-        <Button class="mt-1.5" :title="scanTip" :disabled="!source.scannable" @click="scan">
-          <ScanSearch class="h-3.5 w-3.5" />{{ t('settings.model.scan') }}
-        </Button>
-        <p v-if="!source.scannable" class="text-2xs text-muted-foreground">{{ t('modelSettings.scanNoSource') }}</p>
-      </EmptyState>
-
-      <!-- Scan line -->
-      <div v-else-if="!neverScanned" class="flex min-h-8 flex-wrap items-center gap-2">
-        <span v-if="scanning" class="inline-flex items-center gap-1.5 text-2xs text-muted-foreground" role="status">
-          <Spinner size="md" />
-          {{ tab === 'claude' ? t('modelSettings.scanningClaude') : t('settings.model.scanningCodex') }}
-        </span>
-        <span v-else class="inline-flex items-center gap-1.5 text-2xs text-muted-foreground">
-          <History class="h-4 w-4" />
-          {{ scannedAt ? t('settings.model.scannedAt', { when: fmtWhen(scannedAt) }) : t('settings.model.notScanned') }}<template v-if="account"> · {{ account }}</template>
-        </span>
-        <InfoTip v-if="saved[tab] !== null" :text="t('modelSettings.newOff')" />
-        <span class="flex-1" />
-        <Button variant="outline" size="xs" :disabled="scanning" :title="scanTip" @click="scan">
-          <Spinner v-if="scanning" size="sm" />
-          <ScanSearch v-else class="h-3.5 w-3.5" />
-          {{ scanning ? t('settings.model.scanning') : t('settings.model.scan') }}
-        </Button>
-      </div>
-      <!-- A failed scan shows even while there is no source (the thrown error) -->
-      <Banner v-if="scanError && !scanning" tone="destructive" live>
-        <span class="font-medium">{{ t('settings.model.scanFailed') }}</span>
-        {{ scannedAt
-          ? t('settings.model.scanFailedPrev', { when: fmtWhen(scannedAt), error: scanError })
-          : t('settings.model.scanFailedNoPrev', { error: scanError }) }}
-        <!-- No Retry when nothing can be reached: it would only fail the same way again. -->
-        <template v-if="source.scannable" #actions>
-          <Button variant="outline" size="xs" @click="scan">
-            <RotateCw class="h-3.5 w-3.5" />{{ t('settings.model.retry') }}
-          </Button>
-        </template>
-      </Banner>
-
-      <!-- Available / Turned off, from the saved list -->
-      <template v-if="!neverScanned">
-        <section
-          v-for="b in BLOCKS"
-          :key="b"
-          class="space-y-1.5"
+        <!-- Never scanned: nothing to show beyond "everything is allowed" -->
+        <EmptyState
+          v-if="neverScanned && !source.needsLogin"
+          :icon="ScanSearch"
+          :title="t('settings.model.neverTitle')"
+          :hint="t('settings.model.neverHint')"
         >
-          <div class="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
-            <h3 class="inline-flex items-baseline gap-1.5 text-sm font-semibold">
-              {{ blockText(b, 'title') }}
-              <span class="text-2xs font-normal tabular-nums text-muted-foreground">{{ blocks[b].length }}</span>
-            </h3>
-            <span class="text-2xs text-muted-foreground">{{ blockText(b, 'hint') }}</span>
-          </div>
-          <div class="divide-y divide-border rounded-lg border border-border bg-card">
-            <p v-if="!blocks[b].length" class="p-3 text-2xs text-muted-foreground">{{ blockText(b, 'empty') }}</p>
-            <div
-              v-for="row in blocks[b]"
-              :key="row.id"
-              class="relative flex min-h-12 min-w-0 items-center gap-2 px-3 py-1.5"
-              :class="isDirty(row.id) && 'before:absolute before:left-0 before:inset-y-1.5 before:w-0.5 before:rounded-r-sm before:bg-warning'"
-            >
-              <span class="min-w-0 flex-1">
-                <span class="block truncate font-mono text-sm" :title="row.id">{{ row.id }}</span>
-                <span v-if="description(row.id)" class="block text-2xs text-muted-foreground">{{ description(row.id) }}</span>
-              </span>
-              <Badge v-for="u in badgesOf(row.id)" :key="u.key" :title="u.title">{{ u.label }}</Badge>
-              <span
-                v-if="isDirty(row.id)"
-                class="inline-flex h-[22px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-warning px-[7px] text-2xs font-medium text-warning"
-              >{{ t('settings.model.unsaved') }}</span>
-              <ToggleSwitch
-                size="md"
-                :checked="isOn(row)"
-                :label="t('settings.model.allow', { id: row.id })"
-                @toggle="toggle(row)"
-              />
+          <Button class="mt-1.5" :title="scanTip" :disabled="!source.scannable" @click="scan">
+            <ScanSearch class="h-3.5 w-3.5" />{{ t('settings.model.scan') }}
+          </Button>
+          <p v-if="!source.scannable" class="text-2xs text-muted-foreground">{{ t('modelSettings.scanNoSource') }}</p>
+        </EmptyState>
+
+        <!-- Scan line -->
+        <div v-else-if="!neverScanned" class="flex min-h-8 flex-wrap items-center gap-2">
+          <span v-if="scanning" class="inline-flex items-center gap-1.5 text-2xs text-muted-foreground" role="status">
+            <Spinner size="md" />
+            {{ tab === 'claude' ? t('modelSettings.scanningClaude') : t('settings.model.scanningCodex') }}
+          </span>
+          <span v-else class="inline-flex items-center gap-1.5 text-2xs text-muted-foreground">
+            <History class="h-4 w-4" />
+            {{ scannedAt ? t('settings.model.scannedAt', { when: fmtWhen(scannedAt) }) : t('settings.model.notScanned') }}<template v-if="account"> · {{ account }}</template>
+          </span>
+          <InfoTip v-if="saved[tab] !== null" :text="t('modelSettings.newOff')" />
+          <span class="flex-1" />
+          <Button variant="outline" size="xs" :disabled="scanning" :title="scanTip" @click="scan">
+            <Spinner v-if="scanning" size="sm" />
+            <ScanSearch v-else class="h-3.5 w-3.5" />
+            {{ scanning ? t('settings.model.scanning') : t('settings.model.scan') }}
+          </Button>
+        </div>
+        <!-- A failed scan shows even while there is no source (the thrown error) -->
+        <Banner v-if="scanError && !scanning" tone="destructive" live>
+          <span class="font-medium">{{ t('settings.model.scanFailed') }}</span>
+          {{ scannedAt
+            ? t('settings.model.scanFailedPrev', { when: fmtWhen(scannedAt), error: scanError })
+            : t('settings.model.scanFailedNoPrev', { error: scanError }) }}
+          <!-- No Retry when nothing can be reached: it would only fail the same way again. -->
+          <template v-if="source.scannable" #actions>
+            <Button variant="outline" size="xs" @click="scan">
+              <RotateCw class="h-3.5 w-3.5" />{{ t('settings.model.retry') }}
+            </Button>
+          </template>
+        </Banner>
+
+        <!-- Available / Turned off, from the saved list -->
+        <template v-if="!neverScanned">
+          <section
+            v-for="b in BLOCKS"
+            :key="b"
+            class="space-y-1.5"
+          >
+            <div class="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+              <h3 class="inline-flex items-baseline gap-1.5 text-sm font-semibold">
+                {{ blockText(b, 'title') }}
+                <span class="text-2xs font-normal tabular-nums text-muted-foreground">{{ blocks[b].length }}</span>
+              </h3>
+              <span class="text-2xs text-muted-foreground">{{ blockText(b, 'hint') }}</span>
             </div>
-          </div>
-        </section>
-      </template>
+            <div class="divide-y divide-border rounded-lg border border-border bg-card">
+              <p v-if="!blocks[b].length" class="p-3 text-2xs text-muted-foreground">{{ blockText(b, 'empty') }}</p>
+              <div
+                v-for="row in blocks[b]"
+                :key="row.id"
+                class="relative flex min-h-12 min-w-0 items-center gap-2 px-3 py-1.5"
+                :class="isDirty(row.id) && 'before:absolute before:left-0 before:inset-y-1.5 before:w-0.5 before:rounded-r-sm before:bg-warning'"
+              >
+                <span class="min-w-0 flex-1">
+                  <span class="block truncate font-mono text-sm" :title="row.id">{{ row.id }}</span>
+                  <span v-if="description(row.id)" class="block text-2xs text-muted-foreground">{{ description(row.id) }}</span>
+                </span>
+                <Badge v-for="u in badgesOf(row.id)" :key="u.key" :title="u.title">{{ u.label }}</Badge>
+                <span
+                  v-if="isDirty(row.id)"
+                  class="inline-flex h-[22px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-warning px-[7px] text-2xs font-medium text-warning"
+                >{{ t('settings.model.unsaved') }}</span>
+                <ToggleSwitch
+                  size="md"
+                  :checked="isOn(row)"
+                  :label="t('settings.model.allow', { id: row.id })"
+                  @toggle="toggle(row)"
+                />
+              </div>
+            </div>
+          </section>
+        </template>
+      </div>
 
       <p v-if="hasProjectModels" class="flex items-start gap-2 text-2xs text-muted-foreground">
         <Folder class="mt-0.5 h-3.5 w-3.5 shrink-0" />

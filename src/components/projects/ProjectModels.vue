@@ -7,7 +7,7 @@
 // the global default it stores "follow"), a default taken from Settings that the list
 // turns off, and the sessions that continue on another model; then
 // `save_project_enabled_models` writes exactly that plan.
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { modKey } from '@/lib/platformLabels'
 import { RouterLink } from 'vue-router'
@@ -29,6 +29,7 @@ import type { ImpactPlan } from '@/lib/impactPlan'
 import type { ModelEngine } from '@/lib/modelDefaultsUsage'
 import type { ProjectSectionId } from '@/lib/projectSections'
 import { logIgnored } from '@/lib/globalErrors'
+import { onTablistKeydown } from '@/lib/tablistKeys'
 
 const props = defineProps<{ project: Project }>()
 const emit = defineEmits<{ open: [section: ProjectSectionId] }>()
@@ -53,6 +54,7 @@ const ENGINES: ModelEngine[] = ['claude', 'codex']
 const ENGINE_LABEL: Record<ModelEngine, string> = { claude: 'Claude', codex: 'Codex' }
 const SETTINGS_MODEL = '/settings/model'
 const tab = ref<ModelEngine>('claude')
+const uid = useId()
 
 // ── The list Settings › Model shows (pickSettingsSource): the active source, or, while the
 // default account needs a sign-in, another ready account's ──
@@ -258,13 +260,17 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             {{ t('projectDetail.model.openSettings') }}<ArrowUpRight class="h-3.5 w-3.5" />
           </RouterLink>
         </p>
-        <div class="flex flex-wrap items-end gap-1 border-b border-border px-2" role="tablist" :aria-label="t('projectDetail.model.engineTabs')">
+        <!-- eslint-disable-next-line vuejs-accessibility/interactive-supports-focus -- the tabs are the focus stops (roving tabindex); a focusable tablist would add a second Tab stop -->
+        <div class="flex flex-wrap items-end gap-1 border-b border-border px-2" role="tablist" :aria-label="t('projectDetail.model.engineTabs')" @keydown="onTablistKeydown">
           <button
             v-for="e in ENGINES"
+            :id="`${uid}-engine-${e}`"
             :key="e"
             type="button"
             role="tab"
             :aria-selected="tab === e"
+            :aria-controls="tab === e ? `${uid}-engine-panel` : undefined"
+            :tabindex="tab === e ? 0 : -1"
             :title="t('projectDetail.model.tabTitle', { engine: ENGINE_LABEL[e], count: onCount(e) })"
             class="-mb-px inline-flex h-9 cursor-pointer items-center gap-1.5 border-b-2 px-2.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             :class="tab === e ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'"
@@ -274,43 +280,45 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             <span class="text-2xs font-normal tabular-nums text-muted-foreground">{{ onCount(e) }}</span>
           </button>
         </div>
-        <p v-if="showingNote(tab)" class="px-4 pt-2 text-2xs text-muted-foreground">{{ showingNote(tab) }}</p>
-        <div class="divide-y divide-border">
-          <p v-if="!available[tab].length" class="px-4 py-6 text-center text-2xs text-muted-foreground">{{ t('projectDetail.model.noneAvailable') }}</p>
-          <div
-            v-for="m in available[tab]"
-            :key="m.id"
-            class="relative flex min-h-12 min-w-0 items-center gap-2 px-4 py-1.5 hover:bg-accent/50"
-            :class="isDirty(m.id) && 'before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-r-sm before:bg-warning'"
-          >
-            <span class="min-w-0 flex-1">
-              <span class="flex flex-wrap items-center gap-1.5">
-                <span class="truncate font-mono text-sm" :title="m.id">{{ m.id }}</span>
-                <span
-                  v-if="isDirty(m.id)"
-                  class="inline-flex h-[22px] shrink-0 items-center whitespace-nowrap rounded-full border border-warning px-[7px] text-2xs font-medium text-warning"
-                >{{ t('projectDetail.model.unsaved') }}</span>
+        <div :id="`${uid}-engine-panel`" role="tabpanel" :aria-labelledby="`${uid}-engine-${tab}`">
+          <p v-if="showingNote(tab)" class="px-4 pt-2 text-2xs text-muted-foreground">{{ showingNote(tab) }}</p>
+          <div class="divide-y divide-border">
+            <p v-if="!available[tab].length" class="px-4 py-6 text-center text-2xs text-muted-foreground">{{ t('projectDetail.model.noneAvailable') }}</p>
+            <div
+              v-for="m in available[tab]"
+              :key="m.id"
+              class="relative flex min-h-12 min-w-0 items-center gap-2 px-4 py-1.5 hover:bg-accent/50"
+              :class="isDirty(m.id) && 'before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-r-sm before:bg-warning'"
+            >
+              <span class="min-w-0 flex-1">
+                <span class="flex flex-wrap items-center gap-1.5">
+                  <span class="truncate font-mono text-sm" :title="m.id">{{ m.id }}</span>
+                  <span
+                    v-if="isDirty(m.id)"
+                    class="inline-flex h-[22px] shrink-0 items-center whitespace-nowrap rounded-full border border-warning px-[7px] text-2xs font-medium text-warning"
+                  >{{ t('projectDetail.model.unsaved') }}</span>
+                </span>
+                <span v-if="m.description" class="block text-2xs text-muted-foreground">{{ m.description }}</span>
               </span>
-              <span v-if="m.description" class="block text-2xs text-muted-foreground">{{ m.description }}</span>
-            </span>
-            <ToggleSwitch
-              size="md"
-              :checked="!m.locked && isOn(tab, m.id)"
-              :disabled="m.locked"
-              :label="m.locked ? t('projectDetail.model.lockedAppWide', { id: m.id }) : t(isOn(tab, m.id) ? 'projectDetail.model.dontUse' : 'projectDetail.model.use', { id: m.id })"
-              @toggle="toggle(m.id)"
-            />
+              <ToggleSwitch
+                size="md"
+                :checked="!m.locked && isOn(tab, m.id)"
+                :disabled="m.locked"
+                :label="m.locked ? t('projectDetail.model.lockedAppWide', { id: m.id }) : t(isOn(tab, m.id) ? 'projectDetail.model.dontUse' : 'projectDetail.model.use', { id: m.id })"
+                @toggle="toggle(m.id)"
+              />
+            </div>
           </div>
+          <p class="border-t border-border px-4 pb-3 pt-2.5 text-2xs leading-relaxed text-muted-foreground">
+            {{ t('projectDetail.model.footBefore') }}
+            <button
+              type="button"
+              class="min-h-7 cursor-pointer text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              @click="emit('open', 'session')"
+            >{{ t('projectDetail.model.footLink') }}</button>
+            {{ t('projectDetail.model.footAfter') }}<template v-if="moved[tab] !== undefined">{{ t('projectDetail.model.footMoved', { id: modelName(moved[tab]!) }) }}</template><template v-else-if="defaultModels[tab]">{{ t('projectDetail.model.footNow', { id: defaultModels[tab] }) }}</template>.
+          </p>
         </div>
-        <p class="border-t border-border px-4 pb-3 pt-2.5 text-2xs leading-relaxed text-muted-foreground">
-          {{ t('projectDetail.model.footBefore') }}
-          <button
-            type="button"
-            class="min-h-7 cursor-pointer text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            @click="emit('open', 'session')"
-          >{{ t('projectDetail.model.footLink') }}</button>
-          {{ t('projectDetail.model.footAfter') }}<template v-if="moved[tab] !== undefined">{{ t('projectDetail.model.footMoved', { id: modelName(moved[tab]!) }) }}</template><template v-else-if="defaultModels[tab]">{{ t('projectDetail.model.footNow', { id: defaultModels[tab] }) }}</template>.
-        </p>
       </template>
 
       <!-- Unsaved changes: sticky at the bottom of the card -->
