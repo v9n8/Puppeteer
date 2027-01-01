@@ -8,8 +8,8 @@ Finds settings that point at something that is gone (a deleted account, a missin
 2. Each issue shows what is wrong and what it breaks. App-wide issues come first, then one block per Project (click the Project name to open its settings).
 3. Narrow the list with the **Severity** filter: **All**, **Errors**, **Warnings**, **Info**.
 4. Per issue, use the buttons it offers: a fix (for example **Clear the account pin**), **Open setting** to jump to the place, or **Dismiss** (warnings and info only) to hide it until it changes.
-5. **Rescan** checks again now. Puppeteer also checks on start, every 30 minutes and after changes.
-6. When a scan finds new errors, a **Configuration problems found** popup offers **Open Config health** or **Later**.
+5. **Rescan** checks again now. Puppeteer also checks on start, every 5 minutes and after changes.
+6. When an automatic scan finds new issues of any severity, a **New configuration problems found** popup lists them all by Project, each with its severity tag (not after **Rescan**, and not while you are on this page, where they are marked seen). **Resolve** opens this page (filtered to the Project when all issues share one) and stops reminding; **Later** (or Esc, or closing the popup) reminds again after 4 hours or on the next app start, if they are still there; **Ignore** stops reminding, and the issues stay on this page (and in the badge, for errors and warnings). Warnings and info that are already there when you upgrade do not pop up; only new ones do.
 7. A Project's health card opens this page filtered to that Project; clear the filter with the × next to "Filtering".
 
 ## Limits
