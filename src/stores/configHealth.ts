@@ -9,12 +9,15 @@ import { useImpactConfirm } from '@/composables/useImpactConfirm'
 import type { ImpactPlan } from '@/lib/impactPlan'
 import {
   CONFIG_HEALTH_CHANGED_EVENT,
+  dropPrunedSnoozes,
   emptyPopup,
   fixIssue,
   isIssueResolved,
   mergePopup,
   POPUP_SNOOZE_MS,
+  prunePopup,
   releaseSnoozed,
+  takeOwnSnoozed,
   takePending,
   type FixResult,
   type HealthChanged,
@@ -31,12 +34,17 @@ export const useConfigHealthStore = defineStore('configHealth', () => {
   const scannedAt = ref<string | null>(null)
   const scanning = ref(false)
   const popup = ref(emptyPopup())
+  // Each id's newest Later (`takeOwnSnoozed`); dropped when the id leaves `shown`.
+  let snoozeCount = 0
+  const latestSnooze = new Map<string, number>()
   // Issues whose fix / dismiss is running (buttons off).
   const busy = ref<Set<string>>(new Set())
 
   function apply(report: HealthReport) {
     issues.value = report.issues
     scannedAt.value = report.scanned_at
+    popup.value = prunePopup(popup.value, report.issues)
+    dropPrunedSnoozes(latestSnooze, popup.value.shown)
   }
 
   let inFlight = 0
@@ -117,7 +125,7 @@ export const useConfigHealthStore = defineStore('configHealth', () => {
     popup.value = next
     if (ids.length === 0) return
     invoke('config_health_mark_seen', { ids }).catch((e) => {
-      // The session still never shows them again (`shown`); the next start may.
+      // The session shows them again only if they go away and come back (`shown`); the next start may.
       console.warn('[configHealth] mark_seen failed for', ids.length, 'issues', e)
     })
   }
@@ -129,7 +137,11 @@ export const useConfigHealthStore = defineStore('configHealth', () => {
     const { next, ids } = takePending(popup.value)
     popup.value = next
     if (ids.length === 0) return
-    setTimeout(() => { popup.value = releaseSnoozed(popup.value, ids) }, POPUP_SNOOZE_MS)
+    const token = ++snoozeCount
+    for (const id of ids) latestSnooze.set(id, token)
+    setTimeout(() => {
+      popup.value = releaseSnoozed(popup.value, takeOwnSnoozed(latestSnooze, ids, token))
+    }, POPUP_SNOOZE_MS)
   }
 
   function setBusy(id: string, on: boolean) {

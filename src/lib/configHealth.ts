@@ -113,7 +113,8 @@ export function canDismiss(issue: HealthIssue): boolean {
 export interface PopupState {
   /** Issue ids the open popup lists; empty = closed. */
   pending: string[]
-  /** Every id already listed this session, so it never shows twice even if mark_seen failed (a "Later" releases its ids). */
+  /** Ids already listed this session, so one never shows twice even if mark_seen failed (a "Later" releases its ids).
+   * An id leaves once a report no longer lists it (`prunePopup`), as the backend's seen mark does. */
   shown: string[]
 }
 
@@ -136,12 +137,41 @@ export function takePending(state: PopupState): { next: PopupState; ids: string[
   return { next: { ...state, pending: [] }, ids: state.pending }
 }
 
-/** "Later": the same ids stay out of the popup this long; then the next automatic scan that still reports them shows them again. */
+/** "Later": the same ids stay out of the popup this long, unless they go away and come back (`prunePopup`);
+ * then the next automatic scan that still reports them shows them again. */
 export const POPUP_SNOOZE_MS = 4 * 60 * 60 * 1000
 
 /** The end of a "Later": the ids may join the popup again, yet nothing opens until a scan reports them. */
 export function releaseSnoozed(state: PopupState, ids: readonly string[]): PopupState {
   return { ...state, shown: state.shown.filter((id) => !ids.includes(id)) }
+}
+
+/** The issue a check that could not run reports instead of its own (the backend's `failed_issue`). */
+const FAILED_CHECK = 'health_check_failed'
+
+/** After each report: an id it no longer lists leaves `shown`, so it pops up again if it comes back, the way
+ * the backend's prune forgets its seen mark. Open-popup ids stay, and so do the ids of a check that failed
+ * this time (its issues are unknown, not gone). Nothing to drop = the same state. */
+export function prunePopup(state: PopupState, issues: readonly HealthIssue[]): PopupState {
+  const listed = new Set(issues.map((i) => i.id))
+  const failed = issues.filter((i) => i.check === FAILED_CHECK && i.params.check).map((i) => `${i.params.check}:`)
+  const shown = state.shown.filter(
+    (id) => listed.has(id) || state.pending.includes(id) || failed.some((prefix) => id.startsWith(prefix)),
+  )
+  return shown.length === state.shown.length ? state : { ...state, shown }
+}
+
+/** A "Later" timer's ids that no newer Later took over (gone, back, Later again), so each id waits out
+ * its newest snooze. `latest` = id → token of its newest Later; the ids returned leave it. */
+export function takeOwnSnoozed(latest: Map<string, number>, ids: readonly string[], token: number): string[] {
+  const own = ids.filter((id) => latest.get(id) === token)
+  for (const id of own) latest.delete(id)
+  return own
+}
+
+/** After a prune: an id that left `shown` forgets its Later, so the old timer cannot free it once it is back. */
+export function dropPrunedSnoozes(latest: Map<string, number>, shown: readonly string[]): void {
+  for (const id of latest.keys()) if (!shown.includes(id)) latest.delete(id)
 }
 
 /** The event arrives before the refresh that loads its issues: wait for a listed

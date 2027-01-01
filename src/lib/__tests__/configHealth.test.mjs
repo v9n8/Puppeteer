@@ -9,9 +9,9 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createI18n } from 'vue-i18n'
 import {
-  canDismiss, counts, emptyPopup, popupReady, filterByProject, filterBySeverity, fixIssue, groupIssues, healthBadge,
+  canDismiss, counts, dropPrunedSnoozes, emptyPopup, popupReady, filterByProject, filterBySeverity, fixIssue, groupIssues, healthBadge,
   isIssueResolved, issueKeys, mergePopup, popupCountLine, popupRows, popupTarget, POPUP_SNOOZE_MS, projectIssueCount,
-  releaseSnoozed, seenOnPage, SEVERITY_TONE, shouldPopup, takePending,
+  prunePopup, releaseSnoozed, seenOnPage, SEVERITY_TONE, shouldPopup, takeOwnSnoozed, takePending,
 } from '../configHealth.ts'
 import { backendErrorText } from '../backendError.ts'
 
@@ -63,7 +63,7 @@ test('shouldPopup / mergePopup: new ids of any severity from an automatic scan o
   assert.equal(mergePopup(none, { manual: true, new_issue_ids: ids }), none)
 })
 
-// --- One popup, each id listed once per session unless a Later releases it, mark_seen once ---
+// --- One popup, each id listed once per session unless a Later releases it or it goes away, mark_seen once ---
 
 test('mergePopup: same ids again leave it unchanged; a new id joins the open popup', () => {
   const first = mergePopup(emptyPopup(), { manual: false, new_issue_ids: ['e1'] })
@@ -184,6 +184,114 @@ test('Later, then a new issue: the popup opens with only the new one; each snooz
   assert.deepEqual(firstDone.shown, ['b'])
   assert.deepEqual(mergePopup(firstDone, { manual: false, new_issue_ids: ['a', 'b'] }).pending, ['a'])
   assert.deepEqual(releaseSnoozed(firstDone, ['b']).shown, [])
+})
+
+test('prunePopup: an issue that goes away and comes back opens the popup again; one still reported never does', () => {
+  const a = issue('a:1', 'warn', 'p1')
+  const b = issue('b:1', 'warn', 'p1')
+  const closed = takePending(mergePopup(emptyPopup(), { manual: false, new_issue_ids: ['a:1', 'b:1'] })).next
+  // Still reported (mark_seen failed or not): nothing to drop, the same state, no second popup.
+  assert.equal(prunePopup(closed, [a, b]), closed)
+  assert.equal(mergePopup(prunePopup(closed, [a, b]), { manual: false, new_issue_ids: ['a:1'] }), closed)
+  // Fixed: the report no longer lists it, so it leaves `shown`.
+  const gone = prunePopup(closed, [b])
+  assert.deepEqual(gone.shown, ['b:1'])
+  assert.equal(prunePopup(gone, [b]), gone)
+  // Back again: the backend reports it new, the next automatic scan lists it; a manual one does not.
+  assert.equal(mergePopup(prunePopup(gone, [a, b]), { manual: true, new_issue_ids: ['a:1'] }), gone)
+  const back = mergePopup(prunePopup(gone, [a, b]), { manual: false, new_issue_ids: ['a:1'] })
+  assert.deepEqual(back.pending, ['a:1'])
+  assert.deepEqual(back.shown, ['b:1', 'a:1'])
+  // Nothing shown yet: the same state.
+  const empty = emptyPopup()
+  assert.equal(prunePopup(empty, [a, b]), empty)
+})
+
+test('prunePopup: after Ignore or Later, a fixed or dismissed issue that comes back opens the popup again', () => {
+  const w = issue('w:1', 'warn', 'p1')
+  // Ignore (seen) or Later (snoozed): both take the ids; a dismissed warning leaves the report like a fixed one.
+  const taken = takePending(mergePopup(emptyPopup(), { manual: false, new_issue_ids: ['w:1'] })).next
+  const gone = prunePopup(taken, [])
+  assert.deepEqual(gone.shown, [])
+  assert.deepEqual(mergePopup(prunePopup(gone, [w]), { manual: false, new_issue_ids: ['w:1'] }).pending, ['w:1'])
+})
+
+test('prunePopup: ids in the open popup stay even when an earlier report lacks them (no duplicate rows)', () => {
+  // The event merges first; the refresh in flight may return a report from before it.
+  const open = mergePopup(emptyPopup(), { manual: false, new_issue_ids: ['a:1'] })
+  const pruned = prunePopup(open, [])
+  assert.equal(pruned, open)
+  assert.deepEqual(mergePopup(pruned, { manual: false, new_issue_ids: ['a:1'] }).pending, ['a:1'])
+  // A new id joins the open popup once; pending is never touched by the prune.
+  const two = mergePopup(prunePopup(open, [issue('a:1', 'warn', 'p1')]), { manual: false, new_issue_ids: ['a:1', 'b:1'] })
+  const after = prunePopup(two, [issue('a:1', 'warn', 'p1'), issue('b:1', 'warn', 'p1')])
+  assert.equal(after, two)
+  assert.deepEqual(after.pending, ['a:1', 'b:1'])
+  assert.deepEqual(prunePopup({ pending: ['a:1'], shown: ['a:1', 'z:1'] }, []).pending, ['a:1'])
+})
+
+test('prunePopup: a check that failed this scan keeps its ids; another check\'s gone ids still leave', () => {
+  const failed = issue('health_check_failed:accounts', 'info', null, { params: { check: 'accounts', error: 'boom' } })
+  const closed = takePending(mergePopup(emptyPopup(), { manual: false, new_issue_ids: ['accounts:p1', 'models:p1'] })).next
+  const pruned = prunePopup(closed, [failed])
+  assert.deepEqual(pruned.shown, ['accounts:p1'])
+  // The check runs again and still finds it: a snoozed issue does not pop up again.
+  assert.equal(mergePopup(pruned, { manual: false, new_issue_ids: ['accounts:p1'] }), pruned)
+  // Only the `<check>:` prefix counts, not a longer check name.
+  const other = takePending(mergePopup(emptyPopup(), { manual: false, new_issue_ids: ['accounts_x:p1'] })).next
+  assert.deepEqual(prunePopup(other, [failed]).shown, [])
+  // The check recovers: still found = no re-pop; really gone = it leaves, and so does the failure row's id.
+  assert.equal(prunePopup(pruned, [issue('accounts:p1', 'warn', 'p1')]), pruned)
+  const withRow = { pending: [], shown: ['accounts:p1', 'health_check_failed:accounts'] }
+  assert.deepEqual(prunePopup(withRow, [failed]).shown, withRow.shown)
+  assert.deepEqual(prunePopup(withRow, []).shown, [])
+  // Two failed checks keep both; a failure row without `check` owns nothing.
+  const models = issue('health_check_failed:models', 'info', null, { params: { check: 'models', error: 'x' } })
+  assert.deepEqual(prunePopup(closed, [failed, models]).shown, ['accounts:p1', 'models:p1'])
+  const bare = issue('health_check_failed:accounts', 'info', null)
+  assert.deepEqual(prunePopup(closed, [bare]).shown, [])
+})
+
+test('takeOwnSnoozed: a timer frees only the ids whose newest Later it is, then forgets them', () => {
+  const latest = new Map()
+  // Later on a and b (1); a goes, comes back and gets Later again (2).
+  for (const id of ['a', 'b']) latest.set(id, 1)
+  latest.set('a', 2)
+  assert.deepEqual(takeOwnSnoozed(latest, ['a', 'b'], 1), ['b'])
+  assert.deepEqual([...latest], [['a', 2]])
+  assert.deepEqual(takeOwnSnoozed(latest, ['a'], 2), ['a'])
+  assert.equal(latest.size, 0)
+  // A later snooze starts fresh; an old token never frees it.
+  latest.set('a', 3)
+  assert.deepEqual(takeOwnSnoozed(latest, ['a'], 2), [])
+  assert.deepEqual(takeOwnSnoozed(latest, ['a'], 3), ['a'])
+})
+
+test('dropPrunedSnoozes: a Later on an issue that went away and came back cannot free it (no duplicate, no re-pop)', () => {
+  const a = issue('a:1', 'warn', 'p1')
+  const latest = new Map()
+  const apply = (state, list) => {
+    const next = prunePopup(state, list)
+    dropPrunedSnoozes(latest, next.shown)
+    return next
+  }
+  // Later on a (token 1), then it goes away: pruned, and its token with it.
+  let state = takePending(mergePopup(emptyPopup(), { manual: false, new_issue_ids: ['a:1'] })).next
+  latest.set('a:1', 1)
+  state = apply(state, [])
+  assert.equal(latest.size, 0)
+  // Back and listed; timer 1 fires while the popup is open: nothing freed.
+  state = apply(mergePopup(state, { manual: false, new_issue_ids: ['a:1'] }), [a])
+  state = releaseSnoozed(state, takeOwnSnoozed(latest, ['a:1'], 1))
+  state = apply(mergePopup(state, { manual: false, new_issue_ids: ['a:1'] }), [a])
+  assert.deepEqual(state, { pending: ['a:1'], shown: ['a:1'] })
+  // Ignore with mark_seen failing: still no re-pop while it stays.
+  state = takePending(state).next
+  assert.equal(mergePopup(state, { manual: false, new_issue_ids: ['a:1'] }), state)
+  // Ids still shown keep their token.
+  latest.set('a:1', 2)
+  dropPrunedSnoozes(latest, ['a:1'])
+  assert.deepEqual([...latest], [['a:1', 2]])
 })
 
 test('seenOnPage: pending ids on /health are marked seen; other routes or nothing pending are not', () => {
