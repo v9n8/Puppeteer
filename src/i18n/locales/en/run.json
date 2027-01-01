@@ -475,6 +475,7 @@
     "unarchivedByMessage": "Unarchived because of a new message",
     "tabHistory": "History ({n})",
     "tabArchived": "Archived Sessions ({n})",
+    "tabs": "Session lists",
     "chip": "Archived",
     "banner": "This Session is archived. Sending a message brings it back to History."
   },

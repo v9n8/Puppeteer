@@ -475,6 +475,7 @@
     "unarchivedByMessage": "Đã bỏ lưu trữ vì có tin mới",
     "tabHistory": "Lịch sử ({n})",
     "tabArchived": "Session đã lưu trữ ({n})",
+    "tabs": "Danh sách Session",
     "chip": "Đã lưu trữ",
     "banner": "Session này đã được lưu trữ. Gửi tin nhắn sẽ đưa nó về History."
   },

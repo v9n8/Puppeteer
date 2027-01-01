@@ -285,7 +285,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
     <template v-else>
       <!-- Engine tabs: "Claude 5/8" = available / all -->
       <!-- eslint-disable-next-line vuejs-accessibility/interactive-supports-focus -- the tabs are the focus stops (roving tabindex); a focusable tablist would add a second Tab stop -->
-      <div class="flex flex-wrap items-end gap-1 border-b border-border" role="tablist" @keydown="onTablistKeydown">
+      <div class="flex flex-wrap items-end gap-1 border-b border-border" role="tablist" :aria-label="t('projectDetail.model.engineTabs')" @keydown="onTablistKeydown">
         <button
           v-for="e in ENGINES"
           :id="`${uid}-engine-${e}`"

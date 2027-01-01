@@ -18,7 +18,7 @@ const tabs = computed(() => ([
 </script>
 
 <template>
-  <div v-if="tabs.length" role="tablist" class="inline-flex shrink-0 items-center gap-0.5">
+  <div v-if="tabs.length" role="tablist" :aria-label="t('run.archive.tabs')" class="inline-flex shrink-0 items-center gap-0.5">
     <button
       v-for="tab in tabs"
       :key="tab.view"

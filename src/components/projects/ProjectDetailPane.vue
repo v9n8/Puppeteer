@@ -132,7 +132,7 @@ async function toggleHidden() {
     </DetailHeader>
 
     <!-- eslint-disable-next-line vuejs-accessibility/interactive-supports-focus -- the tabs are the focus stops (roving tabindex); a focusable tablist would add a second Tab stop -->
-    <div class="flex shrink-0 gap-0.5 overflow-x-auto border-b border-border bg-card px-4 text-xs" role="tablist" @keydown="onTablistKeydown">
+    <div class="flex shrink-0 gap-0.5 overflow-x-auto border-b border-border bg-card px-4 text-xs" role="tablist" :aria-label="project.name" @keydown="onTablistKeydown">
       <button
         v-for="id in PROJECT_TABS"
         :id="`${uid}-group-${id}`"

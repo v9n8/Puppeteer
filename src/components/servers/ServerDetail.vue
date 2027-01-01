@@ -147,7 +147,7 @@ async function copySsh() {
     </DetailHeader>
 
     <!-- eslint-disable-next-line vuejs-accessibility/interactive-supports-focus -- the tabs are the focus stops (roving tabindex); a focusable tablist would add a second Tab stop -->
-    <div v-if="showTabs" class="flex shrink-0 gap-1 overflow-x-auto border-b border-border bg-card px-4" role="tablist" @keydown="onTablistKeydown">
+    <div v-if="showTabs" class="flex shrink-0 gap-1 overflow-x-auto border-b border-border bg-card px-4" role="tablist" :aria-label="liveLabel || t('servers.detail.newTitle')" @keydown="onTablistKeydown">
       <button
         v-for="x in tabs"
         :id="`server-tab-${x.id}`"

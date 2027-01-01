@@ -28,7 +28,7 @@ async function onKey(e: KeyboardEvent) {
 
 <template>
   <div class="space-y-4">
-    <div class="flex border-b border-border/60 text-xs font-medium" role="tablist" @keydown="onKey">
+    <div class="flex border-b border-border/60 text-xs font-medium" role="tablist" :aria-label="t('settings.sections.shortcuts')" @keydown="onKey">
       <button
         v-for="id in TABS"
         :key="id"

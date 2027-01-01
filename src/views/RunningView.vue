@@ -64,7 +64,7 @@ function viewProcesses(runId: string) {
       </template>
     </PageHeader>
     <!-- eslint-disable-next-line vuejs-accessibility/interactive-supports-focus -- the tabs are the focus stops (roving tabindex); a focusable tablist would add a second Tab stop -->
-    <div class="flex shrink-0 gap-1 bg-card px-4" role="tablist" @keydown="onTablistKeydown">
+    <div class="flex shrink-0 gap-1 bg-card px-4" role="tablist" :aria-label="t('processes.running.title')" @keydown="onTablistKeydown">
       <button
         v-for="x in tabs"
         :id="`running-tab-${x.id}`"

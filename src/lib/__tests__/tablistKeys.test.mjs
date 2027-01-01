@@ -1,11 +1,11 @@
 // Arrow / Home / End keys of the role="tablist" rows in Stats, Running, the project detail pane and
-// the engine tabs of Project › Model and Settings › Model.
+// the engine tabs of Project › Model and Settings › Model, and the accessible name of every tablist.
 // nextTabIndex is pure; onTablistKeydown runs on a fake event (no DOM); the wiring in the views
 // is checked on the source (comments stripped) because node --test cannot render a .vue file.
 // Run: node --test src/lib/__tests__/tablistKeys.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { nextTabIndex, onTablistKeydown } from '../tablistKeys.ts'
 
 test('nextTabIndex wraps with the arrows and jumps with Home / End', () => {
@@ -191,6 +191,22 @@ for (const path of [
     }
   })
 }
+
+// A screen reader announces a tablist by its name; an unnamed one reads as a bare "tab group".
+// The phone controller (src/controller) has its own UI and is left out.
+test('every tablist outside the controller carries aria-label or aria-labelledby', () => {
+  const files = readdirSync(new URL('../../', import.meta.url), { recursive: true })
+    .map((f) => f.replaceAll('\\', '/'))
+    .filter((f) => f.endsWith('.vue') && !f.startsWith('controller/'))
+  let seen = 0
+  for (const f of files) {
+    for (const tag of tagsWith(load(`src/${f}`), 'role="tablist"')) {
+      seen++
+      assert.match(tag, /\s:?aria-(label|labelledby)="[^"]+"/, `${f}: ${tag}`)
+    }
+  }
+  assert.ok(seen >= views.length, `found ${seen} tablists`)
+})
 
 test('ProjectDetailPane: the section row roves on the resolved section, so a null section keeps the first tab tabbable', () => {
   const src = load('src/components/projects/ProjectDetailPane.vue')
