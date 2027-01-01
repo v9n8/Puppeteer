@@ -2,7 +2,7 @@
 //! lock so a removal or another login can invalidate a pending result.
 
 use super::*;
-use super::project_defaults;
+use super::{known, project_defaults};
 use crate::commands::lists_sync::{emit_changed, ListKind};
 use crate::commands::{claude_model_list, session_defaults};
 use crate::model_policy::{self, EnabledModels};
@@ -181,6 +181,20 @@ pub(crate) async fn invalidate(db: &Db, engine: &str, key: &str) -> Result<(), S
     Ok(())
 }
 
+/// Record the verified scans of `sources` (every ready source, whatever its sign-in check
+/// said) that have no record yet, before `reserve` drops the entry of one that is signed
+/// out. Managed sources only: the native profile has no record (see `complete`).
+async fn backfill_known(db: &Db, engine: &str, sources: &[Source]) -> Result<(), String> {
+    let map = read_map(db, engine).await?;
+    let scanned = sources
+        .iter()
+        .filter(|s| s.dir.is_some())
+        .filter_map(|s| map.get(&s.id).filter(|e| e.refreshed_at.is_some() && matches(e, s)))
+        .map(|e| (e.account_key.clone(), e.models.iter().map(|m| m.value.clone()).collect()))
+        .collect();
+    known::backfill(db, engine, scanned).await
+}
+
 /// `sources` are signed in; `unchecked` are sources whose check failed (with the
 /// error): their verified entry stays as it is, with the warning, and no scan starts.
 async fn reserve(
@@ -272,8 +286,14 @@ async fn complete(
         return Ok(Repaired::default());
     };
     entry.scanning = None;
+    // The native profile has no managed identity (dir None): nothing to keep for it. An empty
+    // scan is recorded too: the account offers nothing now, so no older ids stand in for it.
+    let mut recorded = None;
     match outcome {
         Ok(scan) => {
+            if source.dir.is_some() {
+                recorded = Some(scan.models.iter().map(|m| m.value.clone()).collect::<Vec<_>>());
+            }
             entry.models = scan.models;
             entry.reported_default = scan.reported_default;
             entry.aliases = scan.aliases;
@@ -287,6 +307,12 @@ async fn complete(
         }
     }
     write_map(db, cache_key(source.engine), &map).await?;
+    if let Some(ids) = recorded {
+        // The scan is saved already; a lost side record only weakens a later keep-on-save.
+        if let Err(e) = known::record(db, source.engine, &source.id, ids).await {
+            tracing::warn!(event = "model_known_ids_record_failed", engine = source.engine, account = %source.id, error = %e);
+        }
+    }
     repair_defaults(db).await
 }
 
@@ -359,6 +385,9 @@ async fn pass(app: &AppHandle, db: &Db, force: Option<(&str, Option<&str>)>) -> 
     let mut changed = false;
     for &engine in session_defaults::ENGINES.iter().filter(|e| wanted(e)) {
         let (active, current) = profiles(db, engine).await?;
+        if let Err(e) = backfill_known(db, engine, &current).await {
+            tracing::warn!(event = "model_known_ids_backfill_failed", engine, error = %e);
+        }
         let requested = force.map(|(_, key)| key.unwrap_or(&active).to_owned());
         // A source removed or changed while its CLI was checked is neither.
         let mut available = Vec::new();
@@ -436,7 +465,14 @@ pub(crate) async fn refresh(
 pub(crate) async fn snapshot(db: &Db) -> Result<ModelCaches, String> {
     let (claude_active_key, claude) = current_map(db, "claude").await?;
     let (codex_active_key, codex) = current_map(db, "codex").await?;
-    Ok(ModelCaches { claude_active_key, claude, codex_active_key, codex })
+    Ok(ModelCaches {
+        claude_active_key,
+        claude,
+        codex_active_key,
+        codex,
+        claude_known: HashMap::new(),
+        codex_known: HashMap::new(),
+    })
 }
 
 impl ModelCaches {
@@ -654,3 +690,7 @@ pub(crate) async fn replacement(
 #[cfg(test)]
 #[path = "catalog_tests.rs"]
 pub(crate) mod tests;
+
+#[cfg(test)]
+#[path = "known_tests.rs"]
+mod known_tests;

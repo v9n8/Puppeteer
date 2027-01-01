@@ -34,6 +34,29 @@ export interface ModelCacheEntry {
 export interface CatalogState {
   byAccount: Record<CatalogEngine, Record<string, ModelCacheEntry>>
   activeKey: Record<CatalogEngine, string>
+  /** Keep-on-save only (otherScannedIds): the last scan's ids of each managed account with no
+   * verified list now (signed out, scan pending). Never offered. */
+  known?: Record<CatalogEngine, Record<string, string[]>>
+}
+
+/** The `get_model_caches` answer. */
+export interface ModelCaches {
+  codex: Record<string, ModelCacheEntry>
+  codex_active_key: string
+  claude?: Record<string, ModelCacheEntry>
+  claude_active_key?: string
+  /** Account id → its last scan's ids (see `CatalogState.known`); absent from older hosts and mocks. */
+  claude_known?: Record<string, string[]> | null
+  codex_known?: Record<string, string[]> | null
+}
+
+/** The store's state for a `get_model_caches` answer; a missing part reads as empty. */
+export function catalogStateOf(caches: ModelCaches): CatalogState {
+  return {
+    byAccount: { claude: caches.claude ?? {}, codex: caches.codex ?? {} },
+    activeKey: { claude: caches.claude_active_key || 'default', codex: caches.codex_active_key || 'default' },
+    known: { claude: caches.claude_known ?? {}, codex: caches.codex_known ?? {} },
+  }
 }
 
 /**
@@ -60,17 +83,25 @@ export function verifiedRows(state: CatalogState, engine: CatalogEngine, key: st
   return entry?.refreshed_at ? entry.models : []
 }
 
-/** The ids other verified scans of `engine` list that `shown` leaves out, once each, in
+/** The ids other verified scans of `engine` list that `shown` leaves out, then the ids of
+ * the last scan of each account that has no verified list now (`known`), once each, in
  * store order. A list saved from one account's view keeps them as saved, so a model only
  * another account offers is not turned off by a save made elsewhere. */
 export function otherScannedIds(state: CatalogState, engine: CatalogEngine, shown: readonly string[]): string[] {
   const out: string[] = []
+  const add = (value: string) => {
+    if (!shown.includes(value) && !out.includes(value)) out.push(value)
+  }
   for (const key of Object.keys(state.byAccount[engine])) {
     // Same rule as sourceKey: the cached native Codex scan is never a source.
     if (engine === 'codex' && key === NATIVE_SOURCE) continue
-    for (const { value } of discoveredOptions(verifiedRows(state, engine, key))) {
-      if (!shown.includes(value) && !out.includes(value)) out.push(value)
-    }
+    for (const { value } of discoveredOptions(verifiedRows(state, engine, key))) add(value)
+  }
+  // Accounts without a verified list now (signed out, scan pending): their last scan's ids, same rules as a scan.
+  for (const [key, ids] of Object.entries(state.known?.[engine] ?? {})) {
+    // The native profile has no managed identity, so the host never records it.
+    if (key === NATIVE_SOURCE) continue
+    for (const { value } of discoveredOptions(ids.map((value) => ({ value, label: value })))) add(value)
   }
   return out
 }

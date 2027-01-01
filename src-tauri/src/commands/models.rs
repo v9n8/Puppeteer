@@ -3,9 +3,11 @@
 //! An available profile is scanned once. Explicit refreshes use the same lifecycle.
 
 mod catalog;
+mod known;
 mod project_defaults;
 pub(crate) use catalog::{default_model_id, eligible_model_ids, preferred, reconcile_soon, replacement, snapshot};
 pub(super) use catalog::{invalidate, refresh, Discovery};
+pub(super) use known::forget;
 #[cfg(test)]
 pub(crate) use catalog::tests as fixtures;
 
@@ -94,6 +96,15 @@ pub struct ModelCaches {
     /// The Claude `supportedModels()` list per account (`discover_claude_models`).
     pub claude: HashMap<String, ModelCacheEntry>,
     pub claude_active_key: String,
+    /// Keep-on-save only: the last completed scan's ids of each existing managed account that
+    /// has no completed scan in `claude` now (signed out, scan pending). Filled for
+    /// `get_model_caches` alone; empty for every backend reader, which must never offer them.
+    /// Left out when empty, so the answer has the old shape then (the UI reads absent as empty).
+    #[serde(skip_serializing_if = "HashMap::is_empty")]
+    pub claude_known: HashMap<String, Vec<String>>,
+    /// The same for Codex.
+    #[serde(skip_serializing_if = "HashMap::is_empty")]
+    pub codex_known: HashMap<String, Vec<String>>,
 }
 
 // ── settings helpers ─────────────────────────────────────────────────────────
@@ -316,7 +327,7 @@ pub async fn get_model_caches(
     if reconcile.unwrap_or(true) {
         catalog::reconcile(&app, db.inner()).await?;
     }
-    snapshot(db.inner()).await
+    known::for_ui(db.inner()).await
 }
 
 #[cfg(test)]

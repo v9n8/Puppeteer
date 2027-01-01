@@ -20,3 +20,9 @@ test('Project › Model keeps locked ids and other accounts\' ids, excluding eve
   }
   assert.match(PROJECT, /const unshown = \(e: ModelEngine\) => \[\.\.\.lockedIds\(e\), \.\.\.otherScannedIds\(modelCatalog\.state, e, available\.value\[e\]\.map\(\(m\) => m\.id\)\)\]/)
 })
+
+test('the store builds its state with catalogStateOf, so known ids stay beside the catalog', () => {
+  const STORE = read('../../stores/modelCatalog.ts')
+  assert.match(STORE, /state\.value = catalogStateOf\(caches\)/)
+  assert.doesNotMatch(STORE, /interface ModelCaches/)
+})

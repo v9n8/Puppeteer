@@ -227,6 +227,10 @@ pub async fn delete_codex_account(
         }
     };
     super::models::invalidate(db.inner(), "codex", &id).await?;
+    // The account is gone either way: `get_model_caches` skips ids without an account row.
+    if let Err(e) = super::models::forget(db.inner(), "codex", &id).await {
+        tracing::warn!(event = "codex_account_known_models_forget_failed", account = %id, error = %e);
+    }
     emit_changed(&app, AccountKind::Codex);
     if let Some(change) = &deleted.change {
         super::account_default::emit_default_changed(&app, change);

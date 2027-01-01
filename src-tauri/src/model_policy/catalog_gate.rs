@@ -109,6 +109,8 @@ mod tests {
             claude_active_key: "a1".into(),
             codex: HashMap::from([("default".to_string(), codex)]),
             codex_active_key: "default".into(),
+            claude_known: HashMap::new(),
+            codex_known: HashMap::new(),
         }
     }
 

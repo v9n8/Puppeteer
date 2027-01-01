@@ -11,6 +11,7 @@ import { intersectEnabled, parseEnabledModels, type EnabledModels } from '@/lib/
 import {
   CATALOG_ENGINES,
   NATIVE_SOURCE,
+  catalogStateOf,
   eligibleOptions,
   pickDefault,
   sourceKey,
@@ -18,6 +19,7 @@ import {
   type CatalogEngine,
   type CatalogState,
   type ModelCacheEntry,
+  type ModelCaches,
   type SourceStatus,
 } from '@/lib/modelCatalog'
 import { useAppSettingsStore } from './appSettings'
@@ -44,13 +46,6 @@ export type { ModelCacheEntry } from '@/lib/modelCatalog'
  * repairs arrive through `settings:changed`, which an open Settings form follows.
  */
 
-interface ModelCaches {
-  codex: Record<string, ModelCacheEntry>
-  codex_active_key: string
-  claude?: Record<string, ModelCacheEntry>
-  claude_active_key?: string
-}
-
 /** Focus reconciles run CLI status checks: at most one per this interval. */
 const FOCUS_RECONCILE_MS = 60_000
 
@@ -58,6 +53,7 @@ export const useModelCatalogStore = defineStore('modelCatalog', () => {
   const state = ref<CatalogState>({
     byAccount: { claude: {}, codex: {} },
     activeKey: { claude: 'default', codex: 'default' },
+    known: { claude: {}, codex: {} },
   })
   const loaded = ref(false)
   const loadError = ref<string | null>(null)
@@ -85,10 +81,7 @@ export const useModelCatalogStore = defineStore('modelCatalog', () => {
     const mine = ++generation
     const caches = await invoke<ModelCaches>('get_model_caches', { reconcile })
     if (mine !== generation) return
-    state.value = {
-      byAccount: { claude: caches.claude ?? {}, codex: caches.codex ?? {} },
-      activeKey: { claude: caches.claude_active_key || 'default', codex: caches.codex_active_key || 'default' },
-    }
+    state.value = catalogStateOf(caches)
     loaded.value = true
     loadError.value = null
   }

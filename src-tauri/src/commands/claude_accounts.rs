@@ -326,6 +326,10 @@ pub async fn delete_claude_account(
         }
     };
     super::models::invalidate(db.inner(), "claude", &id).await?;
+    // The account is gone either way: `get_model_caches` skips ids without an account row.
+    if let Err(e) = super::models::forget(db.inner(), "claude", &id).await {
+        tracing::warn!(event = "claude_account_known_models_forget_failed", account = %id, error = %e);
+    }
     emit_changed(&app, AccountKind::Claude);
     if let Some(change) = &deleted.change {
         super::account_default::emit_default_changed(&app, change);

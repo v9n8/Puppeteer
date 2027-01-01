@@ -3,7 +3,7 @@
 // Run: node --test src/lib/__tests__/modelCatalog.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { eligibleOptions, otherScannedIds, pickDefault, pickSettingsSource, sourceKey, sourceStatus, unlistedValue, verifiedRows } from '../modelCatalog.ts'
+import { catalogStateOf, eligibleOptions, otherScannedIds, pickDefault, pickSettingsSource, sourceKey, sourceStatus, unlistedValue, verifiedRows } from '../modelCatalog.ts'
 
 const rows = (...ids) => ids.map((value) => ({ value, label: value }))
 const scanned = (key, ids, extra = {}) => ({
@@ -210,4 +210,53 @@ test('otherScannedIds: ids other verified scans list that the shown list leaves 
   assert.deepEqual(otherScannedIds(s, 'codex', ['gpt-6.2-sol']), [])
   assert.deepEqual(otherScannedIds(s, 'claude', []), ['claude-b1', 'claude-x', 'claude-a-only', 'claude-f-only'])
   assert.deepEqual(otherScannedIds(state(), 'claude', ['claude-b1']), [])
+})
+
+// A managed account with no verified list now (signed out, scan pending): the host sends
+// its last scan's ids apart (`*_known`). Only the keep-on-save helper reads them.
+test('catalogStateOf: known ids go beside the catalog; a missing or null part reads as empty', () => {
+  const claude = { b: scanned('b', ['claude-b1']) }
+  assert.deepEqual(catalogStateOf({ claude, claude_active_key: 'a', codex: {}, codex_active_key: '' }), {
+    byAccount: { claude, codex: {} },
+    activeKey: { claude: 'a', codex: 'default' },
+    known: { claude: {}, codex: {} },
+  })
+  const known = { a: ['claude-a-only'] }
+  assert.deepEqual(catalogStateOf({ claude, codex: {}, codex_active_key: 'x', claude_known: known, codex_known: { y: ['gpt-y'] } }).known,
+    { claude: known, codex: { y: ['gpt-y'] } })
+  // One engine's part only, or null.
+  assert.deepEqual(catalogStateOf({ codex: {}, codex_active_key: 'x', claude_known: known }).known, { claude: known, codex: {} })
+  assert.deepEqual(catalogStateOf({ codex: {}, codex_active_key: 'x', claude_known: null, codex_known: null }).known, { claude: {}, codex: {} })
+  assert.deepEqual(catalogStateOf({ codex: {}, codex_active_key: 'x' }).byAccount, { claude: {}, codex: {} })
+})
+
+test('otherScannedIds: known ids come after the verified ones, once each, with the scan rules', () => {
+  const s = {
+    ...state({ b: scanned('b', ['claude-shared', 'claude-b1']), c: scanned('c', ['claude-c-only']) },
+      { x1: scanned('x1', ['gpt-a']) }, { claude: 'a', codex: 'x1' }),
+    known: {
+      // Two signed-out accounts overlapping each other, the shown list and a verified scan.
+      claude: { a: ['claude-a-only', 'claude-shared', 'default', ' ', 'claude-c-only', 'claude-a-only'], d: ['claude-a-only', 'claude-d-only'] },
+      codex: { default: ['gpt-native-only'], y: ['gpt-y-only', 'gpt-a'] },
+    },
+  }
+  assert.deepEqual(otherScannedIds(s, 'claude', ['claude-shared', 'claude-b1']), ['claude-c-only', 'claude-a-only', 'claude-d-only'])
+  // The native Codex key is never a managed account, whatever the host sends.
+  assert.deepEqual(otherScannedIds(s, 'codex', ['gpt-a']), ['gpt-y-only'])
+})
+
+test('known ids are never offered: pickers, status and the Settings source ignore them', () => {
+  const base = state({ b: scanned('b', ['claude-shared', 'claude-b1']) }, {}, { claude: 'a', codex: 'default' })
+  const withKnown = { ...base, known: { claude: { a: ['claude-a-only', 'claude-shared'] }, codex: {} } }
+  for (const key of ['a', 'b', 'default', null]) {
+    assert.deepEqual(eligibleOptions(withKnown, 'claude', key, null), eligibleOptions(base, 'claude', key, null))
+    assert.deepEqual(verifiedRows(withKnown, 'claude', key), verifiedRows(base, 'claude', key))
+    assert.equal(sourceStatus(withKnown, 'claude', key, true), sourceStatus(base, 'claude', key, true))
+  }
+  assert.deepEqual(eligibleOptions(withKnown, 'claude', 'a', null), [])
+  for (const account of [undefined, null, 'a']) {
+    assert.equal(sourceKey(withKnown, 'claude', undefined, account), sourceKey(base, 'claude', undefined, account))
+  }
+  const accounts = [account('a', 'needs_login', true), account('b')]
+  assert.deepEqual(pickSettingsSource(withKnown, 'claude', accounts), pickSettingsSource(base, 'claude', accounts))
 })

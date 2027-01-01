@@ -189,6 +189,60 @@ test('Project › Model: a model off in Settings that another account lists is k
   assert.deepEqual(otherScannedIds(CATALOG, 'claude', ids), ['claude-x', 'claude-a-only'])
 })
 
+// The default A needs a sign-in, so the page shows B's list (fallback). A has left the
+// catalog; its last scan comes as known ids and keeps its saved state like another account's.
+const FALLBACK = {
+  byAccount: { claude: { b: scan('claude-shared', 'claude-b1') }, codex: {} },
+  activeKey: { claude: 'a', codex: 'default' },
+  known: { claude: { a: ['claude-a-only', 'claude-shared'] }, codex: {} },
+}
+const SHOWN_FALLBACK = ['claude-shared', 'claude-b1']
+
+test('a signed-out account\'s last scan stays on when all models are on', () => {
+  const saved = engineListToSave(SHOWN_FALLBACK, null, new Set(['claude-b1']), otherScannedIds(FALLBACK, 'claude', SHOWN_FALLBACK))
+  assert.deepEqual(saved, ['claude-shared', 'claude-a-only'])
+  assert.equal(isModelOff('claude', 'claude-a-only', { claude: saved, codex: null }), false)
+})
+
+test('a signed-out account\'s model off in a concrete list stays off', () => {
+  const other = otherScannedIds(FALLBACK, 'claude', SHOWN_FALLBACK)
+  const saved = engineListToSave(SHOWN_FALLBACK, ['claude-shared', 'claude-b1'], new Set(['claude-b1']), other)
+  assert.deepEqual(saved, ['claude-shared'])
+  assert.equal(saved.includes('claude-a-only'), false)
+})
+
+test('known ids change nothing when nothing is flipped', () => {
+  const other = otherScannedIds(FALLBACK, 'claude', SHOWN_FALLBACK)
+  assert.equal(engineListToSave(SHOWN_FALLBACK, null, new Set(), other), null)
+  const list = ['claude-b1']
+  assert.equal(engineListToSave(SHOWN_FALLBACK, list, new Set(), other), list)
+})
+
+test('a signed-out account that never completed a scan has nothing to keep: the save is as before', () => {
+  const never = { ...FALLBACK, known: { claude: {}, codex: {} } }
+  for (const [list, flips] of [[null, ['claude-b1']], [['claude-shared'], ['claude-b1']]]) {
+    assert.deepEqual(
+      engineListToSave(SHOWN_FALLBACK, list, new Set(flips), otherScannedIds(never, 'claude', SHOWN_FALLBACK)),
+      engineListToSave(SHOWN_FALLBACK, list, new Set(flips)),
+    )
+  }
+})
+
+test('Project › Model keeps a signed-out account\'s model once, beside locked and other scanned ids', () => {
+  // A's known ids overlap a locked row (shared) and another scanned account's list (c-only).
+  const s = {
+    ...FALLBACK,
+    byAccount: { ...FALLBACK.byAccount, claude: { ...FALLBACK.byAccount.claude, c: scan('claude-c-only') } },
+    known: { claude: { a: ['claude-a-only', 'claude-shared', 'claude-c-only'] }, codex: {} },
+  }
+  const ids = ['claude-b1']
+  const locked = ['claude-shared']
+  const unshown = [...locked, ...otherScannedIds(s, 'claude', [...ids, ...locked])]
+  const saved = engineListToSave(ids, null, new Set(['claude-b1']), unshown)
+  assert.deepEqual(saved, ['claude-shared', 'claude-c-only', 'claude-a-only'])
+  assert.equal(new Set(saved).size, saved.length)
+})
+
 test('draftSummary lists what turns on and off', () => {
   assert.deepEqual(draftSummary(IDS, ['a', 'b'], new Set(['b', 'c'])), { on: ['c'], off: ['b'] })
 })
