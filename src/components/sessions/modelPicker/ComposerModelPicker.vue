@@ -42,6 +42,8 @@ const props = withDefaults(defineProps<{
   modelsDisabled?: boolean
   nextMessageHint?: boolean
   selectionHint?: string
+  /** Why an engine's list is empty, per engine ('' / missing = the list's own text only). */
+  emptyReasons?: Partial<Record<PickerEngine, string>>
   efforts: readonly PickerEffortRow[]
   /** '' = the engine decides. */
   effort: string
@@ -58,6 +60,7 @@ const props = withDefaults(defineProps<{
   modelsDisabled: false,
   nextMessageHint: false,
   selectionHint: '',
+  emptyReasons: () => ({}),
   accountsDisabled: false,
 })
 
@@ -270,6 +273,7 @@ defineExpose({ open, close })
               :disabled="modelsDisabled"
               :next-message-hint="nextMessageHint"
               :selection-hint="selectionHint"
+              :empty-reason="emptyReasons[view] ?? ''"
               @select="(row) => emit('select-model', { engine: row.engine, model: row.id })"
             />
             <ModelPickerEffort :efforts="efforts" :effort="effort" :view="view" :engine="engine" @select="pickEffort" />

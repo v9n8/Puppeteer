@@ -2,8 +2,8 @@
 // The picker's middle column: a search box, then every model of the viewed
 // engine in one scrolling list (no paging, no shortcut keys: a row is a button,
 // so click, Enter and Space pick it). ★ before the default model as AppSelect
-// marks it; the model in use is tinted and ticked. Under the list, the
-// composer's own hints.
+// marks it; the model in use is tinted and ticked. An empty list says why when
+// the host knows (`emptyReason`). Under the list, the composer's own hints.
 import { useI18n } from 'vue-i18n'
 import { Check, Search, Star } from 'lucide-vue-next'
 import { modelLabels, type PickerEngine, type PickerModelRow } from '@/lib/modelPicker'
@@ -17,6 +17,8 @@ const props = defineProps<{
   disabled: boolean
   nextMessageHint: boolean
   selectionHint: string
+  /** Why the engine has no model to list ('' = the list's own text only). */
+  emptyReason: string
 }>()
 const emit = defineEmits<{ 'update:query': [query: string]; select: [row: PickerModelRow] }>()
 
@@ -66,6 +68,9 @@ function pick(row: PickerModelRow) {
       </button>
       <p v-if="!rows.length" class="px-2 py-3 text-muted-foreground">
         {{ query.trim() ? t('modelPicker.noMatch') : t('modelPicker.noModels') }}
+      </p>
+      <p v-if="!rows.length && !query.trim() && emptyReason" class="px-2 pb-3 text-2xs text-muted-foreground" data-empty-reason>
+        {{ emptyReason }}
       </p>
     </div>
     <p v-if="nextMessageHint" class="px-3 pb-1 text-2xs text-muted-foreground" data-model-next-hint>{{ t('run.modelNextMessageHint') }}</p>

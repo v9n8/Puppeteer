@@ -2,9 +2,13 @@
 // composer knows the run's engine and account, never on the send path, so a
 // slow `auth status` (up to 20 s) delays nothing. lib/signInCheck keeps one
 // answer per engine and login source until the app closes, or until the
-// account's row changes (the user signed in through Open Accounts).
+// account's row changes (the user signed in through Open Accounts). The notice
+// names the account and offers another ready one the way the account menu does.
 import { computed, ref, watch } from 'vue'
 import { invoke } from '@/lib/tauri'
+import { accountMenuRows } from '@/lib/accountMenu'
+import type { AccountKind } from '@/lib/engineAccounts'
+import { accountOf, signInSwitchTarget } from '@/lib/sessionSourceHint'
 import { signInChecks, signInKey, type SignInAnswer } from '@/lib/signInCheck'
 import { useClaudeAccountsStore } from '@/stores/claudeAccounts'
 import { useCodexAccountsStore } from '@/stores/codexAccounts'
@@ -19,7 +23,9 @@ function checkEngineSignIn(engine: string, accountId: string | null): Promise<Si
 }
 
 export function useRunSignInCheck() {
-  const { selection } = useRunSession()
+  const {
+    selection, accountChoices, selectedAccountId, accountDefaults, accountExpired, accountSelectDisabled, handleAccountChange,
+  } = useRunSession()
   const claudeStore = useClaudeAccountsStore()
   const codexStore = useCodexAccountsStore()
   const key = computed(() => (selection.value ? signInKey(selection.value.engine, selection.value.accountId) : null))
@@ -44,6 +50,28 @@ export function useRunSignInCheck() {
   /** The engine whose login the next run would use is signed out; else null. */
   const signedOutEngine = computed(() => (key.value && signedOut.value[key.value] ? selection.value?.engine ?? null : null))
 
+  const storeOf = (engine: AccountKind) => (engine === 'codex' ? codexStore : claudeStore)
+  /** The managed account the check ran for, by name; '' = the CLI's own login (or a pinned account since removed). */
+  const accountLabel = computed(() => {
+    const sel = selection.value
+    return sel ? accountOf(storeOf(sel.engine).accounts, sel.accountId)?.label ?? '' : ''
+  })
+  /** Another ready account that can run the session, as the account menu offers it; null = none (or the menu is held). */
+  const switchTarget = computed(() => {
+    const sel = selection.value
+    // Held while a send or a switch is saving, as the menu is.
+    if (!sel || accountSelectDisabled.value) return null
+    const rows = accountMenuRows(accountChoices.value, accountDefaults.value[sel.engine] ?? '', selectedAccountId.value, accountExpired)
+    return signInSwitchTarget(rows, storeOf(sel.engine).accounts)
+  })
+
+  // The account menu's own switch (set_run_*_account and its toast).
+  function switchAccount() {
+    const pick = switchTarget.value?.pick
+    // '' is a real pick: back to the ★ default account.
+    if (pick != null) void handleAccountChange(pick)
+  }
+
   function dismiss() {
     const k = key.value
     if (!k) return
@@ -51,5 +79,5 @@ export function useRunSignInCheck() {
     signedOut.value[k] = false
   }
 
-  return { signedOutEngine, dismiss }
+  return { signedOutEngine, accountLabel, switchTarget, switchAccount, dismiss }
 }

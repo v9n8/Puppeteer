@@ -6,7 +6,8 @@
 import { computed, ref, watch } from 'vue'
 import { accountMenuRows, engineAccountChoices, type AccountChoice } from '@/lib/accountMenu'
 import type { PickerAccountRow, PickerEngine } from '@/lib/modelPicker'
-import { pickValue } from '@/lib/sessionSelection'
+import { accountFor, pickValue } from '@/lib/sessionSelection'
+import { emptyListReason, sourceFacts } from '@/lib/sessionSourceHint'
 import type ComposerModelPicker from './modelPicker/ComposerModelPicker.vue'
 import { useRunSession } from './useRunSession'
 import { watchRunSettingsSlash } from './useRunSettingsSlash'
@@ -15,7 +16,7 @@ type PickerAccounts = Partial<Record<PickerEngine, readonly PickerAccountRow[]>>
 
 export function useComposerModelPicker() {
   const {
-    t, selection, currentRun, currentRunId, currentStatus, turnBusy, claudeStore, codexStore,
+    t, selection, currentRun, currentRunId, currentStatus, turnBusy, claudeStore, codexStore, modelCatalog, accountDefaults,
     pickerModels, railEngines, onModelSelect, selectionHint,
     effortLevelsNow, effortOptions, effortValue, effortPick, modeOptions, modeValue, permissionMode,
     accountChoices, selectedAccountId, accountExpired, accountSelectDisabled, handleAccountChange, switchRunAccount,
@@ -54,6 +55,22 @@ export function useComposerModelPicker() {
     return rows
   })
 
+  // Why a tab's list is empty (its account has to sign in again, or its scan
+  // runs, failed or found nothing), for the tab on screen, whichever engine.
+  // The session's own engine leaves to the selection hint what it already says.
+  const emptyReasons = computed(() => {
+    const run = currentRun.value
+    const reasons: Partial<Record<PickerEngine, string>> = {}
+    if (!run) return reasons
+    for (const kind of ['claude', 'codex'] as const) {
+      const accounts = (kind === 'codex' ? codexStore : claudeStore).accounts
+      const facts = sourceFacts(modelCatalog, accounts, kind, run.project_id, accountFor(run, accountDefaults.value, kind))
+      const reason = emptyListReason(facts, kind === selection.value?.engine && !!selectionHint.value)
+      if (reason) reasons[kind] = t(reason.key, reason.params)
+    }
+    return reasons
+  })
+
   const pickerProps = computed(() => ({
     engine: selection.value?.engine ?? 'claude',
     model: selection.value?.model ?? '',
@@ -64,6 +81,7 @@ export function useComposerModelPicker() {
     modelsDisabled: currentStatus.value === 'running' && !turnBusy.value,
     nextMessageHint: turnBusy.value,
     selectionHint: selectionHint.value,
+    emptyReasons: emptyReasons.value,
     // A model without levels gets the picker's explanatory line, not a stale
     // pick's lone "unsupported" row (the old effort chip hid then).
     efforts: effortLevelsNow.value.length ? effortOptions.value : [],

@@ -163,7 +163,10 @@
   },
   "signInCheck": {
     "claude": "Claude CLI chưa đăng nhập trên máy này (hoặc cho tài khoản này). Hãy đăng nhập trước khi gửi.",
-    "codex": "Codex chưa đăng nhập trên máy này (hoặc cho tài khoản này). Hãy đăng nhập trước khi gửi."
+    "codex": "Codex chưa đăng nhập trên máy này (hoặc cho tài khoản này). Hãy đăng nhập trước khi gửi.",
+    "claudeAccount": "Tài khoản Claude {account} cần đăng nhập lại trước khi gửi.",
+    "codexAccount": "Tài khoản Codex {account} cần đăng nhập lại trước khi gửi.",
+    "useAccount": "Dùng {account}"
   },
   "failure": {
     "stopped": "Đã dừng giữa chừng",

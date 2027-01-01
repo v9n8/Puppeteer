@@ -6,6 +6,7 @@
   "searchPlaceholder": "Search models…",
   "noMatch": "No model matches.",
   "noModels": "No model available.",
+  "accountSignIn": "Account {account} needs to sign in again.",
   "effortPickModel": "Pick a {engine} model to set its effort.",
   "title": {
     "account": "Account: {value}",

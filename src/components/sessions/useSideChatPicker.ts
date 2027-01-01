@@ -14,7 +14,7 @@ import { EFFORT_LEVELS, effortLevelsFor, permissionModeOptions } from '@/lib/eng
 import type { PickerAccountRow, PickerEffortRow, PickerEngine, PickerModelRow } from '@/lib/modelPicker'
 import { accountLock, offeredPickerRows, type SessionSelection } from '@/lib/sessionSelection'
 import { defaultEffortChoices } from '@/lib/sessionDefaults'
-import { engineLabel } from '@/lib/skillRows'
+import { emptyListReason, sessionHint, sourceFacts } from '@/lib/sessionSourceHint'
 import { backendErrorText } from '@/lib/backendError'
 import { useRunSession } from './useRunSession'
 import { useSideChat } from './useSideChat'
@@ -38,13 +38,14 @@ export function useSideChatPicker() {
   const models = computed<PickerModelRow[]>(() => offeredPickerRows(engine.value, offered.value,
     modelCatalog.defaultModel(engine.value, projectId.value, accountId.value) ?? ''))
   const ready = computed(() => !!model.value && offered.value.some((o) => o.value === model.value))
+  const facts = computed(() => sourceFacts(modelCatalog, (engine.value === 'codex' ? codexStore : claudeStore).accounts,
+    engine.value, projectId.value, accountId.value))
   // Why the next turn cannot run as picked: same copy as the main composer.
   // Else, when the seed left the main session's model as it is turned off, which one it uses.
   const selectionHint = computed(() => {
     if (modelCatalog.loaded && !ready.value) {
-      return model.value
-        ? t('errors.sessionModelUnavailable', { model: model.value })
-        : t('errors.sessionNoModel', { engine: engineLabel(engine.value) })
+      const hint = sessionHint(facts.value, model.value)
+      return t(hint.key, hint.params)
     }
     const off = tab.value?.offModel
     return off && model.value ? t('run.sideChat.modelOff', { model: off, replacement: model.value }) : ''
@@ -83,6 +84,13 @@ export function useSideChatPicker() {
     return { [kind]: accountMenuRows(choices, accountDefaults.value[kind] ?? '', pick, accountExpired) }
   })
 
+  // Why its empty list is empty, under the list's own text (only its engine is
+  // on the rail), less what the selection hint already says.
+  const emptyReasons = computed<Partial<Record<PickerEngine, string>>>(() => {
+    const reason = emptyListReason(facts.value, !!selectionHint.value)
+    return reason ? { [engine.value]: t(reason.key, reason.params) } : {}
+  })
+
   const modes = computed(() => markDefault(permissionModeOptions(t), sessionDefaults.value.permissionMode))
 
   const pickerProps = computed(() => ({
@@ -91,6 +99,7 @@ export function useSideChatPicker() {
     model: model.value,
     models: models.value,
     selectionHint: selectionHint.value,
+    emptyReasons: emptyReasons.value,
     // A running side turn keeps going: picks apply from its next turn.
     nextMessageHint: sideRunning.value,
     efforts: efforts.value,

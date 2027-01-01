@@ -4,6 +4,7 @@
   "sessionEngineUnknown": "Puppeteer cannot run Engine {engine}. Use Claude or Codex.",
   "sessionModelUnavailable": "Model {model} is not available for this account and project. Pick another model.",
   "sessionNoModel": "No model is available for {engine} on this account. Sign in or scan models in Settings › Model.",
+  "sessionAccountSignIn": "Account {account} needs to sign in again. Sign in under Engines & accounts or pick another account.",
   "scheduleEngineInvalid": "Engine {engine} is not one a schedule can run on. Pick Claude or Codex.",
   "scheduleModeInvalid": "Permission mode {mode} is not one a schedule can use. Pick another one.",
   "scheduleWeekdaysInvalid": "Pick at least one day of the week.",

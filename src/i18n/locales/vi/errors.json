@@ -4,6 +4,7 @@
   "sessionEngineUnknown": "Puppeteer không chạy được Engine {engine}. Hãy dùng Claude hoặc Codex.",
   "sessionModelUnavailable": "Model {model} không có cho tài khoản và Project này. Hãy chọn Model khác.",
   "sessionNoModel": "Không có Model nào của {engine} cho tài khoản này. Hãy đăng nhập hoặc quét Model trong Cài đặt › Model.",
+  "sessionAccountSignIn": "Tài khoản {account} cần đăng nhập lại. Đăng nhập ở Engine & tài khoản hoặc chọn tài khoản khác.",
   "scheduleEngineInvalid": "Lịch chạy không chạy được trên engine {engine}. Chọn Claude hoặc Codex.",
   "scheduleModeInvalid": "Lịch chạy không dùng được chế độ quyền {mode}. Hãy chọn chế độ khác.",
   "scheduleWeekdaysInvalid": "Chọn ít nhất một ngày trong tuần.",

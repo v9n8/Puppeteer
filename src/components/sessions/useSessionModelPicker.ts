@@ -9,6 +9,7 @@ import {
   accountLock, parsePick, pickerModelRows, sessionModelGroups, sessionPickerEngines, type AccountLock,
 } from '@/lib/sessionSelection'
 import type { RunSessionCore } from './useRunSessionCore'
+import { sessionHint, sourceFacts } from '@/lib/sessionSourceHint'
 
 const ENGINE_LABELS: Record<AccountKind, string> = { claude: 'Claude', codex: 'Codex' }
 
@@ -39,14 +40,15 @@ export function useSessionModelPicker(core: RunSessionCore) {
     }
   }
 
-  // Why the session cannot send as it is: its model left the account's list,
-  // or the engine has no eligible model at all.
+  // Why the session cannot send as it is, by its real cause: its account has to
+  // sign in again, its scan runs or failed, its model left the account's list,
+  // or the engine has no eligible model at all (lib/sessionSourceHint).
   const selectionHint = computed(() => {
     const choice = selection.value
     if (!choice || choice.ready) return ''
-    return choice.model
-      ? t('errors.sessionModelUnavailable', { model: choice.model })
-      : t('errors.sessionNoModel', { engine: ENGINE_LABELS[choice.engine] })
+    const accounts = (choice.engine === 'codex' ? core.codexStore : core.claudeStore).accounts
+    const hint = sessionHint(sourceFacts(modelCatalog, accounts, choice.engine, choice.projectId, choice.accountId), choice.model)
+    return t(hint.key, hint.params)
   })
 
   // Why an account of the session's engine cannot run its model; null = it can (or nothing is selected yet).

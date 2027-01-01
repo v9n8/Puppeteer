@@ -163,7 +163,10 @@
   },
   "signInCheck": {
     "claude": "Claude CLI is not signed in on this machine (or for this account). Sign in before you send.",
-    "codex": "Codex is not signed in on this machine (or for this account). Sign in before you send."
+    "codex": "Codex is not signed in on this machine (or for this account). Sign in before you send.",
+    "claudeAccount": "Claude account {account} needs to sign in again before you send.",
+    "codexAccount": "Codex account {account} needs to sign in again before you send.",
+    "useAccount": "Use {account}"
   },
   "failure": {
     "stopped": "Stopped mid-turn",

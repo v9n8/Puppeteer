@@ -6,6 +6,7 @@
   "searchPlaceholder": "Tìm Model…",
   "noMatch": "Không có Model nào khớp.",
   "noModels": "Chưa có Model nào dùng được.",
+  "accountSignIn": "Tài khoản {account} cần đăng nhập lại.",
   "effortPickModel": "Chọn một Model {engine} để đặt Effort.",
   "title": {
     "account": "Tài khoản: {value}",
