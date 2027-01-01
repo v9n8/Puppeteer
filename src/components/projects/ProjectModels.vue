@@ -20,6 +20,7 @@ import { useAppSettingsStore } from '@/stores/appSettings'
 import { useModelCatalogStore } from '@/stores/modelCatalog'
 import { useProjectsStore, type Project } from '@/stores/projects'
 import { discoveredOptions } from '@/lib/engineOptions'
+import { otherScannedIds } from '@/lib/modelCatalog'
 import { composerDefaults, type ProjectSessionDefaults } from '@/lib/composerChips'
 import { ALL_MODELS_ON, draftOn, engineListToSave, projectModelRows, type EnabledModels } from '@/lib/enabledModels'
 import type { ImpactPlan } from '@/lib/impactPlan'
@@ -62,6 +63,9 @@ const available = computed<Record<ModelEngine, { id: string; description?: strin
 // The rows a project can switch: counts and the saved lists leave the locked ones out.
 const ids = (e: ModelEngine) => available.value[e].filter((m) => !m.locked).map((m) => m.id)
 const lockedIds = (e: ModelEngine) => available.value[e].filter((m) => m.locked).map((m) => m.id)
+// Kept as the saved list has them: the locked rows, and what only another scanned account
+// lists. Every row is excluded from the latter, so no id is listed twice.
+const unshown = (e: ModelEngine) => [...lockedIds(e), ...otherScannedIds(modelCatalog.state, e, available.value[e].map((m) => m.id))]
 
 // ── Saved state and draft ──
 const own = computed<ProjectSessionDefaults>(() => props.project.session_defaults ?? {})
@@ -115,8 +119,8 @@ const modelName = (id: string) => id || t('settings.ai.modelDefault')
 function draftLists(): EnabledModels | null {
   if (mode.value === 'follow') return null
   return {
-    claude: engineListToSave(ids('claude'), base.value.claude, flippedIn('claude'), lockedIds('claude')),
-    codex: engineListToSave(ids('codex'), base.value.codex, flippedIn('codex'), lockedIds('codex')),
+    claude: engineListToSave(ids('claude'), base.value.claude, flippedIn('claude'), unshown('claude')),
+    codex: engineListToSave(ids('codex'), base.value.codex, flippedIn('codex'), unshown('codex')),
   }
 }
 

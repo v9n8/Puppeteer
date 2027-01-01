@@ -8,6 +8,7 @@ import {
   intersectEnabled, firstEnabled, parseProjectEnabledModels, parseModelLists,
 } from '../enabledModels.ts'
 import { filterEnabledOptions } from '../engineOptions.ts'
+import { otherScannedIds } from '../modelCatalog.ts'
 
 test('unset, broken or null means every model is on', () => {
   for (const raw of [undefined, null, '', 'not json', '[]', '{}', '{"claude":null,"codex":null}', 42, ['x']]) {
@@ -131,6 +132,61 @@ test('engineListToSave keeps a locked model the project has on, so it comes back
   // An explicit list keeps x where it is on, and not where it is off.
   assert.deepEqual(engineListToSave(['a', 'b', 'c'], ['a', 'b', 'x'], new Set(['b']), ['x']), ['a', 'x'])
   assert.deepEqual(engineListToSave(['a', 'b', 'c'], ['a', 'b'], new Set(['b']), ['x']), ['a'])
+})
+
+// A list saved from one account's view keeps the models only another scanned account lists.
+const scan = (...ids) => ({ refreshed_at: '2027-01-01T00:00:00Z', models: ids.map((value) => ({ value, label: value })) })
+const CATALOG = {
+  byAccount: { claude: { b: scan('claude-b1', 'claude-x'), a: scan('claude-b1', 'claude-a-only') }, codex: { x1: scan('gpt-a') } },
+  activeKey: { claude: 'b', codex: 'x1' },
+}
+const SHOWN_B = ['claude-b1', 'claude-x']
+
+test('engineListToSave keeps another account\'s model as the saved list has it', () => {
+  const other = otherScannedIds(CATALOG, 'claude', SHOWN_B)
+  // "All on": switching x off on B's list leaves A's model on.
+  const saved = engineListToSave(SHOWN_B, null, new Set(['claude-x']), other)
+  assert.deepEqual(saved, ['claude-b1', 'claude-a-only'])
+  assert.equal(isModelOff('claude', 'claude-a-only', { claude: saved, codex: null }), false)
+  // A concrete list without it keeps it off; one with it keeps it on.
+  assert.deepEqual(engineListToSave(SHOWN_B, ['claude-b1', 'claude-x'], new Set(['claude-x']), other), ['claude-b1'])
+  assert.deepEqual(engineListToSave(SHOWN_B, ['claude-a-only', 'claude-b1', 'claude-x'], new Set(['claude-x']), other), ['claude-b1', 'claude-a-only'])
+})
+
+test('engineListToSave with other accounts\' ids: nothing flipped keeps the saved value', () => {
+  assert.equal(engineListToSave(SHOWN_B, null, new Set(), ['claude-a-only']), null)
+  const list = ['claude-b1']
+  assert.equal(engineListToSave(SHOWN_B, list, new Set(), ['claude-a-only']), list)
+})
+
+test('one scanned account: nothing else to keep, the save is as before', () => {
+  const one = { ...CATALOG, byAccount: { ...CATALOG.byAccount, claude: { b: CATALOG.byAccount.claude.b } } }
+  assert.deepEqual(otherScannedIds(one, 'claude', SHOWN_B), [])
+  assert.deepEqual(otherScannedIds(CATALOG, 'codex', ['gpt-a']), [])
+  for (const [list, flips] of [[null, ['claude-x']], [['claude-b1'], ['claude-b1']], [['gone', 'claude-x'], ['claude-b1']]]) {
+    assert.deepEqual(
+      engineListToSave(SHOWN_B, list, new Set(flips), otherScannedIds(one, 'claude', SHOWN_B)),
+      engineListToSave(SHOWN_B, list, new Set(flips)),
+    )
+  }
+})
+
+test('every shown model off while all are on: the other account\'s models stay, a moved default goes to the first', () => {
+  const saved = engineListToSave(SHOWN_B, null, new Set(SHOWN_B), otherScannedIds(CATALOG, 'claude', SHOWN_B))
+  assert.deepEqual(saved, ['claude-a-only'])
+  assert.equal(firstEnabled('claude', { claude: saved, codex: null }), 'claude-a-only')
+})
+
+test('Project › Model: a model off in Settings that another account lists is kept once', () => {
+  // Rows: b1 switchable, x locked (off in Settings); A lists x too. The page excludes every
+  // row (switchable and locked) from the other ids, so the two parts never overlap.
+  const ids = ['claude-b1']
+  const locked = ['claude-x']
+  const unshown = [...locked, ...otherScannedIds(CATALOG, 'claude', [...ids, ...locked])]
+  assert.deepEqual(unshown, ['claude-x', 'claude-a-only'])
+  assert.deepEqual(engineListToSave(ids, null, new Set(['claude-b1']), unshown), ['claude-x', 'claude-a-only'])
+  // Excluding only the switchable rows would list x twice.
+  assert.deepEqual(otherScannedIds(CATALOG, 'claude', ids), ['claude-x', 'claude-a-only'])
 })
 
 test('draftSummary lists what turns on and off', () => {

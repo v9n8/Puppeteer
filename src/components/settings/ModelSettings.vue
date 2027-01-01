@@ -27,7 +27,7 @@ import { useClaudeAccountsStore } from '@/stores/claudeAccounts'
 import { useCodexAccountsStore } from '@/stores/codexAccounts'
 import { useProjectsStore } from '@/stores/projects'
 import { discoveredOptions } from '@/lib/engineOptions'
-import { pickSettingsSource, verifiedRows } from '@/lib/modelCatalog'
+import { otherScannedIds, pickSettingsSource, verifiedRows } from '@/lib/modelCatalog'
 import { draftOn, draftSummary, engineListToSave, modelBlocks, parseEnabledModels, type ModelRow } from '@/lib/enabledModels'
 import { modelDefaultsUsage, type ModelEngine } from '@/lib/modelDefaultsUsage'
 import type { ImpactPlan } from '@/lib/impactPlan'
@@ -188,7 +188,7 @@ async function startSave() {
   busy.value = true
   try {
     const lists = Object.fromEntries(
-      ENGINES.map((e) => [e, engineListToSave(ids(e), saved.value[e], flippedIn(e))]),
+      ENGINES.map((e) => [e, engineListToSave(ids(e), saved.value[e], flippedIn(e), otherScannedIds(modelCatalog.state, e, ids(e)))]),
     )
     const value = JSON.stringify(lists)
     // The empty plan's fingerprint goes with the summary dialog's save.

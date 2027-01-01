@@ -60,6 +60,21 @@ export function verifiedRows(state: CatalogState, engine: CatalogEngine, key: st
   return entry?.refreshed_at ? entry.models : []
 }
 
+/** The ids other verified scans of `engine` list that `shown` leaves out, once each, in
+ * store order. A list saved from one account's view keeps them as saved, so a model only
+ * another account offers is not turned off by a save made elsewhere. */
+export function otherScannedIds(state: CatalogState, engine: CatalogEngine, shown: readonly string[]): string[] {
+  const out: string[] = []
+  for (const key of Object.keys(state.byAccount[engine])) {
+    // Same rule as sourceKey: the cached native Codex scan is never a source.
+    if (engine === 'codex' && key === NATIVE_SOURCE) continue
+    for (const { value } of discoveredOptions(verifiedRows(state, engine, key))) {
+      if (!shown.includes(value) && !out.includes(value)) out.push(value)
+    }
+  }
+  return out
+}
+
 /** The concrete models a picker offers: verified, in engine order, without the ones turned off. */
 export function eligibleOptions(
   state: CatalogState,

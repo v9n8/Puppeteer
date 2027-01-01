@@ -3,7 +3,7 @@
 // Run: node --test src/lib/__tests__/modelCatalog.test.mjs
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { eligibleOptions, pickDefault, pickSettingsSource, sourceKey, sourceStatus, unlistedValue, verifiedRows } from '../modelCatalog.ts'
+import { eligibleOptions, otherScannedIds, pickDefault, pickSettingsSource, sourceKey, sourceStatus, unlistedValue, verifiedRows } from '../modelCatalog.ts'
 
 const rows = (...ids) => ids.map((value) => ({ value, label: value }))
 const scanned = (key, ids, extra = {}) => ({
@@ -191,4 +191,23 @@ test('accounts without a default follow the catalog active source', () => {
   assert.deepEqual(pick(state({}, {}, { claude: 'a', codex: 'default' }), 'claude', accounts), {
     key: null, fallback: false, needsLogin: null, other: null, scanAccount: undefined, scannable: false,
   })
+})
+
+test('otherScannedIds: ids other verified scans list that the shown list leaves out, once each', () => {
+  const s = state({
+    b: scanned('b', ['claude-b1', 'claude-x']),
+    a: scanned('a', ['claude-b1', 'claude-a-only', 'default', 'claude-a-only']),
+    // A scan still pending (or a legacy row) is not verified: its list does not count.
+    p: { ...scanned('p', ['claude-p-only']), refreshed_at: null, scanning: 'p' },
+    // A failure after a success keeps the last verified list.
+    f: { ...scanned('f', ['claude-a-only', 'claude-f-only']), error: 'timed out' },
+  }, {
+    default: scanned('default', ['gpt-native-only']),
+    x1: scanned('x1', ['gpt-6.2-sol']),
+  }, { claude: 'b', codex: 'x1' })
+  assert.deepEqual(otherScannedIds(s, 'claude', ['claude-b1', 'claude-x']), ['claude-a-only', 'claude-f-only'])
+  // Codex: the cached native scan is never a source; one account has nothing extra.
+  assert.deepEqual(otherScannedIds(s, 'codex', ['gpt-6.2-sol']), [])
+  assert.deepEqual(otherScannedIds(s, 'claude', []), ['claude-b1', 'claude-x', 'claude-a-only', 'claude-f-only'])
+  assert.deepEqual(otherScannedIds(state(), 'claude', ['claude-b1']), [])
 })
